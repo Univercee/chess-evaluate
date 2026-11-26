@@ -15,6 +15,27 @@ export interface ImportedPlayer {
   rating?: number;
 }
 
+/** How a game ended */
+export type Termination =
+  | 'checkmate'
+  | 'resignation'
+  | 'timeout'
+  | 'agreement'
+  | 'repetition'
+  | 'stalemate'
+  | 'insufficient'
+  | 'fiftyMoves'
+  | 'abandoned'
+  | 'other';
+
+export interface OpeningInfo {
+  eco?: string;
+  /** Full name, e.g. "Sicilian Defense: Najdorf Variation" */
+  name?: string;
+  /** Opening family for grouping, e.g. "Sicilian Defense" */
+  family?: string;
+}
+
 /** Game normalized across platforms */
 export interface ImportedGameData {
   platform: Platform;
@@ -25,6 +46,12 @@ export interface ImportedGameData {
   timeClass?: string;
   /** Milliseconds since epoch */
   endTime?: number;
+  /** Winning side; null for a draw; undefined when unknown */
+  winner?: 'w' | 'b' | null;
+  termination?: Termination;
+  opening?: OpeningInfo;
+  /** e.g. "180+2" */
+  timeControl?: string;
 }
 
 export interface GamesPage {

@@ -1,3 +1,5 @@
+import { copyFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -20,6 +22,12 @@ function seo(siteUrl) {
         ? html.replace(/\s*<!-- SITE_URL:(START|END)[^>]*-->/g, "")
         : html.replace(/\s*<!-- SITE_URL:START[\s\S]*?<!-- SITE_URL:END -->/, "");
       return withBlock.replaceAll("%SITE_URL%", siteUrl);
+    },
+    // GitHub Pages has no SPA fallback: it serves 404.html for unknown paths, so a copy of the
+    // final page lets client routes (/profile/...) open directly. nginx (Docker) uses try_files.
+    writeBundle(options) {
+      const dir = options.dir ?? "dist";
+      copyFileSync(join(dir, "index.html"), join(dir, "404.html"));
     },
     generateBundle() {
       const robots = ["User-agent: *", "Allow: /"];

@@ -1,0 +1,127 @@
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { getLocale, t, useLanguage } from '../i18n';
+import { Record3, RatingPoint } from './stats';
+
+/** Win / draw / loss: semantic colors (always shown with their numbers, never color alone) */
+export const OUTCOME_COLORS = { win: '#81b64c', draw: '#9ca3af', loss: '#e05a52' };
+
+/** Series color for single-series charts */
+const SERIES = '#60a5fa';
+const GRID = '#374151';
+const AXIS_TICK = { fill: '#9ca3af', fontSize: 12 };
+
+const formatDate = (time: number, withYear = false) =>
+  new Date(time).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}) });
+
+/**
+ * Horizontal W/D/L bar with 2px gaps between segments; the numbers are shown next to it by the caller
+ */
+export function OutcomeBar({ record, className = '' }: { record: Record3; className?: string }) {
+  if (!record.total) return <div className={`h-2 rounded-full bg-gray-700 ${className}`} />;
+  return (
+    <div className={`flex gap-0.5 h-2 ${className}`} role="img" aria-label={`${record.win} / ${record.draw} / ${record.loss}`}>
+      {(['win', 'draw', 'loss'] as const).map((outcome) =>
+        record[outcome] ? (
+          <div
+            key={outcome}
+            className="first:rounded-l-full last:rounded-r-full"
+            style={{ flexGrow: record[outcome], backgroundColor: OUTCOME_COLORS[outcome] }}
+          />
+        ) : null
+      )}
+    </div>
+  );
+}
+
+/** Dark tooltip box shared by the charts */
+function TooltipBox({ title, value }: { title: string; value: string }) {
+  return (
+    <div className="rounded-md bg-gray-900 border border-gray-700 px-2 py-1 text-xs shadow-lg">
+      <div className="text-gray-400">{title}</div>
+      <div className="text-white font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+/** Rating after each game, one time class: a single 2px line with a crosshair tooltip */
+export function RatingChart({ points }: { points: RatingPoint[] }) {
+  useLanguage();
+  const ratings = points.map((p) => p.rating);
+  const min = Math.min(...ratings);
+  const max = Math.max(...ratings);
+  const pad = Math.max(20, Math.round((max - min) * 0.1));
+  const data = points.map((p, i) => ({ ...p, index: i }));
+
+  return (
+    <ResponsiveContainer width="100%" height={200}>
+      <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
+        <XAxis
+          dataKey="index"
+          type="number"
+          domain={[0, data.length - 1]}
+          tick={AXIS_TICK}
+          tickLine={false}
+          axisLine={{ stroke: GRID }}
+          tickFormatter={(i: number) => (data[i] ? formatDate(data[i].time) : '')}
+          minTickGap={32}
+        />
+        <YAxis
+          domain={[min - pad, max + pad]}
+          tick={AXIS_TICK}
+          tickLine={false}
+          axisLine={false}
+          width={44}
+          allowDecimals={false}
+        />
+        <Tooltip
+          cursor={{ stroke: '#6b7280', strokeWidth: 1 }}
+          content={({ active, payload }) => {
+            const point = active && payload?.[0]?.payload;
+            return point ? <TooltipBox title={formatDate(point.time, true)} value={String(point.rating)} /> : null;
+          }}
+        />
+        <Line
+          type="monotone"
+          dataKey="rating"
+          stroke={SERIES}
+          strokeWidth={2}
+          dot={false}
+          activeDot={{ r: 4, stroke: '#1f2937', strokeWidth: 2 }}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ResponsiveContainer>
+  );
+}
+
+/** Games per week or month: single-series bars with rounded tops and a per-bar tooltip */
+export function ActivityChart({ buckets, unit }: { buckets: { start: number; games: number }[]; unit: 'week' | 'month' }) {
+  useLanguage();
+  const label = (start: number) =>
+    unit === 'month'
+      ? new Date(start).toLocaleDateString(getLocale(), { month: 'short' })
+      : formatDate(start);
+
+  return (
+    <ResponsiveContainer width="100%" height={160}>
+      <BarChart data={buckets} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
+        <XAxis dataKey="start" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={label} minTickGap={16} />
+        <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={32} allowDecimals={false} />
+        <Tooltip
+          cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+          content={({ active, payload }) => {
+            const bucket = active && payload?.[0]?.payload;
+            if (!bucket) return null;
+            const title = unit === 'month'
+              ? new Date(bucket.start).toLocaleDateString(getLocale(), { month: 'long', year: 'numeric' })
+              : `${t('profile.weekOf')} ${formatDate(bucket.start, true)}`;
+            return <TooltipBox title={title} value={`${bucket.games} ${t('profile.gamesShort')}`} />;
+          }}
+        />
+        <Bar dataKey="games" fill={SERIES} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}

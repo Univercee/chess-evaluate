@@ -1,4 +1,5 @@
-import { Archive, GameSource, ImportedGameData, RateLimitError, UserNotFoundError } from './types';
+import { Archive, GameSource, ImportedGameData, RateLimitError, Termination, UserNotFoundError } from './types';
+import { openingInfo } from './opening';
 
 const API = 'https://lichess.org/api';
 
@@ -51,7 +52,7 @@ export const lichessSource: GameSource = {
       // %clk comments in the PGN, for the players' clocks
       clocks: 'true',
       evals: 'false',
-      opening: 'false',
+      opening: 'true',
     });
 
     const response = await fetch(`${API}/games/user/${encodeURIComponent(username)}?${params}`, {
@@ -77,6 +78,10 @@ export const lichessSource: GameSource = {
         black: toPlayer(game.players?.black),
         timeClass: game.speed,
         endTime: game.lastMoveAt ?? game.createdAt,
+        winner: winnerOf(game),
+        termination: TERMINATIONS[game.status] ?? 'other',
+        opening: openingInfo(game.opening?.name, game.opening?.eco),
+        timeControl: game.clock ? `${game.clock.initial}+${game.clock.increment}` : undefined,
       }));
 
     // A full page means there may be older games in this month
@@ -90,4 +95,21 @@ function toPlayer(player: any) {
   if (!player) return {};
   if (player.aiLevel) return { name: `Stockfish ${player.aiLevel}` };
   return { username: player.user?.name, rating: player.rating };
+}
+
+/** Lichess game statuses (https://lichess.org/api#tag/Games) */
+const TERMINATIONS: Record<string, Termination> = {
+  mate: 'checkmate',
+  resign: 'resignation',
+  outoftime: 'timeout',
+  timeout: 'abandoned',
+  draw: 'agreement',
+  stalemate: 'stalemate',
+};
+
+/** Winning side; null for a draw (a finished game without a winner) */
+function winnerOf(game: any): ImportedGameData['winner'] {
+  if (game.winner === 'white') return 'w';
+  if (game.winner === 'black') return 'b';
+  return game.status === 'draw' || game.status === 'stalemate' ? null : undefined;
 }

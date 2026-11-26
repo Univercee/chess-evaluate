@@ -25,7 +25,7 @@ const avatarCache = new Map<string, string | null>();
 /**
  * Fetch a chess.com player's avatar from https://api.chess.com/pub/player/{username}
  */
-function useChessComAvatar(username?: string) {
+export function useChessComAvatar(username?: string) {
   const [avatar, setAvatar] = useState<string | null>(
     username ? avatarCache.get(username.toLowerCase()) ?? null : null
   );

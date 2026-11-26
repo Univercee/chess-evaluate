@@ -5,6 +5,9 @@ import { Chess, Color } from 'chess.js';
 import { EvaluationBar } from './components/EvaluationBar';
 import { useDisplayedScore } from './hooks/useDisplayedScore';
 import { GameImporter, ImportedPlayers } from './components/GameImporter';
+import { PreparedGame, prepareImportedGame } from './importers/prepareGame';
+import { ImportedGameData } from './importers/types';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PlayerBar, PlayerInfo } from './components/PlayerBar';
 import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
@@ -18,7 +21,6 @@ import { useStockfish } from './hooks/useStockfish';
 import { usePersistentState } from './hooks/usePersistentState';
 import { DEFAULT_ENGINE_ID, getEngine } from './engines';
 import { t, useLanguage } from './i18n';
-import { LanguageSwitcher } from './components/LanguageSwitcher';
 
 // Free play has no real players: show piece colors and translated side names
 const DEFAULT_PLAYERS: { white: PlayerInfo; black: PlayerInfo } = {
@@ -26,7 +28,21 @@ const DEFAULT_PLAYERS: { white: PlayerInfo; black: PlayerInfo } = {
   black: { color: 'b' },
 };
 
-function App() {
+/** Navigation state that opens a game on the analysis screen (sent by the profile screen) */
+export interface OpenGameState {
+  importGame: ImportedGameData;
+  searchedPlayer: string;
+  /** Shown in the collapsed importer panel */
+  summary: string;
+}
+
+interface AppProps {
+  /** Another screen is shown: the analysis stays mounted (game, review, engine) but hidden */
+  hidden?: boolean;
+}
+
+/** Analysis screen: board, evaluation and the sidebar */
+function App({ hidden = false }: AppProps) {
   // Re-render the whole tree with new strings when the language changes
   useLanguage();
   // Free play: moves made on the board (SAN) and how many of them are shown; stepping back and
@@ -117,13 +133,7 @@ function App() {
   };
 
   // Handle imported game load
-  const handleGameLoad = (
-    loadedGame: Chess,
-    moves: string[],
-    players: ImportedPlayers,
-    perspective: 'w' | 'b' | null,
-    clocks: GameClocks | null
-  ) => {
+  const handleGameLoad = ({ game: loadedGame, moves, players, perspective, clocks }: PreparedGame) => {
     // Show the game from the searched player's side (Black at the bottom if they played Black)
     if (perspective) setIsFlipped(perspective === 'b');
     setImportedGame(loadedGame);
@@ -135,6 +145,23 @@ function App() {
     setIsReviewRequested(hasCachedReview(moves, engine.url));
     setGameLoadId((id) => id + 1);
   };
+
+  // A game opened from the profile screen arrives in the navigation state: load it once, then
+  // drop the state so going back and forth doesn't load it again
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [externalImport, setExternalImport] = useState<{ game: ImportedGameData; summary: string } | null>(null);
+  useEffect(() => {
+    const state = location.state as OpenGameState | null;
+    if (!state?.importGame) return;
+    try {
+      handleGameLoad(prepareImportedGame(state.importGame, state.searchedPlayer));
+      setExternalImport({ game: state.importGame, summary: state.summary });
+    } catch {
+      // Unreadable PGN: stay on the current game
+    }
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [location.state]);
 
   // Handle move navigation in imported game (leaves any variation)
   const handleMoveChange = (index: number) => {
@@ -313,15 +340,7 @@ function App() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-800 to-gray-900 flex flex-col items-center justify-center p-4 gap-4">
-      {/* Title centered; language switcher on the right (on its own row above the title on phones) */}
-      <header className="w-full flex flex-col-reverse items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr]">
-        <h1 className="text-xl sm:text-3xl font-bold text-white tracking-wide text-center sm:col-start-2">
-          ♟ {t('app.title')}
-        </h1>
-        <LanguageSwitcher className="self-end sm:justify-self-end" />
-      </header>
-
+    <div className={hidden ? 'hidden' : 'w-full'}>
       {/* Board centered with the sidebar to its right on wide screens; sidebar below the board otherwise.
           The side columns share free space equally, and the right one never gets narrower than the sidebar.
           When stacked, the sidebar spans the eval bar + board on phones and exactly the board from 728px up. */}
@@ -331,7 +350,7 @@ function App() {
           className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
           style={{ '--sidebar-width': `${boardWidth + 48}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
-          <GameImporter onGameLoad={handleGameLoad} />
+          <GameImporter onGameLoad={handleGameLoad} external={externalImport} />
           {!importedGame && (
             <MoveNavigator
               moves={playMoves}

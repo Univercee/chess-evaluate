@@ -1,30 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Chess } from 'chess.js';
 import { ChevronDown, ChevronLeft, Download, UserRound } from 'lucide-react';
-import { PlayerInfo } from './PlayerBar';
 import { getLocale, t } from '../i18n';
 import { chessComSource } from '../importers/chesscom';
 import { lichessSource } from '../importers/lichess';
-import { GameClocks, parseClocks } from '../importers/clocks';
+import { PreparedGame, prepareImportedGame } from '../importers/prepareGame';
+import { readSavedUsername, writeSavedUsername } from '../importers/savedUsername';
 import { Archive, GameSource, ImportedGameData, ImportedPlayer, Platform, RateLimitError, UserNotFoundError } from '../importers/types';
 
-export interface ImportedPlayers {
-  white: PlayerInfo;
-  black: PlayerInfo;
-}
+export type { ImportedPlayers } from '../importers/prepareGame';
 
 interface GameImporterProps {
-  /**
-   * `perspective`: color played by the searched player (to show the board from their side),
-   * or null if they aren't in the game. `clocks`: time left after each move, if the PGN records it
-   */
-  onGameLoad: (
-    game: Chess,
-    moves: string[],
-    players: ImportedPlayers,
-    perspective: 'w' | 'b' | null,
-    clocks: GameClocks | null
-  ) => void;
+  onGameLoad: (game: PreparedGame) => void;
+  /** A game loaded elsewhere (the profile screen): shown as the loaded game and collapses the panel */
+  external?: { game: ImportedGameData; summary: string } | null;
   className?: string;
 }
 
@@ -53,45 +41,25 @@ const LAST_GAME_MONTHS = 6;
  * Each platform keeps its own username, archives and games (cached per month) after a game is
  * loaded: the panel collapses to a summary and can be reopened to pick another game.
  */
-export function GameImporter({ onGameLoad, className = '' }: GameImporterProps) {
+export function GameImporter({ onGameLoad, external, className = '' }: GameImporterProps) {
   const [platform, setPlatform] = useState<Platform>('chesscom');
   const [isOpen, setIsOpen] = useState(true);
   const [loadedGame, setLoadedGame] = useState<ImportedGameData | null>(null);
   const [summary, setSummary] = useState('');
 
+  useEffect(() => {
+    if (!external) return;
+    setLoadedGame(external.game);
+    setSummary(external.summary);
+    setIsOpen(false);
+  }, [external]);
+
   const loadGame = (gameData: ImportedGameData, context: string, searchedPlayer: string) => {
-    const game = new Chess();
-    game.loadPgn(gameData.pgn);
-    const history = game.history();
-    game.reset();
-
-    // Player names and ratings come from the game's white/black data
-    const toInfo = (player: ImportedPlayer, color: 'w' | 'b'): PlayerInfo => ({
-      color,
-      username: player.username ?? player.name,
-      rating: player.rating,
-      platform: player.username ? gameData.platform : undefined,
-    });
-
+    const prepared = prepareImportedGame(gameData, searchedPlayer);
     setLoadedGame(gameData);
     setSummary(context);
     setIsOpen(false);
-    // Usernames are case-insensitive on both platforms ("hikaru" searched, "Hikaru" in the game)
-    const searched = searchedPlayer.toLowerCase();
-    const perspective =
-      gameData.white.username?.toLowerCase() === searched
-        ? 'w'
-        : gameData.black.username?.toLowerCase() === searched
-          ? 'b'
-          : null;
-
-    onGameLoad(
-      game,
-      history,
-      { white: toInfo(gameData.white, 'w'), black: toInfo(gameData.black, 'b') },
-      perspective,
-      parseClocks(gameData.pgn)
-    );
+    onGameLoad(prepared);
   };
 
   return (
@@ -153,27 +121,6 @@ interface SourceBrowserProps {
 /**
  * Username search, month list and game list for one platform
  */
-/** localStorage key of the remembered username: "chesscomUsername" / "lichessUsername" */
-const usernameKey = (platform: Platform) => `${platform}Username`;
-
-function readSavedUsername(platform: Platform): string | null {
-  try {
-    return localStorage.getItem(usernameKey(platform)) || null;
-  } catch {
-    // Storage unavailable (private mode, blocked site data): just don't remember
-    return null;
-  }
-}
-
-function writeSavedUsername(platform: Platform, name: string | null) {
-  try {
-    if (name) localStorage.setItem(usernameKey(platform), name);
-    else localStorage.removeItem(usernameKey(platform));
-  } catch {
-    // Not persisted, but still used for this session
-  }
-}
-
 function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserProps) {
   // Username remembered after a successful search; while set it replaces the input
   const [savedUsername, setSavedUsername] = useState(() => readSavedUsername(source.platform));

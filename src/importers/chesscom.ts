@@ -1,4 +1,5 @@
-import { Archive, GameSource, ImportedGameData, RateLimitError, UserNotFoundError } from './types';
+import { Archive, GameSource, ImportedGameData, RateLimitError, Termination, UserNotFoundError } from './types';
+import { openingInfo, pgnHeader } from './opening';
 
 const API = 'https://api.chess.com/pub/player';
 
@@ -56,9 +57,48 @@ export const chessComSource: GameSource = {
         black: { username: game.black?.username, rating: game.black?.rating },
         timeClass: game.time_class,
         endTime: game.end_time ? game.end_time * 1000 : undefined,
+        ...gameResult(game.white?.result, game.black?.result),
+        opening: openingInfo(openingName(pgnHeader(game.pgn, 'ECOUrl')), pgnHeader(game.pgn, 'ECO')),
+        timeControl: game.time_control,
       }));
 
     // Newest first
     return { games: normalized.sort((a, b) => (b.endTime ?? 0) - (a.endTime ?? 0)) };
   },
 };
+
+/** Result codes of the side that didn't win (https://www.chess.com/news/view/published-data-api) */
+const TERMINATIONS: Record<string, Termination> = {
+  checkmated: 'checkmate',
+  resigned: 'resignation',
+  timeout: 'timeout',
+  abandoned: 'abandoned',
+  agreed: 'agreement',
+  repetition: 'repetition',
+  stalemate: 'stalemate',
+  insufficient: 'insufficient',
+  timevsinsufficient: 'insufficient',
+  '50move': 'fiftyMoves',
+};
+const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', 'timevsinsufficient', '50move']);
+
+/** Winner and how the game ended, from both players' result codes */
+function gameResult(white?: string, black?: string): Pick<ImportedGameData, 'winner' | 'termination'> {
+  if (white === 'win') return { winner: 'w', termination: TERMINATIONS[black ?? ''] ?? 'other' };
+  if (black === 'win') return { winner: 'b', termination: TERMINATIONS[white ?? ''] ?? 'other' };
+  if (white && DRAWS.has(white)) return { winner: null, termination: TERMINATIONS[white] };
+  return {};
+}
+
+/**
+ * Opening name from the ECOUrl header, e.g. ".../openings/Sicilian-Defense-Open-Najdorf-Variation-6.Be3"
+ * → "Sicilian Defense Open Najdorf Variation" (the trailing moves are dropped)
+ */
+function openingName(url: string | undefined): string | undefined {
+  const slug = url?.split('/openings/')[1];
+  if (!slug) return undefined;
+  const words = decodeURIComponent(slug).split('-');
+  const movesStart = words.findIndex((word) => /^\d+\./.test(word));
+  const name = words.slice(0, movesStart >= 0 ? movesStart : undefined).join(' ').trim();
+  return name || undefined;
+}
