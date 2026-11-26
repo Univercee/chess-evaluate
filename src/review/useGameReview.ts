@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Chess } from 'chess.js';
-import { classifyMove, EngineLine, MoveClass, PositionEval, terminalEval } from './classify';
+import { classifyMove, EngineLine, isForcedMove, MoveClass, moveWinLoss, PositionEval, terminalEval } from './classify';
 
 export interface GameReview {
   /** Classification per game move (index = ply - 1); null until evaluated */
   classes: (MoveClass | null)[];
+  /** Win-% lost per game move (index = ply - 1); null for forced moves and until evaluated */
+  losses: (number | null)[];
   /** Positions evaluated so far, out of moves + 1 */
   evaluated: number;
   total: number;
@@ -24,7 +26,7 @@ const MULTI_PV = 3;
  */
 const GO_COMMAND = 'go nodes 300000';
 
-const EMPTY: GameReview = { classes: [], evaluated: 0, total: 0, isRunning: false, error: false };
+const EMPTY: GameReview = { classes: [], losses: [], evaluated: 0, total: 0, isRunning: false, error: false };
 
 // Finished reviews per engine and game, so reopening a game doesn't re-analyze it
 const reviewCache = new Map<string, GameReview>();
@@ -68,27 +70,32 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
     const total = fens.length;
     const evals: (PositionEval | null)[] = new Array(total).fill(null);
     const classes: (MoveClass | null)[] = new Array(moves.length).fill(null);
-    let current: GameReview = { classes, evaluated: 0, total, isRunning: true, error: false };
+    const losses: (number | null)[] = new Array(moves.length).fill(null);
+    let current: GameReview = { classes, losses, evaluated: 0, total, isRunning: true, error: false };
     setReview(current);
 
     const publish = (patch: Partial<GameReview>) => {
-      current = { ...current, ...patch, classes: [...classes] };
+      current = { ...current, ...patch, classes: [...classes], losses: [...losses] };
       setReview(current);
     };
 
-    // Classify the moves that led to and from a newly evaluated position
+    // Classify the moves that led to and from a newly evaluated position. Positions are evaluated
+    // in order, so the previous move is already classified (needed for miss detection).
     const classifyAround = (index: number) => {
       for (const ply of [index, index + 1]) {
         const before = evals[ply - 1];
         const after = evals[ply];
         if (ply < 1 || ply > moves.length || !before || !after) continue;
-        classes[ply - 1] = classifyMove({
+        const context = {
           fenBefore: fens[ply - 1],
           playedUci: history[ply - 1].uci,
           before,
           after,
           previousMove: history[ply - 2],
-        });
+          previousClass: classes[ply - 2],
+        };
+        classes[ply - 1] = classifyMove(context);
+        losses[ply - 1] = isForcedMove(context.fenBefore) ? null : moveWinLoss(context)?.loss ?? null;
       }
     };
 

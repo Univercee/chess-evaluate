@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { GameReview } from '../review/useGameReview';
 import { MoveClass } from '../review/classify';
+import { summarizeSides } from '../review/accuracy';
 import { MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge } from './MoveClassBadge';
 import { t } from '../i18n';
 
@@ -44,6 +45,10 @@ export function GameReviewPanel({
     const next = list.find((ply) => ply > currentMoveIndex) ?? list[0];
     if (next !== undefined) onJump(next);
   };
+
+  // Accuracy and rating once every position is evaluated
+  const isComplete = !review.isRunning && review.total > 0 && review.evaluated === review.total;
+  const sides = isComplete ? summarizeSides(review.losses) : null;
 
   const progress = review.total ? Math.round((review.evaluated / review.total) * 100) : 0;
 
@@ -116,6 +121,26 @@ export function GameReviewPanel({
               <span className="w-10 text-center">{t('player.white')}</span>
               <span className="w-10 text-center">{t('player.black')}</span>
             </div>
+            {sides && (
+              <>
+                <div className="flex items-center gap-2 px-2 h-6">
+                  <span className="flex-1 min-w-0 truncate text-gray-200">{t('review.accuracy')}</span>
+                  {(['w', 'b'] as const).map((side) => (
+                    <span key={side} className="w-10 text-center font-mono tabular-nums text-gray-100">
+                      {sides[side].accuracy === null ? '—' : sides[side].accuracy!.toFixed(1)}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 px-2 h-6 mb-1" title={t('review.ratingHint')}>
+                  <span className="flex-1 min-w-0 truncate text-gray-200">{t('review.rating')}</span>
+                  {(['w', 'b'] as const).map((side) => (
+                    <span key={side} className="w-10 text-center font-mono tabular-nums text-gray-100">
+                      {sides[side].rating ?? '—'}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
             {MOVE_CLASS_ORDER.map((moveClass) => (
               <div key={moveClass} className="flex items-center gap-2 px-2 h-6">
                 <MoveClassBadge moveClass={moveClass} size={16} />

@@ -8,13 +8,19 @@ import { StockfishScore } from '../hooks/useStockfish';
  * - Win probability and the inaccuracy/mistake/blunder thresholds follow Lichess:
  *   winning chances = 2 / (1 + e^(-0.00368208·cp)) - 1 with cp capped at ±1000 (mates count as ±1000),
  *   and a drop of 0.1 / 0.2 / 0.3 in winning chances (= 5 / 10 / 15 win-% points) is an
- *   inaccuracy / mistake / blunder.
+ *   inaccuracy / mistake / blunder candidate.
  *   https://github.com/lichess-org/lila (modules/tree/src/main/Advice.scala, scalachess eval.scala),
  *   https://github.com/lichess-org/lila/pull/11148
- * - Brilliant, only move, best, excellent and good follow the scheme of the open-source
- *   Chess.com-style review in Chesskit (https://github.com/GuillaumeSD/Chesskit):
- *   brilliant = a piece sacrifice that doesn't lose win-%, only move = every alternative is at least
+ * - Only move, best, excellent and good follow the scheme of the open-source Chess.com-style review
+ *   in Chesskit (https://github.com/GuillaumeSD/Chesskit): only move = every alternative is at least
  *   10 win-% points worse, excellent/good = losing under 2 / 5 win-% points.
+ * - Brilliant, blunder and miss follow Chess.com's published descriptions:
+ *   - brilliant = a sound sacrifice of a piece or the exchange; it must be the best move in the
+ *     opening/middlegame and the only strong move in the endgame, and when the mover is already
+ *     well ahead in material it must not lower the evaluation;
+ *   - blunder = a move that gives up material or allows mate, or any loss of 15+ win-% points;
+ *     a big loss that only misses the opponent's error is a miss instead;
+ *   - miss = not punishing the opponent's weak move that gave away material or allowed mate.
  */
 
 export type MoveClass =
@@ -25,6 +31,7 @@ export type MoveClass =
   | 'good'
   | 'inaccuracy'
   | 'mistake'
+  | 'miss'
   | 'blunder'
   | 'forced';
 
@@ -57,11 +64,13 @@ export function winPercent(score: StockfishScore): number {
 
 const PIECE_VALUES: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
-function materialBalance(chess: Chess, color: Color): number {
+/** Material of `color` minus the opponent's, in pawns; optionally pieces only */
+function materialBalance(chess: Chess, color: Color, includePawns = true): number {
   let balance = 0;
   for (const row of chess.board()) {
     for (const square of row) {
-      if (square) balance += (square.color === color ? 1 : -1) * PIECE_VALUES[square.type];
+      if (!square || (!includePawns && square.type === 'p')) continue;
+      balance += (square.color === color ? 1 : -1) * PIECE_VALUES[square.type];
     }
   }
   return balance;
@@ -71,19 +80,26 @@ function playUci(chess: Chess, uci: string) {
   return chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] as PieceSymbol | undefined });
 }
 
-/** Material the mover must be down, after the exchanges settle, for a move to count as a sacrifice */
-const SACRIFICE_THRESHOLD = 2;
+/** Material (in pawns) that counts as won, lost or sacrificed: at least the exchange */
+const MATERIAL_THRESHOLD = 2;
 /** How far to follow the engine's reply while captures continue */
 const MAX_EXCHANGE_PLIES = 8;
+/** How far to follow a line when looking for material won or lost */
+const MAX_LINE_PLIES = 10;
+/** Queens, rooks and minor pieces left (both sides together) at which the game counts as an endgame */
+const ENDGAME_PIECES = 6;
 
 /**
- * Whether the move gives up material: play it and the engine's best continuation while the
- * sequence keeps capturing, then compare the mover's material with the starting position.
+ * Whether the move sacrifices a piece or the exchange: play it and the engine's best continuation
+ * while the sequence keeps capturing, then compare the mover's material with the starting position.
+ * The mover must be down in pieces by at least the exchange and down in material overall;
+ * giving up only pawns doesn't count.
  */
 function isSacrifice(fenBefore: string, playedUci: string, replyPv: string[]): boolean {
   const chess = new Chess(fenBefore);
   const mover = chess.turn();
   const start = materialBalance(chess, mover);
+  const startPieces = materialBalance(chess, mover, false);
 
   try {
     playUci(chess, playedUci);
@@ -96,7 +112,49 @@ function isSacrifice(fenBefore: string, playedUci: string, replyPv: string[]): b
     return false;
   }
 
-  return start - materialBalance(chess, mover) >= SACRIFICE_THRESHOLD;
+  return (
+    startPieces - materialBalance(chess, mover, false) >= MATERIAL_THRESHOLD &&
+    start - materialBalance(chess, mover) >= 1
+  );
+}
+
+/**
+ * Material balance of the side to move in `fen` after following `line`, taken at the last quiet
+ * position: one not followed by a capture or promotion in the line (the end of the line counts as
+ * quiet unless its last move captured). An exchange cut off by the window doesn't distort the result.
+ */
+function settledMaterial(fen: string, line: string[]): number {
+  const chess = new Chess(fen);
+  const side = chess.turn();
+  let settled = materialBalance(chess, side);
+  let balance = settled;
+  let lastWasCapture = false;
+
+  for (const uci of line.slice(0, MAX_LINE_PLIES)) {
+    let move;
+    try {
+      move = playUci(chess, uci);
+    } catch {
+      break;
+    }
+    const isCapture = !!(move.captured || move.promotion);
+    // The position before this move was quiet
+    if (!isCapture) settled = balance;
+    balance = materialBalance(chess, side);
+    lastWasCapture = isCapture;
+  }
+
+  return lastWasCapture ? settled : balance;
+}
+
+function isEndgame(chess: Chess): boolean {
+  let pieces = 0;
+  for (const row of chess.board()) {
+    for (const square of row) {
+      if (square && square.type !== 'p' && square.type !== 'k') pieces++;
+    }
+  }
+  return pieces <= ENDGAME_PIECES;
 }
 
 /**
@@ -108,6 +166,14 @@ function isRecapture(previousMove: { to: string; captured?: string } | undefined
   return !!previousMove?.captured && playedUci.slice(2, 4) === previousMove.to;
 }
 
+/** The side to move has a forced mate */
+const isMateFor = (score: StockfishScore) => score.type === 'mate' && score.value > 0;
+/** The side to move gets mated (mate 0: already checkmated) */
+const isMateAgainst = (score: StockfishScore) => score.type === 'mate' && score.value <= 0;
+/** The same score from the other side's perspective */
+const flipScore = (score: StockfishScore): StockfishScore =>
+  score.type === 'mate' && score.value === 0 ? { type: 'mate', value: 1 } : { type: score.type, value: -score.value };
+
 export interface MoveContext {
   /** Position before the move */
   fenBefore: string;
@@ -118,20 +184,39 @@ export interface MoveContext {
   after: PositionEval;
   /** The opponent's previous move, for recapture detection */
   previousMove?: { to: string; captured?: string };
+  /** Classification of the opponent's previous move, for miss detection */
+  previousClass?: MoveClass | null;
 }
 
-export function classifyMove({ fenBefore, playedUci, before, after, previousMove }: MoveContext): MoveClass | null {
-  if (new Chess(fenBefore).moves().length === 1) return 'forced';
+/**
+ * Win-% for the mover before and after the move, and the loss between them;
+ * null when a position has no evaluation
+ */
+export function moveWinLoss({ playedUci, before, after }: Pick<MoveContext, 'playedUci' | 'before' | 'after'>) {
   if (!before.lines[0] || !after.lines[0]) return null;
-
   const winBefore = winPercent(before.lines[0].score);
   // When the played move is one of the engine's lines, take its value from that same search:
   // comparing two separate short searches adds their noise (e.g. 1...e5 flagged as inaccurate).
   // Otherwise use the evaluation after the move, flipped to the mover's perspective.
   const playedLine = before.lines.find((line) => line.pv[0] === playedUci);
   const winAfter = playedLine ? winPercent(playedLine.score) : 100 - winPercent(after.lines[0].score);
-  const loss = winBefore - winAfter;
+  return { winBefore, winAfter, loss: winBefore - winAfter, playedLine };
+}
 
+/** Whether the position before the move allowed only one legal move */
+export function isForcedMove(fenBefore: string): boolean {
+  return new Chess(fenBefore).moves().length === 1;
+}
+
+export function classifyMove(ctx: MoveContext): MoveClass | null {
+  const { fenBefore, playedUci, before, after, previousMove, previousClass } = ctx;
+  if (isForcedMove(fenBefore)) return 'forced';
+  const winLoss = moveWinLoss(ctx);
+  if (!winLoss) return null;
+  const { winAfter, loss, playedLine } = winLoss;
+
+  const position = new Chess(fenBefore);
+  const mover = position.turn();
   const isBest = before.lines[0].pv[0] === playedUci;
   const alternative = before.lines.find((line) => line.pv[0] !== playedUci);
   const alternativeWin = alternative && winPercent(alternative.score);
@@ -139,16 +224,46 @@ export function classifyMove({ fenBefore, playedUci, before, after, previousMove
   // Special moves: keep the evaluation, the position isn't lost, and the alternatives aren't
   // already crushing (then any move wins and nothing is special)
   if (loss <= 2 && alternativeWin !== undefined && winAfter >= 50 && alternativeWin <= 97) {
-    if (isSacrifice(fenBefore, playedUci, after.lines[0].pv)) return 'brilliant';
-    if (winAfter - alternativeWin >= 10 && !isRecapture(previousMove, playedUci)) return 'only';
+    const isOnlyStrong = winAfter - alternativeWin >= 10;
+    // Opening/middlegame: the engine's best move; endgame: the only strong move
+    const stageAllows = isEndgame(position) ? isOnlyStrong : isBest;
+    // Already well ahead in material: only a move that doesn't lower the evaluation
+    const materialAllows = materialBalance(position, mover) <= MATERIAL_THRESHOLD || loss <= 1e-9;
+    if (stageAllows && materialAllows && isSacrifice(fenBefore, playedUci, after.lines[0].pv)) return 'brilliant';
+    if (isOnlyStrong && !isRecapture(previousMove, playedUci)) return 'only';
   }
 
   if (isBest) return 'best';
   if (loss < 2) return 'excellent';
   if (loss < 5) return 'good';
+
+  // Material and mate along the best line and the played one
+  const bestLine = before.lines[0];
+  const playedScore = playedLine ? playedLine.score : flipScore(after.lines[0].score);
+  const playedPv = playedLine ? playedLine.pv : [playedUci, ...after.lines[0].pv];
+  const startMaterial = materialBalance(position, mover);
+  const bestMaterial = settledMaterial(fenBefore, bestLine.pv);
+  const playedMaterial = settledMaterial(fenBefore, playedPv);
+  // Worse off in material than with the best line
+  const losesMaterial = bestMaterial - playedMaterial >= MATERIAL_THRESHOLD;
+
+  // Blunder: a big loss that gives up the mover's own material or allows a mate that wasn't coming anyway
+  const allowsMate = isMateAgainst(playedScore) && !isMateAgainst(bestLine.score);
+  if (loss >= 15 && (allowsMate || startMaterial - playedMaterial >= MATERIAL_THRESHOLD)) return 'blunder';
+
+  // Miss: the opponent's weak move offered mate or material, and this move didn't take it
+  const opponentErred = previousClass === 'inaccuracy' || previousClass === 'mistake' || previousClass === 'blunder';
+  if (opponentErred) {
+    const missedMate = isMateFor(bestLine.score) && !isMateFor(playedScore);
+    const offeredMaterial = bestMaterial - startMaterial >= MATERIAL_THRESHOLD;
+    if (missedMate || (offeredMaterial && losesMaterial)) return 'miss';
+  }
+
+  // Any other big drop in winning chances is a blunder too, with or without material
+  if (loss >= 15) return 'blunder';
+
   if (loss < 10) return 'inaccuracy';
-  if (loss < 15) return 'mistake';
-  return 'blunder';
+  return 'mistake';
 }
 
 /**

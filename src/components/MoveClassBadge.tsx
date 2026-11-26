@@ -10,6 +10,7 @@ export const MOVE_CLASS_META: Record<MoveClass, { symbol: string; color: string;
   good: { symbol: '✓', color: '#95af8a', label: 'review.good' },
   inaccuracy: { symbol: '?!', color: '#f7c631', label: 'review.inaccuracy' },
   mistake: { symbol: '?', color: '#e58f2a', label: 'review.mistake' },
+  miss: { symbol: '✕', color: '#ff7769', label: 'review.miss' },
   blunder: { symbol: '??', color: '#ca3431', label: 'review.blunder' },
   forced: { symbol: '□', color: '#9ca3af', label: 'review.forced' },
 };
@@ -24,6 +25,7 @@ export const MOVE_CLASS_ORDER: MoveClass[] = [
   'forced',
   'inaccuracy',
   'mistake',
+  'miss',
   'blunder',
 ];
 
