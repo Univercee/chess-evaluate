@@ -1,12 +1,26 @@
 import { useEffect, useState } from 'react';
 import { Chess } from 'chess.js';
-import { classifyMove, EngineLine, isForcedMove, MoveClass, moveWinLoss, PositionEval, terminalEval } from './classify';
+import {
+  classifyMove,
+  EngineLine,
+  isForcedMove,
+  MoveClass,
+  moveWinLoss,
+  PositionEval,
+  terminalEval,
+  winPercent,
+} from './classify';
+import { cacheKeyFor, getCachedReview, setCachedReview } from './reviewCache';
 
 export interface GameReview {
   /** Classification per game move (index = ply - 1); null until evaluated */
   classes: (MoveClass | null)[];
   /** Win-% lost per game move (index = ply - 1); null for forced moves and until evaluated */
   losses: (number | null)[];
+  /** White's win-% per position (index = ply, 0 = start); null until evaluated */
+  whiteWin: (number | null)[];
+  /** Engine's best move per game move, in the position before it (index = ply - 1) */
+  bestMoves: ({ uci: string; san: string } | null)[];
   /** Positions evaluated so far, out of moves + 1 */
   evaluated: number;
   total: number;
@@ -26,15 +40,11 @@ const MULTI_PV = 3;
  */
 const GO_COMMAND = 'go nodes 300000';
 
-const EMPTY: GameReview = { classes: [], losses: [], evaluated: 0, total: 0, isRunning: false, error: false };
-
-// Finished reviews per engine and game, so reopening a game doesn't re-analyze it
-const reviewCache = new Map<string, GameReview>();
-const cacheKeyFor = (engineUrl: string, moves: string[]) => `${engineUrl}|${moves.join(' ')}`;
+const EMPTY: GameReview = { classes: [], losses: [], whiteWin: [], bestMoves: [], evaluated: 0, total: 0, isRunning: false, error: false };
 
 /** Whether this game already has a finished review with this engine (shown without starting one) */
 export function hasCachedReview(moves: string[], engineUrl: string): boolean {
-  return reviewCache.has(cacheKeyFor(engineUrl, moves));
+  return getCachedReview(cacheKeyFor(engineUrl, moves)) !== undefined;
 }
 
 /**
@@ -51,7 +61,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
     }
 
     const cacheKey = cacheKeyFor(engineUrl, moves);
-    const cached = reviewCache.get(cacheKey);
+    const cached = getCachedReview(cacheKey);
     if (cached) {
       setReview(cached);
       return;
@@ -71,11 +81,29 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
     const evals: (PositionEval | null)[] = new Array(total).fill(null);
     const classes: (MoveClass | null)[] = new Array(moves.length).fill(null);
     const losses: (number | null)[] = new Array(moves.length).fill(null);
-    let current: GameReview = { classes, losses, evaluated: 0, total, isRunning: true, error: false };
+    const whiteWin: (number | null)[] = new Array(total).fill(null);
+    const bestMoves: GameReview['bestMoves'] = new Array(moves.length).fill(null);
+    let current: GameReview = {
+      classes,
+      losses,
+      whiteWin,
+      bestMoves,
+      evaluated: 0,
+      total,
+      isRunning: true,
+      error: false,
+    };
     setReview(current);
 
     const publish = (patch: Partial<GameReview>) => {
-      current = { ...current, ...patch, classes: [...classes], losses: [...losses] };
+      current = {
+        ...current,
+        ...patch,
+        classes: [...classes],
+        losses: [...losses],
+        whiteWin: [...whiteWin],
+        bestMoves: [...bestMoves],
+      };
       setReview(current);
     };
 
@@ -96,6 +124,8 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
         };
         classes[ply - 1] = classifyMove(context);
         losses[ply - 1] = isForcedMove(context.fenBefore) ? null : moveWinLoss(context)?.loss ?? null;
+        const best = before.lines[0]?.pv[0];
+        bestMoves[ply - 1] = best ? { uci: best, san: uciToSan(fens[ply - 1], best) } : null;
       }
     };
 
@@ -118,6 +148,12 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
 
     const finishPosition = (evaluation: PositionEval) => {
       evals[index] = evaluation;
+      const top = evaluation.lines[0];
+      if (top) {
+        // Scores are relative to the side to move; the graph shows White's chances
+        const win = winPercent(top.score);
+        whiteWin[index] = fens[index].split(' ')[1] === 'w' ? win : 100 - win;
+      }
       classifyAround(index);
       index++;
       publish({ evaluated: index });
@@ -125,7 +161,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
         startPosition();
       } else {
         publish({ isRunning: false });
-        reviewCache.set(cacheKey, current);
+        setCachedReview(cacheKey, current);
         worker.terminate();
       }
     };
@@ -193,4 +229,13 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
   }, [moves, engineUrl]);
 
   return review;
+}
+
+/** SAN of a UCI move in the given position (the UCI string itself if it doesn't parse) */
+function uciToSan(fen: string, uci: string): string {
+  try {
+    return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+  } catch {
+    return uci;
+  }
 }

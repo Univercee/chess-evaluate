@@ -9,7 +9,9 @@ import { PlayerBar, PlayerInfo } from './components/PlayerBar';
 import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
 import { GameReviewPanel } from './components/GameReviewPanel';
-import { MOVE_CLASS_META, MoveClassBadge } from './components/MoveClassBadge';
+import { ERROR_CLASSES, MOVE_CLASS_META, MoveClassBadge } from './components/MoveClassBadge';
+import { EvalGraph } from './components/EvalGraph';
+import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
 import { GameResult, getGameResult } from './gameResult';
 import { useStockfish } from './hooks/useStockfish';
@@ -38,6 +40,8 @@ function App() {
   const [importedMoves, setImportedMoves] = useState<string[]>([]);
   const [currentMoveIndex, setCurrentMoveIndex] = useState(0);
   const [importedPlayers, setImportedPlayers] = useState<ImportedPlayers | null>(null);
+  // Time left after each game move, when the PGN records it
+  const [importedClocks, setImportedClocks] = useState<GameClocks | null>(null);
   // User's own moves (SAN) played on the board from the imported position at currentMoveIndex
   const [variation, setVariation] = useState<string[]>([]);
 
@@ -107,6 +111,7 @@ function App() {
     setImportedGame(null);
     setImportedMoves([]);
     setImportedPlayers(null);
+    setImportedClocks(null);
     setCurrentMoveIndex(0);
     setVariation([]);
   };
@@ -116,13 +121,15 @@ function App() {
     loadedGame: Chess,
     moves: string[],
     players: ImportedPlayers,
-    perspective: 'w' | 'b' | null
+    perspective: 'w' | 'b' | null,
+    clocks: GameClocks | null
   ) => {
     // Show the game from the searched player's side (Black at the bottom if they played Black)
     if (perspective) setIsFlipped(perspective === 'b');
     setImportedGame(loadedGame);
     setImportedMoves(moves);
     setImportedPlayers(players);
+    setImportedClocks(clocks);
     setCurrentMoveIndex(0);
     setVariation([]);
     setIsReviewRequested(hasCachedReview(moves, engine.url));
@@ -186,25 +193,35 @@ function App() {
   // Evaluation bar score: held until the new search settles, paired with its side to move
   const displayedScore = useDisplayedScore(analysis, fen);
   const bestMove = showArrow && analysis.fen === fen ? analysis.lines[0]?.moves[0] ?? analysis.bestMove : null;
+  // After a reviewed error, the move the engine preferred instead (from the position before it),
+  // in the error's class color
+  const reviewedClass = importedGame && variation.length === 0 && currentMoveIndex > 0 ? review.classes[currentMoveIndex - 1] : null;
+  const betterMove =
+    reviewedClass && ERROR_CLASSES.includes(reviewedClass) ? review.bestMoves[currentMoveIndex - 1]?.uci ?? null : null;
+  const betterMoveColor = reviewedClass ? MOVE_CLASS_META[reviewedClass].color : '';
   const customArrows = useMemo(() => {
-    if (!bestMove) {
-      return [];
-    }
-
-    // Parse UCI notation (e.g., "e2e4")
-    const startSquare = bestMove.substring(0, 2);
-    const endSquare = bestMove.substring(2, 4);
-
-    // Arrow format: [startSquare, endSquare, color?]
-    return [[startSquare, endSquare, '#22c55e']] as any;
-  }, [bestMove]);
+    // Arrow format: [startSquare, endSquare, color?], from UCI notation (e.g., "e2e4")
+    const arrows: [string, string, string][] = [];
+    if (betterMove) arrows.push([betterMove.substring(0, 2), betterMove.substring(2, 4), betterMoveColor]);
+    if (bestMove) arrows.push([bestMove.substring(0, 2), bestMove.substring(2, 4), '#22c55e']);
+    return arrows as any;
+  }, [bestMove, betterMove, betterMoveColor]);
 
   // Player row aligned with the board: offset by evaluation bar width (40px) + gap (8px)
-  const renderPlayer = (player: PlayerInfo) => (
-    <div className="pl-12" style={{ width: `${boardWidth + 48}px` }}>
-      <PlayerBar player={player} />
-    </div>
-  );
+  // Clocks follow the game position (a variation doesn't change them); the side to move is highlighted
+  const renderPlayer = (player: PlayerInfo) => {
+    const clock = importedGame && importedClocks ? clockAt(importedClocks, player.color, currentMoveIndex) : null;
+    const gameTurn = currentMoveIndex % 2 === 0 ? 'w' : 'b';
+    return (
+      <div className="pl-12" style={{ width: `${boardWidth + 48}px` }}>
+        <PlayerBar
+          player={player}
+          clock={clock === null ? null : formatClock(clock)}
+          isActive={gameTurn === player.color && currentMoveIndex < importedMoves.length}
+        />
+      </div>
+    );
+  };
 
   // Players, evaluation bar and board
   const players = importedPlayers ?? DEFAULT_PLAYERS;
@@ -279,6 +296,19 @@ function App() {
         </div>
       </div>
       {renderPlayer(bottomPlayer)}
+      {importedGame && isReviewRequested && review.total > 0 && (
+        <div className="pl-12">
+          <EvalGraph
+            whiteWin={review.whiteWin}
+            classes={review.classes}
+            currentMoveIndex={currentMoveIndex}
+            onJump={handleMoveChange}
+            width={boardWidth}
+            // The player's side, not auto-flip: the graph shouldn't turn over on every move
+            flipped={isFlipped}
+          />
+        </div>
+      )}
     </div>
   );
 
@@ -325,6 +355,7 @@ function App() {
               // New game → fresh panel (expanded again)
               key={gameLoadId}
               review={review}
+              moves={importedMoves}
               isRequested={isReviewRequested}
               onRequestChange={setIsReviewRequested}
               currentMoveIndex={currentMoveIndex}

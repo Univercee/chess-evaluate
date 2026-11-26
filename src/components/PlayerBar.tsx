@@ -13,6 +13,10 @@ export interface PlayerInfo {
 
 interface PlayerBarProps {
   player: PlayerInfo;
+  /** Time left on the player's clock (imported games that record it) */
+  clock?: string | null;
+  /** The player is to move: the clock is highlighted */
+  isActive?: boolean;
 }
 
 // Avatar URLs by username; null means the player has no avatar or the request failed
@@ -61,7 +65,7 @@ function useChessComAvatar(username?: string) {
  * Player row shown above/below the board: avatar, name and rating.
  * Without an avatar (free play, Lichess, computer) it shows the piece color instead.
  */
-export function PlayerBar({ player }: PlayerBarProps) {
+export function PlayerBar({ player, clock, isActive = false }: PlayerBarProps) {
   const avatar = useChessComAvatar(player.platform === 'chesscom' ? player.username : undefined);
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   const name = player.username ?? t(player.color === 'w' ? 'player.white' : 'player.black');
@@ -86,6 +90,15 @@ export function PlayerBar({ player }: PlayerBarProps) {
       <span className="text-white font-semibold truncate">{name}</span>
       {player.rating !== undefined && (
         <span className="text-gray-400 text-sm shrink-0">({player.rating})</span>
+      )}
+      {clock && (
+        <span
+          className={`ml-auto shrink-0 px-2 py-0.5 rounded font-mono tabular-nums text-sm ${
+            isActive ? 'bg-gray-100 text-gray-900' : 'bg-gray-700 text-gray-300'
+          }`}
+        >
+          {clock}
+        </span>
       )}
     </div>
   );

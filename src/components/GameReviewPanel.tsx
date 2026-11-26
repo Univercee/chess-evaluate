@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { GameReview } from '../review/useGameReview';
 import { MoveClass } from '../review/classify';
 import { summarizeSides } from '../review/accuracy';
-import { MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge } from './MoveClassBadge';
+import { ERROR_CLASSES, MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge } from './MoveClassBadge';
 import { t } from '../i18n';
 
 interface GameReviewPanelProps {
@@ -11,6 +11,8 @@ interface GameReviewPanelProps {
   /** Whether the review was started; it doesn't run by default */
   isRequested: boolean;
   onRequestChange: (requested: boolean) => void;
+  /** Game moves (SAN) */
+  moves: string[];
   /** Current game move index (number of game moves played on the board) */
   currentMoveIndex: number;
   /** Go to the position after the given game move (1-based ply) */
@@ -26,6 +28,7 @@ export function GameReviewPanel({
   review,
   isRequested,
   onRequestChange,
+  moves,
   currentMoveIndex,
   onJump,
   className = '',
@@ -49,6 +52,11 @@ export function GameReviewPanel({
   // Accuracy and rating once every position is evaluated
   const isComplete = !review.isRunning && review.total > 0 && review.evaluated === review.total;
   const sides = isComplete ? summarizeSides(review.losses) : null;
+
+  // The move on the board: its class and, for errors, the engine's best move instead
+  const currentClass = currentMoveIndex > 0 ? review.classes[currentMoveIndex - 1] : null;
+  const currentBest = currentMoveIndex > 0 ? review.bestMoves[currentMoveIndex - 1] : null;
+  const moveNumber = `${Math.ceil(currentMoveIndex / 2)}.${currentMoveIndex % 2 === 0 ? '..' : ''}`;
 
   const progress = review.total ? Math.round((review.evaluated / review.total) * 100) : 0;
 
@@ -112,6 +120,23 @@ export function GameReviewPanel({
               >
                 {t('review.stop')}
               </button>
+            </div>
+          )}
+
+          {currentClass && (
+            <div className="flex items-center gap-2 mb-2 px-1 text-sm min-w-0">
+              <MoveClassBadge moveClass={currentClass} size={18} />
+              <span className="text-gray-100 font-semibold shrink-0">
+                {moveNumber} {moves[currentMoveIndex - 1]}
+              </span>
+              <span className="truncate" style={{ color: MOVE_CLASS_META[currentClass].color }}>
+                {t(MOVE_CLASS_META[currentClass].label)}
+              </span>
+              {currentBest && ERROR_CLASSES.includes(currentClass) && (
+                <span className="ml-auto shrink-0 text-gray-400">
+                  {t('review.bestWas')} <span className="text-green-400 font-semibold">{currentBest.san}</span>
+                </span>
+              )}
             </div>
           )}
 

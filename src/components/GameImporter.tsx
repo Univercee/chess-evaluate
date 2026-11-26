@@ -5,6 +5,7 @@ import { PlayerInfo } from './PlayerBar';
 import { getLocale, t } from '../i18n';
 import { chessComSource } from '../importers/chesscom';
 import { lichessSource } from '../importers/lichess';
+import { GameClocks, parseClocks } from '../importers/clocks';
 import { Archive, GameSource, ImportedGameData, ImportedPlayer, Platform, RateLimitError, UserNotFoundError } from '../importers/types';
 
 export interface ImportedPlayers {
@@ -15,9 +16,15 @@ export interface ImportedPlayers {
 interface GameImporterProps {
   /**
    * `perspective`: color played by the searched player (to show the board from their side),
-   * or null if they aren't in the game
+   * or null if they aren't in the game. `clocks`: time left after each move, if the PGN records it
    */
-  onGameLoad: (game: Chess, moves: string[], players: ImportedPlayers, perspective: 'w' | 'b' | null) => void;
+  onGameLoad: (
+    game: Chess,
+    moves: string[],
+    players: ImportedPlayers,
+    perspective: 'w' | 'b' | null,
+    clocks: GameClocks | null
+  ) => void;
   className?: string;
 }
 
@@ -78,7 +85,13 @@ export function GameImporter({ onGameLoad, className = '' }: GameImporterProps) 
           ? 'b'
           : null;
 
-    onGameLoad(game, history, { white: toInfo(gameData.white, 'w'), black: toInfo(gameData.black, 'b') }, perspective);
+    onGameLoad(
+      game,
+      history,
+      { white: toInfo(gameData.white, 'w'), black: toInfo(gameData.black, 'b') },
+      perspective,
+      parseClocks(gameData.pgn)
+    );
   };
 
   return (

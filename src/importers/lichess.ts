@@ -48,7 +48,8 @@ export const lichessSource: GameSource = {
       until: String(cursor ?? monthEnd),
       max: String(PAGE_SIZE),
       pgnInJson: 'true',
-      clocks: 'false',
+      // %clk comments in the PGN, for the players' clocks
+      clocks: 'true',
       evals: 'false',
       opening: 'false',
     });

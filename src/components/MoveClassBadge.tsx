@@ -15,6 +15,9 @@ export const MOVE_CLASS_META: Record<MoveClass, { symbol: string; color: string;
   forced: { symbol: '□', color: '#9ca3af', label: 'review.forced' },
 };
 
+/** Classes for which the review points out the engine's best move instead */
+export const ERROR_CLASSES: MoveClass[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
+
 /** Display order, best to worst */
 export const MOVE_CLASS_ORDER: MoveClass[] = [
   'brilliant',
