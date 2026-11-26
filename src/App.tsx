@@ -3,6 +3,7 @@ import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
 import { Chess, Color } from 'chess.js';
 import { EvaluationBar } from './components/EvaluationBar';
+import { useDisplayedScore } from './hooks/useDisplayedScore';
 import { GameImporter, ImportedPlayers } from './components/GameImporter';
 import { PlayerBar, PlayerInfo } from './components/PlayerBar';
 import { MoveNavigator } from './components/MoveNavigator';
@@ -182,6 +183,8 @@ function App() {
   // Auto-flip: the side to move is at the bottom; the flip button still inverts that view
   const [autoFlip, setAutoFlip] = usePersistentState('autoFlip', false);
   const boardFlipped = isFlipped !== (autoFlip && sideToMove === 'b');
+  // Evaluation bar score: held until the new search settles, paired with its side to move
+  const displayedScore = useDisplayedScore(analysis, fen);
   const bestMove = showArrow && analysis.fen === fen ? analysis.lines[0]?.moves[0] ?? analysis.bestMove : null;
   const customArrows = useMemo(() => {
     if (!bestMove) {
@@ -248,9 +251,9 @@ function App() {
       {renderPlayer(topPlayer)}
       <div className="flex gap-2 items-stretch">
         <EvaluationBar
-          score={analysis.score}
+          score={displayedScore?.score ?? null}
           height={boardWidth}
-          currentMove={sideToMove}
+          currentMove={displayedScore?.turn ?? sideToMove}
           result={gameResult?.score}
           flipped={boardFlipped}
         />

@@ -100,12 +100,12 @@ function EvaluationBarComponent({ score, height, currentMove, result, flipped = 
 }
 
 /**
- * Re-render only when the score, result or height changes. currentMove is still used, but its
- * latest value is picked up on the next score update. This prevents the bar from flipping
- * when the turn changes before the new evaluation arrives.
+ * Re-render only when the displayed values change. App passes the score together with the side to
+ * move of its own position (useDisplayedScore), so currentMove never changes ahead of the score.
  */
 const isSameScore = (prev: EvaluationBarProps, next: EvaluationBarProps) =>
   prev.height === next.height &&
+  prev.currentMove === next.currentMove &&
   prev.result === next.result &&
   prev.flipped === next.flipped &&
   prev.score?.type === next.score?.type &&
