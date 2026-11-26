@@ -38,7 +38,7 @@ export function prepareImportedGame(gameData: ImportedGameData, searchedPlayer: 
     color,
     username: player.username ?? player.name,
     rating: player.rating,
-    platform: player.username ? gameData.platform : undefined,
+    platform: player.username && gameData.platform !== 'local' ? gameData.platform : undefined,
   });
 
   return {

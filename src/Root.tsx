@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import App from './App';
+import { PlayScreen } from './play/PlayScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { t, useLanguage } from './i18n';
 import { withLang } from './routing';
@@ -10,13 +11,19 @@ const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => (
 
 /**
  * Page frame: header with the screen tabs, title and language switcher, then the current screen.
- * The analysis screen stays mounted on other routes (hidden), so its game, review and engine
- * survive a visit to the profile.
+ * The analysis and play screens stay mounted on other routes (hidden), so the imported game and
+ * its review, or the game being played, survive switching tabs. The play screen mounts on its
+ * first visit, so its bot worker doesn't start for people who never play.
  */
 export function Root() {
   useLanguage();
   const location = useLocation();
   const isProfile = location.pathname.startsWith('/profile');
+  const isPlay = location.pathname === '/play';
+  const [playVisited, setPlayVisited] = useState(isPlay);
+  useEffect(() => {
+    if (isPlay) setPlayVisited(true);
+  }, [isPlay]);
 
   const tab = ({ isActive }: { isActive: boolean }) =>
     `px-3 py-1 rounded-md text-sm font-medium transition-colors ${
@@ -36,6 +43,9 @@ export function Root() {
           <NavLink to={withLang('/')} end className={tab}>
             {t('nav.analysis')}
           </NavLink>
+          <NavLink to={withLang('/play')} className={tab}>
+            {t('nav.play')}
+          </NavLink>
           <NavLink to={withLang('/profile')} className={tab}>
             {t('nav.profile')}
           </NavLink>
@@ -44,11 +54,13 @@ export function Root() {
         <LanguageSwitcher className="self-end sm:justify-self-end" />
       </header>
 
-      <App hidden={isProfile} />
+      <App hidden={isProfile || isPlay} />
+      {playVisited && <PlayScreen hidden={!isPlay} />}
       <Suspense fallback={<p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
         <Routes>
           <Route path="/profile" element={<ProfileScreen />} />
           <Route path="/profile/:platform/:username" element={<ProfileScreen />} />
+          <Route path="/play" element={null} />
           <Route path="*" element={null} />
         </Routes>
       </Suspense>

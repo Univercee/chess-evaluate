@@ -41,9 +41,9 @@ const MULTI_PV = 3;
 
 /**
  * Hook for integrating Stockfish chess engine via Web Worker
- * Uses UCI protocol to communicate with the engine
+ * Uses UCI protocol to communicate with the engine. A null URL keeps the engine off (no worker).
  */
-export function useStockfish(engineUrl: string) {
+export function useStockfish(engineUrl: string | null) {
   const [analysis, setAnalysis] = useState<StockfishAnalysis>({
     fen: null,
     bestMove: null,
@@ -80,6 +80,11 @@ export function useStockfish(engineUrl: string) {
     setIsLoading(true);
     setError(null);
     setAnalysis({ fen: null, bestMove: null, score: null, depth: 0, lines: [], isThinking: false });
+    if (!engineUrl) {
+      workerRef.current = null;
+      setIsLoading(false);
+      return;
+    }
 
     try {
       workerRef.current = new Worker(engineUrl);

@@ -38,7 +38,8 @@ export interface OpeningInfo {
 
 /** Game normalized across platforms */
 export interface ImportedGameData {
-  platform: Platform;
+  /** "local": played in this app (Play screen) */
+  platform: Platform | 'local';
   pgn: string;
   white: ImportedPlayer;
   black: ImportedPlayer;

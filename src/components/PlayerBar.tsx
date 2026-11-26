@@ -63,7 +63,7 @@ export function useChessComAvatar(username?: string) {
 
 /**
  * Player row shown above/below the board: avatar, name and rating.
- * Without an avatar (free play, Lichess, computer) it shows the piece color instead.
+ * Without an avatar (no game, Lichess, computer, the Play screen) it shows the piece color instead.
  */
 export function PlayerBar({ player, clock, isActive = false }: PlayerBarProps) {
   const avatar = useChessComAvatar(player.platform === 'chesscom' ? player.username : undefined);

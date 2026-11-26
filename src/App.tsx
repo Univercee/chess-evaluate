@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, CSSProperties } from 'react';
+import { useBoardWidth } from './hooks/useBoardWidth';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
 import { Chess, Color } from 'chess.js';
@@ -22,7 +23,7 @@ import { usePersistentState } from './hooks/usePersistentState';
 import { DEFAULT_ENGINE_ID, getEngine } from './engines';
 import { t, useLanguage } from './i18n';
 
-// Free play has no real players: show piece colors and translated side names
+// No game loaded: show piece colors and translated side names
 const DEFAULT_PLAYERS: { white: PlayerInfo; black: PlayerInfo } = {
   white: { color: 'w' },
   black: { color: 'b' },
@@ -34,6 +35,8 @@ export interface OpenGameState {
   searchedPlayer: string;
   /** Shown in the collapsed importer panel */
   summary: string;
+  /** Side to show at the bottom when `searchedPlayer` doesn't identify one (games played here) */
+  perspective?: 'w' | 'b';
 }
 
 interface AppProps {
@@ -41,16 +44,12 @@ interface AppProps {
   hidden?: boolean;
 }
 
-/** Analysis screen: board, evaluation and the sidebar */
+/** Analysis screen: an imported game on the board, its evaluation, review and the sidebar */
 function App({ hidden = false }: AppProps) {
   // Re-render the whole tree with new strings when the language changes
   useLanguage();
-  // Free play: moves made on the board (SAN) and how many of them are shown; stepping back and
-  // playing a different move replaces the moves after that point (taking moves back)
-  const [playMoves, setPlayMoves] = useState<string[]>([]);
-  const [playIndex, setPlayIndex] = useState(0);
-  const [boardWidth, setBoardWidth] = useState(600);
-  
+  const boardWidth = useBoardWidth();
+
   // Imported game state
   const [importedGame, setImportedGame] = useState<Chess | null>(null);
   const [importedMoves, setImportedMoves] = useState<string[]>([]);
@@ -72,8 +71,10 @@ function App({ hidden = false }: AppProps) {
 
   const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, engine.url);
 
-  // Stockfish hook for best move analysis
-  const { analysis, analyze, cancel, isLoading: isEngineLoading, error: engineError } = useStockfish(engine.url);
+  // Stockfish hook for best move analysis (only with a game loaded: this screen analyzes imports)
+  const { analysis, analyze, cancel, isLoading: isEngineLoading, error: engineError } = useStockfish(
+    importedGame ? engine.url : null
+  );
 
   // Get current FEN position (use imported game position if a game is loaded)
   // Displayed position with its move history (needed for threefold repetition)
@@ -89,41 +90,16 @@ function App({ hidden = false }: AppProps) {
       }
       return tempGame;
     }
-    const freePlay = new Chess();
-    for (let i = 0; i < playIndex; i++) {
-      freePlay.move(playMoves[i]);
-    }
-    return freePlay;
-  }, [importedGame, importedMoves, currentMoveIndex, variation, playMoves, playIndex]);
+    return new Chess();
+  }, [importedGame, importedMoves, currentMoveIndex, variation]);
   const fen = position.fen();
   const gameResult: GameResult | null = useMemo(() => getGameResult(position), [position]);
 
   // Side to move in the displayed position (Stockfish scores are relative to it)
   const sideToMove = fen.split(' ')[1] as Color;
 
-  // Make a move in free play from the shown position; later moves (if stepped back) are dropped
-  const makeMove = (sourceSquare: string, targetSquare: string) => {
-    // Replay to keep the move history (needed for threefold repetition detection)
-    const next = new Chess();
-    for (let i = 0; i < playIndex; i++) {
-      next.move(playMoves[i]);
-    }
-    try {
-      // Pawns always promote to a queen; the promotion field is ignored for other moves
-      const move = next.move({ from: sourceSquare, to: targetSquare, promotion: 'q' });
-      setPlayMoves([...playMoves.slice(0, playIndex), move.san]);
-      setPlayIndex(playIndex + 1);
-      return true;
-    } catch {
-      // Illegal move
-      return false;
-    }
-  };
-
-  // New game: close any imported game and reset the free-play board
-  const resetGame = () => {
-    setPlayMoves([]);
-    setPlayIndex(0);
+  // Close the imported game: back to the empty board waiting for an import
+  const closeGame = () => {
     setImportedGame(null);
     setImportedMoves([]);
     setImportedPlayers(null);
@@ -155,7 +131,8 @@ function App({ hidden = false }: AppProps) {
     const state = location.state as OpenGameState | null;
     if (!state?.importGame) return;
     try {
-      handleGameLoad(prepareImportedGame(state.importGame, state.searchedPlayer));
+      const prepared = prepareImportedGame(state.importGame, state.searchedPlayer);
+      handleGameLoad({ ...prepared, perspective: prepared.perspective ?? state.perspective ?? null });
       setExternalImport({ game: state.importGame, summary: state.summary });
     } catch {
       // Unreadable PGN: stay on the current game
@@ -183,7 +160,7 @@ function App({ hidden = false }: AppProps) {
 
   // Analyze position after each move
   useEffect(() => {
-    if (isEngineLoading || engineError) return;
+    if (!importedGame || isEngineLoading || engineError) return;
     // Nothing to analyze once the game is over: stop the search and clear the lines
     if (gameResult) {
       cancel(fen);
@@ -194,20 +171,7 @@ function App({ hidden = false }: AppProps) {
       analyze(fen, 15, 2000);
     }, 100);
     return () => clearTimeout(timer);
-  }, [fen, gameResult, isEngineLoading, engineError, analyze, cancel]);
-
-  // Responsive board width
-  useEffect(() => {
-    const updateWidth = () => {
-      // Leave room for page padding (2 * 16px) plus the evaluation bar (40px) and its gap (8px)
-      // Clamp so a transiently tiny viewport never yields a negative board size
-      const maxWidth = Math.max(120, Math.min(600, document.documentElement.clientWidth - 32 - 48));
-      setBoardWidth(maxWidth);
-    };
-    updateWidth();
-    window.addEventListener('resize', updateWidth);
-    return () => window.removeEventListener('resize', updateWidth);
-  }, []);
+  }, [importedGame, fen, gameResult, isEngineLoading, engineError, analyze, cancel]);
 
   // Best move arrow: follows the engine's current best line while it is still searching,
   // and is only shown for the position it was computed for
@@ -306,7 +270,9 @@ function App({ hidden = false }: AppProps) {
             position={fen}
             boardWidth={boardWidth}
             boardOrientation={boardFlipped ? 'black' : 'white'}
-            onPieceDrop={importedGame ? makeVariationMove : makeMove}
+            onPieceDrop={makeVariationMove}
+            // Nothing to move until a game is imported (playing is on the Play screen)
+            arePiecesDraggable={!!importedGame}
             customArrows={customArrows}
             customSquareStyles={customSquareStyles}
             customBoardStyle={{
@@ -351,14 +317,7 @@ function App({ hidden = false }: AppProps) {
           style={{ '--sidebar-width': `${boardWidth + 48}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
           <GameImporter onGameLoad={handleGameLoad} external={externalImport} />
-          {!importedGame && (
-            <MoveNavigator
-              moves={playMoves}
-              currentMoveIndex={playIndex}
-              onMoveChange={setPlayIndex}
-              emptyText={t('nav.emptyFreePlay')}
-            />
-          )}
+          {!importedGame && <p className="px-1 text-sm text-gray-400">{t('analysis.importHint')}</p>}
           {importedGame && (
             <MoveNavigator
               moves={importedMoves}
@@ -381,16 +340,18 @@ function App({ hidden = false }: AppProps) {
               onJump={handleMoveChange}
             />
           )}
-          <PrincipalVariations
-            analysis={analysis}
-            fen={fen}
-            gameOver={gameResult && t(gameResult.message)}
-            showArrow={showArrow}
-            onShowArrowChange={setShowArrow}
-            engineId={engine.id}
-            onEngineChange={setEngineId}
-            isEngineLoading={isEngineLoading}
-          />
+          {importedGame && (
+            <PrincipalVariations
+              analysis={analysis}
+              fen={fen}
+              gameOver={gameResult && t(gameResult.message)}
+              showArrow={showArrow}
+              onShowArrowChange={setShowArrow}
+              engineId={engine.id}
+              onEngineChange={setEngineId}
+              isEngineLoading={isEngineLoading}
+            />
+          )}
           {/* Flip button and its auto-flip switch, grouped tightly as one control */}
           <div className="flex flex-col gap-1">
             <button
@@ -422,12 +383,14 @@ function App({ hidden = false }: AppProps) {
               </span>
             </button>
           </div>
-          <button
-            onClick={resetGame}
-            className="w-full px-5 py-2 bg-amber-700 hover:bg-amber-600 text-white rounded-lg font-medium transition-colors shadow-lg"
-          >
-            {t('game.newGame')}
-          </button>
+          {importedGame && (
+            <button
+              onClick={closeGame}
+              className="w-full px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
+            >
+              {t('game.closeGame')}
+            </button>
+          )}
         </aside>
       </div>
     </div>
