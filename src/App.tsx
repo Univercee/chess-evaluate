@@ -263,7 +263,7 @@ function App({ hidden = false }: AppProps) {
     const top = Math.max((8 - rank) * square - size * 0.35, 0);
     return (
       <div className="absolute z-10 pointer-events-none drop-shadow" style={{ left, top }}>
-        <MoveClassBadge moveClass={lastGameMove.moveClass} size={size} />
+        <MoveClassBadge moveClass={lastGameMove.moveClass} size={size} animated />
       </div>
     );
   };

@@ -130,7 +130,7 @@ export function GameReviewPanel({
 
           {currentClass && (
             <div className="flex items-center gap-2 mb-2 px-1 text-sm min-w-0">
-              <MoveClassBadge moveClass={currentClass} size={18} />
+              <MoveClassBadge moveClass={currentClass} size={18} animated />
               <span className="text-gray-100 font-semibold shrink-0">
                 {moveNumber} {moves[currentMoveIndex - 1]}
               </span>

@@ -1,18 +1,22 @@
 import { MoveClass } from '../review/classify';
 import { t, TranslationKey } from '../i18n';
+import { MoveIcon } from './MoveIcon';
 
-/** Symbol, color and name per class; colors follow the familiar Chess.com review palette */
-export const MOVE_CLASS_META: Record<MoveClass, { symbol: string; color: string; label: TranslationKey }> = {
-  brilliant: { symbol: '!!', color: '#1baca6', label: 'review.brilliant' },
-  only: { symbol: '!', color: '#5c8bb0', label: 'review.only' },
-  best: { symbol: '★', color: '#81b64c', label: 'review.best' },
-  excellent: { symbol: '✓', color: '#96bc4b', label: 'review.excellent' },
-  good: { symbol: '✓', color: '#95af8a', label: 'review.good' },
-  inaccuracy: { symbol: '?!', color: '#f7c631', label: 'review.inaccuracy' },
-  mistake: { symbol: '?', color: '#e58f2a', label: 'review.mistake' },
-  miss: { symbol: '✕', color: '#ff7769', label: 'review.miss' },
-  blunder: { symbol: '??', color: '#ca3431', label: 'review.blunder' },
-  forced: { symbol: '□', color: '#9ca3af', label: 'review.forced' },
+/**
+ * Color and name per class; the icons' discs (MoveIcon) use the same hues. They tint
+ * the board squares, the "better move" arrow, the review counts and the evaluation graph dots.
+ */
+export const MOVE_CLASS_META: Record<MoveClass, { color: string; label: TranslationKey }> = {
+  brilliant: { color: '#2f8ae0', label: 'review.brilliant' },
+  only: { color: '#3474c4', label: 'review.only' },
+  best: { color: '#4fb35a', label: 'review.best' },
+  excellent: { color: '#6aa860', label: 'review.excellent' },
+  good: { color: '#a1c270', label: 'review.good' },
+  inaccuracy: { color: '#c99a45', label: 'review.inaccuracy' },
+  mistake: { color: '#e0623f', label: 'review.mistake' },
+  miss: { color: '#9b55d6', label: 'review.miss' },
+  blunder: { color: '#c42a2e', label: 'review.blunder' },
+  forced: { color: '#9ca3af', label: 'review.forced' },
 };
 
 /** Classes for which the review points out the engine's best move instead */
@@ -32,34 +36,40 @@ export const MOVE_CLASS_ORDER: MoveClass[] = [
   'blunder',
 ];
 
+/**
+ * Share of the icon taken by its disc (r 50 in a 155 view box): the rest is glow. The icon is drawn
+ * larger than the badge by this factor, so the disc has the badge's size and the glow spills around it.
+ */
+const DISC_SHARE = 0.645;
+
 interface MoveClassBadgeProps {
   moveClass: MoveClass;
-  /** Diameter in px */
+  /** Diameter of the disc in px */
   size?: number;
+  /** Play the icon's animation (brilliant, only, mistake, miss, blunder have one; see MoveIcon) */
+  animated?: boolean;
   className?: string;
 }
 
 /**
- * Round icon for a move classification, with its name as tooltip
+ * Round icon for a move classification, with its name as tooltip. The box keeps the disc's size,
+ * so layouts don't change; the glow overflows it and doesn't catch clicks.
  */
-export function MoveClassBadge({ moveClass, size = 16, className = '' }: MoveClassBadgeProps) {
-  const meta = MOVE_CLASS_META[moveClass];
-  const label = t(meta.label);
+export function MoveClassBadge({ moveClass, size = 16, animated = false, className = '' }: MoveClassBadgeProps) {
+  const label = t(MOVE_CLASS_META[moveClass].label);
+  const imageSize = Math.round(size / DISC_SHARE);
+  const inset = (size - imageSize) / 2;
   return (
     <span
       role="img"
       aria-label={label}
       title={label}
-      className={`inline-flex items-center justify-center shrink-0 rounded-full font-bold text-white leading-none select-none ${className}`}
-      style={{
-        width: size,
-        height: size,
-        backgroundColor: meta.color,
-        fontSize: size * (meta.symbol.length > 1 ? 0.5 : 0.62),
-        letterSpacing: meta.symbol.length > 1 ? '-0.05em' : undefined,
-      }}
+      className={`relative inline-block shrink-0 select-none ${className}`}
+      style={{ width: size, height: size }}
     >
-      {meta.symbol}
+      <span className="absolute pointer-events-none" style={{ left: inset, top: inset }}>
+        <MoveIcon moveClass={moveClass} size={imageSize} animated={animated} />
+      </span>
     </span>
   );
 }

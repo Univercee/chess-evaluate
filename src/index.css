@@ -9,3 +9,75 @@
     cursor: pointer;
   }
 }
+
+/*
+ * Move-class icon animations (src/components/MoveIcon.tsx). SVG elements transform around
+ * the view box origin, which is the disc's center, and CSS px are the icon's user units.
+ * Two families with per-class strength:
+ * - shine (brilliant, only): the glow pulses; brilliant wider, with turning rays and a shine sweep;
+ * - alarm (mistake, miss, blunder): the badge shakes and the glow flashes, then rests.
+ */
+@keyframes mc-pulse {
+  0%, 100% { opacity: var(--mc-glow-rest); transform: scale(var(--mc-scale-rest)); }
+  50% { opacity: 1; transform: scale(var(--mc-scale-peak)); }
+}
+@keyframes mc-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes mc-twinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@keyframes mc-sweep {
+  0%, 55% { transform: translateX(-80px); }
+  85%, 100% { transform: translateX(80px); }
+}
+@keyframes mc-shake {
+  0%, 30%, 100% { transform: translateX(0) rotate(0deg); }
+  4% { transform: translateX(calc(var(--mc-shift) * -1)) rotate(calc(var(--mc-tilt) * -1)); }
+  8% { transform: translateX(var(--mc-shift)) rotate(var(--mc-tilt)); }
+  12% { transform: translateX(calc(var(--mc-shift) * -0.7)) rotate(calc(var(--mc-tilt) * -0.7)); }
+  16% { transform: translateX(calc(var(--mc-shift) * 0.5)) rotate(calc(var(--mc-tilt) * 0.5)); }
+  20% { transform: translateX(calc(var(--mc-shift) * -0.3)) rotate(calc(var(--mc-tilt) * -0.3)); }
+  24% { transform: translateX(calc(var(--mc-shift) * 0.15)) rotate(calc(var(--mc-tilt) * 0.15)); }
+}
+@keyframes mc-flash {
+  0%, 30%, 100% { opacity: var(--mc-glow-rest); transform: scale(0.96); }
+  8% { opacity: 1; transform: scale(var(--mc-scale-peak)); }
+}
+@keyframes mc-flicker {
+  0%, 30%, 100% { opacity: 1; }
+  6% { opacity: 0.25; }
+  10% { opacity: 1; }
+  15% { opacity: 0.4; }
+  20% { opacity: 1; }
+}
+
+.mc-only { --mc-glow-rest: 0.5; --mc-scale-rest: 0.95; --mc-scale-peak: 1.04; --mc-period: 2.6s; }
+.mc-brilliant { --mc-glow-rest: 0.55; --mc-scale-rest: 0.9; --mc-scale-peak: 1.16; --mc-period: 1.8s; }
+.mc-mistake { --mc-shift: 2px; --mc-tilt: 4deg; --mc-glow-rest: 0.45; --mc-scale-peak: 1.08; --mc-period: 3s; }
+.mc-miss { --mc-shift: 3px; --mc-tilt: 7deg; --mc-glow-rest: 0.5; --mc-scale-peak: 1.14; --mc-period: 2.6s; }
+.mc-blunder { --mc-shift: 5px; --mc-tilt: 11deg; --mc-glow-rest: 0.6; --mc-scale-peak: 1.22; --mc-period: 2.2s; }
+
+/* Scale and turn around each part's own center (the disc's center for all of them) */
+.mc-icon .mc-halo,
+.mc-icon .mc-rays,
+.mc-icon .mc-shake { transform-box: fill-box; transform-origin: center; }
+
+/* The shine stripe only exists while animating */
+.mc-icon .mc-sweep { opacity: 0; }
+
+.mc-animated.mc-only .mc-halo,
+.mc-animated.mc-brilliant .mc-halo { animation: mc-pulse var(--mc-period) ease-in-out infinite; }
+.mc-animated .mc-rays { animation: mc-turn 14s linear infinite, mc-twinkle var(--mc-period) ease-in-out infinite; }
+.mc-animated .mc-sweep { opacity: 1; animation: mc-sweep calc(var(--mc-period) * 1.5) ease-in-out infinite; }
+.mc-animated .mc-shake { animation: mc-shake var(--mc-period) ease-out infinite; }
+.mc-animated.mc-mistake .mc-halo,
+.mc-animated.mc-miss .mc-halo,
+.mc-animated.mc-blunder .mc-halo { animation: mc-flash var(--mc-period) ease-out infinite; }
+.mc-animated .mc-cracks { animation: mc-flicker var(--mc-period) linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-animated * { animation: none !important; }
+  .mc-animated .mc-sweep { opacity: 0; }
+}
