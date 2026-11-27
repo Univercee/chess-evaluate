@@ -7,8 +7,8 @@ import { MoveIcon } from './MoveIcon';
  * the board squares, the "better move" arrow, the review counts and the evaluation graph dots.
  */
 export const MOVE_CLASS_META: Record<MoveClass, { color: string; label: TranslationKey }> = {
-  brilliant: { color: '#2f8ae0', label: 'review.brilliant' },
-  only: { color: '#3474c4', label: 'review.only' },
+  brilliant: { color: '#2d72d6', label: 'review.brilliant' },
+  only: { color: '#4fa6ee', label: 'review.only' },
   best: { color: '#4fb35a', label: 'review.best' },
   excellent: { color: '#6aa860', label: 'review.excellent' },
   good: { color: '#a1c270', label: 'review.good' },

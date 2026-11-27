@@ -25,8 +25,8 @@ interface Palette {
 }
 
 const PALETTES: Record<MoveClass, Palette> = {
-  brilliant: { light: '#7cc4ff', body: '#2f8ae0', dark: '#0f4a92', glow: '#4fb0ff' },
-  only: { light: '#6fa3e6', body: '#3474c4', dark: '#173f80', glow: '#4d8ee0' },
+  brilliant: { light: '#5b9ae8', body: '#1f5fb8', dark: '#0a2f6e', glow: '#3d8cff' },
+  only: { light: '#a6d8ff', body: '#4fa6ee', dark: '#1d5c9e', glow: '#74c0ff' },
   best: { light: '#8be08f', body: '#4fb35a', dark: '#1f6a2a', glow: '#5fd06a' },
   excellent: { light: '#a3d697', body: '#6aa860', dark: '#2f5f2a', glow: '#7cc26f' },
   good: { light: '#cde39c', body: '#a1c270', dark: '#56702f', glow: '#b3d47f' },
