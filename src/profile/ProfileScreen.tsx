@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { getLocale, t, TranslationKey } from '../i18n';
 import { chessComSource } from '../importers/chesscom';
 import { lichessSource } from '../importers/lichess';
@@ -50,55 +50,47 @@ type Status =
   | { state: 'done'; data: CollectedGames }
   | { state: 'error'; message: string };
 
+/** A collection the user asked for with "Collect" */
+interface Request {
+  /** Changes on every "Collect", so pressing it again for the same player collects again */
+  id: number;
+  platform: Platform;
+  username: string;
+  period: number;
+}
+
 /**
- * Player profile: collects a player's games for a period and shows statistics.
- * The route (/profile/:platform/:username?period=N) drives the collection, so a link opens it.
+ * Player profile: collects a player's games for a period and shows statistics. The form drives
+ * the collection (the address stays /profile); the screen stays mounted while other tabs are shown,
+ * so the results survive switching tabs.
  */
-export function ProfileScreen() {
-  const params = useParams();
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-
-  const routePlatform: Platform | null =
-    params.platform === 'chesscom' || params.platform === 'lichess' ? params.platform : null;
-  const routeUsername = routePlatform ? params.username ?? null : null;
-  const period = PERIODS.find((p) => String(p) === searchParams.get('period')) ?? DEFAULT_PERIOD;
-
-  // Form: defaults to the route, otherwise the username remembered by the importer
-  const [platform, setPlatform] = useState<Platform>(routePlatform ?? 'chesscom');
-  const [username, setUsername] = useState(routeUsername ?? readSavedUsername(routePlatform ?? 'chesscom') ?? '');
-  const [formPeriod, setFormPeriod] = useState<number>(period);
+export function ProfileScreen({ hidden = false }: { hidden?: boolean }) {
+  // Form: the username remembered by the importer by default
+  const [platform, setPlatform] = useState<Platform>('chesscom');
+  const [username, setUsername] = useState(readSavedUsername('chesscom') ?? '');
+  const [formPeriod, setFormPeriod] = useState<number>(DEFAULT_PERIOD);
+  const [request, setRequest] = useState<Request | null>(null);
   const [status, setStatus] = useState<Status>({ state: 'idle' });
   const [timeClass, setTimeClass] = useState<string | null>(null);
   const [abort, setAbort] = useState<AbortController | null>(null);
-  // Bumped by "Collect" so pressing it again for the same player and period collects again
-  const [runId, setRunId] = useState(0);
 
+  // Collect for each request
   useEffect(() => {
-    if (routePlatform) setPlatform(routePlatform);
-    if (routeUsername) setUsername(routeUsername);
-    setFormPeriod(period);
-  }, [routePlatform, routeUsername, period]);
-
-  // Collect whenever the route names a player
-  useEffect(() => {
-    if (!routePlatform || !routeUsername) {
-      setStatus({ state: 'idle' });
-      return;
-    }
+    if (!request) return;
+    const { platform: requestPlatform, username: requestUsername, period } = request;
     const controller = new AbortController();
     setAbort(controller);
     // Fetch the opening book alongside the games (errors surface where it is used)
     loadOpeningBook().catch(() => {});
     setStatus({ state: 'loading', progress: null });
     setTimeClass(null);
-    collectGames(SOURCES[routePlatform], routeUsername, period, {
+    collectGames(SOURCES[requestPlatform], requestUsername, period, {
       signal: controller.signal,
       onProgress: (progress) => !controller.signal.aborted && setStatus({ state: 'loading', progress }),
     })
       .then((data) => {
         if (controller.signal.aborted) return;
-        writeSavedUsername(routePlatform, data.username);
+        writeSavedUsername(requestPlatform, data.username);
         setStatus({ state: 'done', data });
       })
       .catch((err) => {
@@ -115,14 +107,13 @@ export function ProfileScreen() {
       })
       .finally(() => setAbort((current) => (current === controller ? null : current)));
     return () => controller.abort();
-  }, [routePlatform, routeUsername, period, runId]);
+  }, [request]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const name = username.trim();
     if (!name) return;
-    navigate(withLang(`/profile/${platform}/${encodeURIComponent(name)}`, { period: String(formPeriod) }));
-    setRunId((id) => id + 1);
+    setRequest((previous) => ({ id: (previous?.id ?? 0) + 1, platform, username: name, period: formPeriod }));
   };
 
   const stop = () => {
@@ -131,7 +122,7 @@ export function ProfileScreen() {
   };
 
   return (
-    <div className="w-full max-w-6xl flex flex-col gap-4">
+    <div className={hidden ? 'hidden' : 'w-full max-w-6xl flex flex-col gap-4'}>
       <form onSubmit={submit} className="bg-gray-800 rounded-lg p-3 flex flex-wrap items-center gap-2">
         <div className="grid grid-cols-2 gap-1 p-1 bg-gray-900 rounded-md" role="tablist">
           {(Object.keys(SOURCES) as Platform[]).map((p) => (
@@ -186,11 +177,11 @@ export function ProfileScreen() {
       {status.state === 'idle' && <p className="text-gray-400 text-sm text-center">{t('profile.hint')}</p>}
       {status.state === 'error' && <p className="text-red-400 text-sm text-center">{status.message}</p>}
       {status.state === 'loading' && <LoadingCard progress={status.progress} onStop={stop} />}
-      {status.state === 'done' && routePlatform && (
+      {status.state === 'done' && request && (
         <ProfileResults
           data={status.data}
-          platform={routePlatform}
-          months={period}
+          platform={request.platform}
+          months={request.period}
           timeClass={timeClass}
           onTimeClassChange={setTimeClass}
         />

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import App from './App';
 import { PlayScreen } from './play/PlayScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
@@ -11,19 +11,22 @@ const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => (
 
 /**
  * Page frame: header with the screen tabs and language switcher, then the current screen.
- * The analysis and play screens stay mounted on other routes (hidden), so the imported game and
- * its review, or the game being played, survive switching tabs. The play screen mounts on its
- * first visit, so its bot worker doesn't start for people who never play.
+ * All three screens stay mounted on other routes (hidden), so the imported game and its review, the
+ * game being played, or the collected profile survive switching tabs. Play and profile mount on
+ * their first visit: the bot worker doesn't start for people who never play, and the profile chunk
+ * (charts) isn't loaded until needed.
  */
 export function Root() {
   useLanguage();
   const location = useLocation();
-  const isProfile = location.pathname.startsWith('/profile');
+  const isProfile = location.pathname === '/profile';
   const isPlay = location.pathname === '/play';
   const [playVisited, setPlayVisited] = useState(isPlay);
+  const [profileVisited, setProfileVisited] = useState(isProfile);
   useEffect(() => {
     if (isPlay) setPlayVisited(true);
-  }, [isPlay]);
+    if (isProfile) setProfileVisited(true);
+  }, [isPlay, isProfile]);
 
   const tab = ({ isActive }: { isActive: boolean }) =>
     `px-3 py-1 rounded-md text-sm font-medium transition-colors ${
@@ -56,14 +59,17 @@ export function Root() {
 
       <App hidden={isProfile || isPlay} />
       {playVisited && <PlayScreen hidden={!isPlay} />}
-      <Suspense fallback={<p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
-        <Routes>
-          <Route path="/profile" element={<ProfileScreen />} />
-          <Route path="/profile/:platform/:username" element={<ProfileScreen />} />
-          <Route path="/play" element={null} />
-          <Route path="*" element={null} />
-        </Routes>
-      </Suspense>
+      {profileVisited && (
+        <Suspense fallback={isProfile && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+          <ProfileScreen hidden={!isProfile} />
+        </Suspense>
+      )}
+      {/* Former per-player profile addresses (/profile/chesscom/name) open the profile tab. The
+          pattern needs a segment after /profile: "/profile/*" would also match /profile itself */}
+      <Routes>
+        <Route path="/profile/:rest/*" element={<Navigate to={withLang('/profile')} replace />} />
+        <Route path="*" element={null} />
+      </Routes>
     </div>
   );
 }
