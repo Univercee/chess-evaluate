@@ -67,10 +67,13 @@ export interface SideSummary {
   rating: number | null;
 }
 
-/** Accuracy and rating per side; `losses` is indexed by ply - 1 (White plays even indexes) */
-export function summarizeSides(losses: (number | null)[]): { w: SideSummary; b: SideSummary } {
+/**
+ * Accuracy and rating per side; `losses` is indexed by ply - 1. White plays even indexes, or odd
+ * ones when the game starts with Black to move (`offset` 1)
+ */
+export function summarizeSides(losses: (number | null)[], offset = 0): { w: SideSummary; b: SideSummary } {
   const summarize = (parity: number): SideSummary => {
-    const side = losses.filter((loss, i): loss is number => i % 2 === parity && loss !== null);
+    const side = losses.filter((loss, i): loss is number => (i + offset) % 2 === parity && loss !== null);
     const accuracy = sideAccuracy(side);
     return { accuracy, rating: accuracy === null ? null : estimateRating(accuracy) };
   };

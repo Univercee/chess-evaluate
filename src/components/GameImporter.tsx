@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { Chess, validateFen } from 'chess.js';
 import { ChevronDown, ChevronLeft, Download, UserRound } from 'lucide-react';
 import { getLocale, t } from '../i18n';
 import { chessComSource } from '../importers/chesscom';
@@ -36,13 +37,52 @@ const archiveKey = (archive: Archive) => `${archive.year}-${archive.month}`;
 /** How many of the newest months "Import last game" looks through before giving up */
 const LAST_GAME_MONTHS = 6;
 
+/** Import source tabs: the two platforms, or pasted PGN / FEN */
+type ImportTab = Platform | 'pgn' | 'fen';
+const PASTE_TABS: { id: 'pgn' | 'fen'; label: string }[] = [
+  { id: 'pgn', label: 'PGN' },
+  { id: 'fen', label: 'FEN' },
+];
+
+/** A PGN header value, without the "?" placeholder of unknown values */
+const headerValue = (value: string | undefined) => (value && value !== '?' ? value : undefined);
+
 /**
- * Sidebar panel for importing games from Chess.com or Lichess by username.
+ * A pasted PGN as game data (only the first game of a multi-game file); throws when unreadable.
+ * A FEN header (set-up position) is kept: the game then starts from it.
+ */
+function pgnGameData(text: string): ImportedGameData {
+  const first = text.indexOf('[Event');
+  const second = first >= 0 ? text.indexOf('[Event', first + 1) : -1;
+  const pgn = (second > 0 ? text.slice(0, second) : text).trim();
+  const chess = new Chess();
+  chess.loadPgn(pgn);
+  const headers = chess.getHeaders();
+  const result = headers.Result;
+  return {
+    platform: 'local',
+    pgn,
+    white: { name: headerValue(headers.White), rating: Number(headers.WhiteElo) || undefined },
+    black: { name: headerValue(headers.Black), rating: Number(headers.BlackElo) || undefined },
+    winner: result === '1-0' ? 'w' : result === '0-1' ? 'b' : result === '1/2-1/2' ? null : undefined,
+    timeControl: headerValue(headers.TimeControl),
+  };
+}
+
+/** A pasted position as a game without moves, starting from it; null when the FEN is invalid */
+function fenGameData(text: string): ImportedGameData | null {
+  const fen = text.trim().replace(/\s+/g, ' ');
+  if (!validateFen(fen).ok) return null;
+  return { platform: 'local', pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, white: {}, black: {} };
+}
+
+/**
+ * Sidebar panel for importing games from Chess.com or Lichess by username, or from a pasted PGN or FEN.
  * Each platform keeps its own username, archives and games (cached per month) after a game is
  * loaded: the panel collapses to a summary and can be reopened to pick another game.
  */
 export function GameImporter({ onGameLoad, external, className = '' }: GameImporterProps) {
-  const [platform, setPlatform] = useState<Platform>('chesscom');
+  const [platform, setPlatform] = useState<ImportTab>('chesscom');
   const [isOpen, setIsOpen] = useState(true);
   const [loadedGame, setLoadedGame] = useState<ImportedGameData | null>(null);
   const [summary, setSummary] = useState('');
@@ -54,12 +94,13 @@ export function GameImporter({ onGameLoad, external, className = '' }: GameImpor
     setIsOpen(false);
   }, [external]);
 
-  const loadGame = (gameData: ImportedGameData, context: string, searchedPlayer: string) => {
+  // `perspective` overrides the searched player's color (a pasted FEN is shown from the side to move)
+  const loadGame = (gameData: ImportedGameData, context: string, searchedPlayer: string, perspective?: 'w' | 'b') => {
     const prepared = prepareImportedGame(gameData, searchedPlayer);
     setLoadedGame(gameData);
     setSummary(context);
     setIsOpen(false);
-    onGameLoad(prepared);
+    onGameLoad(perspective ? { ...prepared, perspective } : prepared);
   };
 
   return (
@@ -84,20 +125,22 @@ export function GameImporter({ onGameLoad, external, className = '' }: GameImpor
 
       <div className={isOpen ? 'mt-2 space-y-2' : 'hidden'}>
         {/* Platform tabs */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-gray-900 rounded-md" role="tablist">
-          {SOURCES.map((source) => (
-            <button
-              key={source.platform}
-              role="tab"
-              aria-selected={platform === source.platform}
-              onClick={() => setPlatform(source.platform)}
-              className={`py-1 rounded text-sm font-medium transition-colors ${
-                platform === source.platform ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              {source.label}
-            </button>
-          ))}
+        <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-1 p-1 bg-gray-900 rounded-md" role="tablist">
+          {[...SOURCES.map((source) => ({ id: source.platform as ImportTab, label: source.label })), ...PASTE_TABS].map(
+            ({ id, label }) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={platform === id}
+                onClick={() => setPlatform(id)}
+                className={`py-1 px-2 rounded text-sm font-medium transition-colors ${
+                  platform === id ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            )
+          )}
         </div>
 
         {/* Both stay mounted so switching tabs keeps each platform's state */}
@@ -106,8 +149,86 @@ export function GameImporter({ onGameLoad, external, className = '' }: GameImpor
             <SourceBrowser source={source} isVisible={isOpen && platform === source.platform} loadedGame={loadedGame} onLoad={loadGame} />
           </div>
         ))}
+        {/* Kept mounted too, so pasted text survives tab switches */}
+        {PASTE_TABS.map(({ id }) => (
+          <div key={id} className={platform === id ? '' : 'hidden'}>
+            <PasteImport kind={id} onLoad={loadGame} />
+          </div>
+        ))}
       </div>
     </div>
+  );
+}
+
+interface PasteImportProps {
+  kind: 'pgn' | 'fen';
+  onLoad: (game: ImportedGameData, summary: string, searchedPlayer: string, perspective?: 'w' | 'b') => void;
+}
+
+/**
+ * Paste a PGN (a game, possibly from a set-up position) or a FEN (a position to analyze from)
+ */
+function PasteImport({ kind, onLoad }: PasteImportProps) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (kind === 'fen') {
+      const game = fenGameData(text);
+      if (!game) {
+        setError(t('import.invalidFen'));
+        return;
+      }
+      // Seen from the side to move
+      onLoad(game, 'FEN', '', game.pgn.includes(' b ') ? 'b' : 'w');
+      return;
+    }
+    try {
+      const game = pgnGameData(text);
+      const white = game.white.name;
+      const black = game.black.name;
+      onLoad(game, white || black ? `${white ?? '?'} – ${black ?? '?'}` : 'PGN', '');
+    } catch {
+      setError(t('import.invalidPgn'));
+    }
+  };
+
+  const field =
+    'w-full px-3 py-2 bg-gray-900 text-white text-xs font-mono rounded-md border border-gray-700 focus:border-gray-500 outline-none placeholder:font-sans placeholder:text-sm';
+
+  return (
+    <form onSubmit={submit} className="space-y-2">
+      {kind === 'pgn' ? (
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t('import.pgnPlaceholder')}
+          aria-label={t('import.pgnPlaceholder')}
+          rows={6}
+          spellCheck={false}
+          className={`${field} resize-y`}
+        />
+      ) : (
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t('import.fenPlaceholder')}
+          aria-label={t('import.fenPlaceholder')}
+          spellCheck={false}
+          className={field}
+        />
+      )}
+      {error && <p className="text-sm text-red-400">{error}</p>}
+      <button
+        type="submit"
+        disabled={!text.trim()}
+        className="w-full py-2 bg-green-700 hover:bg-green-600 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-md font-medium transition-colors"
+      >
+        {t('import.load')}
+      </button>
+    </form>
   );
 }
 

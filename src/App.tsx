@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect, CSSProperties } from 'react';
 import { useBoardWidth } from './hooks/useBoardWidth';
+import { BOARD_ANIMATION_MS } from './components/boardConfig';
+import { colorAt, startInfo } from './startPosition';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
 import { Chess, Color } from 'chess.js';
@@ -53,6 +55,8 @@ function App({ hidden = false }: AppProps) {
   // Imported game state
   const [importedGame, setImportedGame] = useState<Chess | null>(null);
   const [importedMoves, setImportedMoves] = useState<string[]>([]);
+  // Starting position of the imported game when it isn't the standard one (FEN import, PGN FEN header)
+  const [importedStartFen, setImportedStartFen] = useState<string | undefined>(undefined);
   const [currentMoveIndex, setCurrentMoveIndex] = useState(0);
   const [importedPlayers, setImportedPlayers] = useState<ImportedPlayers | null>(null);
   // Time left after each game move, when the PGN records it
@@ -69,7 +73,7 @@ function App({ hidden = false }: AppProps) {
   const [engineId, setEngineId] = usePersistentState('engine', DEFAULT_ENGINE_ID);
   const engine = getEngine(engineId);
 
-  const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, engine.url);
+  const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, engine.url, importedStartFen);
 
   // Stockfish hook for best move analysis (only with a game loaded: this screen analyzes imports)
   const { analysis, analyze, cancel, isLoading: isEngineLoading, error: engineError } = useStockfish(
@@ -81,7 +85,7 @@ function App({ hidden = false }: AppProps) {
   const position = useMemo(() => {
     if (importedGame) {
       // Replay moves up to currentMoveIndex, then the user's variation on top
-      const tempGame = new Chess();
+      const tempGame = new Chess(importedStartFen);
       for (let i = 0; i < currentMoveIndex; i++) {
         tempGame.move(importedMoves[i]);
       }
@@ -91,7 +95,7 @@ function App({ hidden = false }: AppProps) {
       return tempGame;
     }
     return new Chess();
-  }, [importedGame, importedMoves, currentMoveIndex, variation]);
+  }, [importedGame, importedStartFen, importedMoves, currentMoveIndex, variation]);
   const fen = position.fen();
   const gameResult: GameResult | null = useMemo(() => getGameResult(position), [position]);
 
@@ -102,6 +106,7 @@ function App({ hidden = false }: AppProps) {
   const closeGame = () => {
     setImportedGame(null);
     setImportedMoves([]);
+    setImportedStartFen(undefined);
     setImportedPlayers(null);
     setImportedClocks(null);
     setCurrentMoveIndex(0);
@@ -109,16 +114,17 @@ function App({ hidden = false }: AppProps) {
   };
 
   // Handle imported game load
-  const handleGameLoad = ({ game: loadedGame, moves, players, perspective, clocks }: PreparedGame) => {
+  const handleGameLoad = ({ game: loadedGame, startFen, moves, players, perspective, clocks }: PreparedGame) => {
     // Show the game from the searched player's side (Black at the bottom if they played Black)
     if (perspective) setIsFlipped(perspective === 'b');
     setImportedGame(loadedGame);
     setImportedMoves(moves);
+    setImportedStartFen(startFen);
     setImportedPlayers(players);
     setImportedClocks(clocks);
     setCurrentMoveIndex(0);
     setVariation([]);
-    setIsReviewRequested(hasCachedReview(moves, engine.url));
+    setIsReviewRequested(hasCachedReview(moves, engine.url, startFen));
     setGameLoadId((id) => id + 1);
   };
 
@@ -201,8 +207,11 @@ function App({ hidden = false }: AppProps) {
   // Player row aligned with the board: offset by evaluation bar width (40px) + gap (8px)
   // Clocks follow the game position (a variation doesn't change them); the side to move is highlighted
   const renderPlayer = (player: PlayerInfo) => {
-    const clock = importedGame && importedClocks ? clockAt(importedClocks, player.color, currentMoveIndex) : null;
-    const gameTurn = currentMoveIndex % 2 === 0 ? 'w' : 'b';
+    const start = startInfo(importedStartFen);
+    const clock =
+      importedGame && importedClocks ? clockAt(importedClocks, player.color, currentMoveIndex, start.offset) : null;
+    // Side to move at the game position (the next game move's color)
+    const gameTurn = colorAt(currentMoveIndex, start);
     return (
       <div className="pl-12" style={{ width: `${boardWidth + 48}px` }}>
         <PlayerBar
@@ -221,11 +230,11 @@ function App({ hidden = false }: AppProps) {
   // Last game move on the board and its review class (not shown while exploring a variation)
   const lastGameMove = useMemo(() => {
     if (!importedGame || currentMoveIndex === 0 || variation.length > 0) return null;
-    const chess = new Chess();
+    const chess = new Chess(importedStartFen);
     let move = null;
     for (let i = 0; i < currentMoveIndex; i++) move = chess.move(importedMoves[i]);
     return move && { from: move.from, to: move.to, moveClass: review.classes[currentMoveIndex - 1] };
-  }, [importedGame, importedMoves, currentMoveIndex, variation.length, review.classes]);
+  }, [importedGame, importedStartFen, importedMoves, currentMoveIndex, variation.length, review.classes]);
 
   // Tint both squares of the last move in its class color
   const customSquareStyles = useMemo(() => {
@@ -267,7 +276,9 @@ function App({ hidden = false }: AppProps) {
         />
         <div className="relative" style={{ width: `${boardWidth}px`, height: `${boardWidth}px` }}>
           <Chessboard
-            position={fen}
+            // Empty board until a game is imported
+            position={importedGame ? fen : {}}
+            animationDuration={BOARD_ANIMATION_MS}
             boardWidth={boardWidth}
             boardOrientation={boardFlipped ? 'black' : 'white'}
             onPieceDrop={makeVariationMove}
@@ -321,6 +332,7 @@ function App({ hidden = false }: AppProps) {
           {importedGame && (
             <MoveNavigator
               moves={importedMoves}
+              startFen={importedStartFen}
               currentMoveIndex={currentMoveIndex}
               onMoveChange={handleMoveChange}
               variation={variation}
@@ -328,12 +340,14 @@ function App({ hidden = false }: AppProps) {
               moveClasses={review.classes}
             />
           )}
-          {importedGame && (
+          {/* A FEN import has no moves to review */}
+          {importedGame && importedMoves.length > 0 && (
             <GameReviewPanel
               // New game → fresh panel (expanded again)
               key={gameLoadId}
               review={review}
               moves={importedMoves}
+              startFen={importedStartFen}
               isRequested={isReviewRequested}
               onRequestChange={setIsReviewRequested}
               currentMoveIndex={currentMoveIndex}

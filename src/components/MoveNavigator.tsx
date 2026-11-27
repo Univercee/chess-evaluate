@@ -3,6 +3,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X 
 import { t } from '../i18n';
 import { MoveClass } from '../review/classify';
 import { MoveClassBadge } from './MoveClassBadge';
+import { startInfo } from '../startPosition';
 
 interface MoveNavigatorProps {
   moves: string[];
@@ -15,6 +16,8 @@ interface MoveNavigatorProps {
   moveClasses?: (MoveClass | null)[];
   /** Shown in the list while there are no moves */
   emptyText?: string;
+  /** Starting position when it isn't the standard one: sets the first move number and side */
+  startFen?: string;
   className?: string;
 }
 
@@ -34,8 +37,11 @@ export function MoveNavigator({
   onVariationChange,
   moveClasses = [],
   emptyText,
+  startFen,
   className = '',
 }: MoveNavigatorProps) {
+  // When Black moves first, the first row's White cell stays empty
+  const { offset, firstMoveNumber } = startInfo(startFen);
   const listRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
   // Collapsing hides the move list; the navigation buttons stay (the only way to step on touch screens)
@@ -102,11 +108,15 @@ export function MoveNavigator({
     }
   }, [currentMoveIndex, variation.length, isCollapsed]);
 
-  // Group moves in pairs: [white, black]
-  const rows = Array.from({ length: Math.ceil(moves.length / 2) }, (_, i) => [moves[2 * i], moves[2 * i + 1]]);
+  // Group moves in pairs: [white, black], by their index in the list (-1: the empty first White cell)
+  const rows = Array.from({ length: Math.ceil((moves.length + offset) / 2) }, (_, i) => [
+    2 * i - offset,
+    2 * i + 1 - offset,
+  ]);
 
-  const renderMove = (move: string | undefined, index: number) => {
-    if (!move) return <span />;
+  const renderMove = (index: number) => {
+    const move = index >= 0 ? moves[index] : undefined;
+    if (!move) return <span className="px-2 text-gray-600">{index < 0 ? '…' : ''}</span>;
     const isCurrent = index + 1 === currentMoveIndex;
     // With a variation, later game moves are unreachable until the variation is left
     const isLocked = hasVariation && index + 1 > currentMoveIndex;
@@ -135,8 +145,8 @@ export function MoveNavigator({
     <div className="mx-1 my-1 pl-2 pr-1 py-1 border-l-2 border-amber-500 bg-amber-500/10 rounded-r flex items-start gap-1">
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5 flex-1 min-w-0">
         {variation.map((move, i) => {
-          const ply = currentMoveIndex + i;
-          const moveNumber = Math.floor(ply / 2) + 1;
+          const ply = currentMoveIndex + i + offset;
+          const moveNumber = firstMoveNumber + Math.floor(ply / 2);
           const isWhite = ply % 2 === 0;
           const prefix = isWhite ? `${moveNumber}.` : i === 0 ? `${moveNumber}...` : '';
           const isLast = i === variation.length - 1;
@@ -168,7 +178,7 @@ export function MoveNavigator({
   );
 
   // Row after which the variation is shown (-1: before the first row, from the starting position)
-  const variationRow = hasVariation ? Math.floor((currentMoveIndex - 1) / 2) : null;
+  const variationRow = hasVariation ? (currentMoveIndex === 0 ? -1 : Math.floor((currentMoveIndex - 1 + offset) / 2)) : null;
 
   const navButton = (label: string, onClick: () => void, disabled: boolean, Icon: typeof ChevronLeft) => (
     <button
@@ -213,9 +223,9 @@ export function MoveNavigator({
         {rows.map(([white, black], i) => (
           <div key={i}>
             <div className={`grid grid-cols-[2.5rem_1fr_1fr] items-center gap-1 px-1 ${i % 2 ? 'bg-gray-800/40' : ''}`}>
-              <span className="text-gray-500 text-right pr-1 font-mono">{i + 1}.</span>
-              {renderMove(white, 2 * i)}
-              {renderMove(black, 2 * i + 1)}
+              <span className="text-gray-500 text-right pr-1 font-mono">{firstMoveNumber + i}.</span>
+              {renderMove(white)}
+              {renderMove(black)}
             </div>
             {variationRow === i && renderVariation()}
           </div>

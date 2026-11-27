@@ -5,6 +5,7 @@ import { MoveClass } from '../review/classify';
 import { summarizeSides } from '../review/accuracy';
 import { ERROR_CLASSES, MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge } from './MoveClassBadge';
 import { t } from '../i18n';
+import { colorAt, moveNumberLabel, startInfo } from '../startPosition';
 
 interface GameReviewPanelProps {
   review: GameReview;
@@ -13,6 +14,8 @@ interface GameReviewPanelProps {
   onRequestChange: (requested: boolean) => void;
   /** Game moves (SAN) */
   moves: string[];
+  /** Starting position when it isn't the standard one */
+  startFen?: string;
   /** Current game move index (number of game moves played on the board) */
   currentMoveIndex: number;
   /** Go to the position after the given game move (1-based ply) */
@@ -29,6 +32,7 @@ export function GameReviewPanel({
   isRequested,
   onRequestChange,
   moves,
+  startFen,
   currentMoveIndex,
   onJump,
   className = '',
@@ -36,12 +40,13 @@ export function GameReviewPanel({
   // Expanded by default; not persisted, so every page and game load starts expanded
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  // Plies (1-based) per class and side; White plays odd plies
+  const start = startInfo(startFen);
+  // Plies (1-based) per class and side
   const plies: Record<MoveClass, { w: number[]; b: number[] }> = Object.fromEntries(
     MOVE_CLASS_ORDER.map((c) => [c, { w: [], b: [] }])
   ) as any;
   review.classes.forEach((moveClass, i) => {
-    if (moveClass) plies[moveClass][i % 2 === 0 ? 'w' : 'b'].push(i + 1);
+    if (moveClass) plies[moveClass][colorAt(i, start)].push(i + 1);
   });
 
   const jumpToNext = (list: number[]) => {
@@ -51,12 +56,12 @@ export function GameReviewPanel({
 
   // Accuracy and rating once every position is evaluated
   const isComplete = !review.isRunning && review.total > 0 && review.evaluated === review.total;
-  const sides = isComplete ? summarizeSides(review.losses) : null;
+  const sides = isComplete ? summarizeSides(review.losses, start.offset) : null;
 
   // The move on the board: its class and, for errors, the engine's best move instead
   const currentClass = currentMoveIndex > 0 ? review.classes[currentMoveIndex - 1] : null;
   const currentBest = currentMoveIndex > 0 ? review.bestMoves[currentMoveIndex - 1] : null;
-  const moveNumber = `${Math.ceil(currentMoveIndex / 2)}.${currentMoveIndex % 2 === 0 ? '..' : ''}`;
+  const moveNumber = currentMoveIndex > 0 ? moveNumberLabel(currentMoveIndex - 1, start) : '';
 
   const progress = review.total ? Math.round((review.evaluated / review.total) * 100) : 0;
 

@@ -4,6 +4,7 @@ import { ArrowUpDown, Flag, RotateCcw, Search } from 'lucide-react';
 import { Chess, Color } from 'chess.js';
 import { useNavigate } from 'react-router-dom';
 import { EvaluationBar } from '../components/EvaluationBar';
+import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { MoveNavigator } from '../components/MoveNavigator';
 import { PlayerBar, PlayerInfo } from '../components/PlayerBar';
 import { PrincipalVariations } from '../components/PrincipalVariations';
@@ -261,6 +262,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
             <div className="relative" style={{ width: `${boardWidth}px`, height: `${boardWidth}px` }}>
               <Chessboard
                 position={fen}
+                animationDuration={BOARD_ANIMATION_MS}
                 boardWidth={boardWidth}
                 boardOrientation={boardFlipped ? 'black' : 'white'}
                 onPieceDrop={onPieceDrop}

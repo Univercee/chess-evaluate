@@ -17,7 +17,9 @@ interface StoredCache {
   entries: [key: string, review: GameReview][];
 }
 
-export const cacheKeyFor = (engineUrl: string, moves: string[]) => `${engineUrl}|${moves.join(' ')}`;
+// Games from the standard position keep the key they had before FEN starts existed
+export const cacheKeyFor = (engineUrl: string, moves: string[], startFen?: string) =>
+  `${engineUrl}|${startFen ? `${startFen}|` : ''}${moves.join(' ')}`;
 
 function load(): Map<string, GameReview> {
   try {

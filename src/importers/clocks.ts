@@ -25,11 +25,14 @@ export function parseClocks(pgn: string): GameClocks | null {
   return { initial: timeControl ? Number(timeControl[1]) : null, afterPly };
 }
 
-/** Time left for a side at the position after `moveIndex` plies; null when unknown */
-export function clockAt(clocks: GameClocks, color: 'w' | 'b', moveIndex: number): number | null {
-  // White plays plies 1, 3, 5… (index 0, 2, 4…); take that side's last move at or before moveIndex
+/**
+ * Time left for a side at the position after `moveIndex` plies; null when unknown.
+ * `offset` is 1 when the game starts with Black to move (see startPosition.ts).
+ */
+export function clockAt(clocks: GameClocks, color: 'w' | 'b', moveIndex: number, offset = 0): number | null {
+  // White plays the even indexes (0, 2, 4…, shifted by offset); take that side's last move at or before moveIndex
   let index = moveIndex - 1;
-  if (index >= 0 && (index % 2 === 0) !== (color === 'w')) index--;
+  if (index >= 0 && ((index + offset) % 2 === 0) !== (color === 'w')) index--;
   if (index < 0) return clocks.initial;
   return clocks.afterPly[index] ?? null;
 }

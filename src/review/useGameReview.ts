@@ -43,15 +43,15 @@ const GO_COMMAND = 'go nodes 300000';
 const EMPTY: GameReview = { classes: [], losses: [], whiteWin: [], bestMoves: [], evaluated: 0, total: 0, isRunning: false, error: false };
 
 /** Whether this game already has a finished review with this engine (shown without starting one) */
-export function hasCachedReview(moves: string[], engineUrl: string): boolean {
-  return getCachedReview(cacheKeyFor(engineUrl, moves)) !== undefined;
+export function hasCachedReview(moves: string[], engineUrl: string, startFen?: string): boolean {
+  return getCachedReview(cacheKeyFor(engineUrl, moves, startFen)) !== undefined;
 }
 
 /**
  * Classify every move of a game with a dedicated engine worker, separate from the live analysis.
  * Results arrive progressively; the review restarts whenever `moves` or the engine changes.
  */
-export function useGameReview(moves: string[] | null, engineUrl: string): GameReview {
+export function useGameReview(moves: string[] | null, engineUrl: string, startFen?: string): GameReview {
   const [review, setReview] = useState<GameReview>(EMPTY);
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
       return;
     }
 
-    const cacheKey = cacheKeyFor(engineUrl, moves);
+    const cacheKey = cacheKeyFor(engineUrl, moves, startFen);
     const cached = getCachedReview(cacheKey);
     if (cached) {
       setReview(cached);
@@ -68,7 +68,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
     }
 
     // Positions and moves of the game
-    const chess = new Chess();
+    const chess = new Chess(startFen);
     const fens = [chess.fen()];
     const history: { uci: string; to: string; captured?: string }[] = [];
     for (const san of moves) {
@@ -226,7 +226,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string): GameRe
       cancelled = true;
       worker.terminate();
     };
-  }, [moves, engineUrl]);
+  }, [moves, engineUrl, startFen]);
 
   return review;
 }

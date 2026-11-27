@@ -10,7 +10,7 @@ import { withLang } from './routing';
 const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 
 /**
- * Page frame: header with the screen tabs, title and language switcher, then the current screen.
+ * Page frame: header with the screen tabs and language switcher, then the current screen.
  * The analysis and play screens stay mounted on other routes (hidden), so the imported game and
  * its review, or the game being played, survive switching tabs. The play screen mounts on its
  * first visit, so its bot worker doesn't start for people who never play.
@@ -37,9 +37,10 @@ export function Root() {
         isProfile ? 'justify-start' : 'justify-center'
       }`}
     >
-      {/* Title centered; tabs on the left and language switcher on the right (stacked on phones) */}
-      <header className="w-full flex flex-col-reverse items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr]">
-        <nav className="flex gap-0.5 p-0.5 bg-gray-800 rounded-lg sm:justify-self-start" aria-label={t('nav.screens')}>
+      {/* Tabs on the left, language on the right; the page title is for screen readers and search only */}
+      <header className="w-full flex items-center justify-between gap-2">
+        <h1 className="sr-only">{t('app.title')}</h1>
+        <nav className="flex gap-0.5 p-0.5 bg-gray-800 rounded-lg" aria-label={t('nav.screens')}>
           <NavLink to={withLang('/')} end className={tab}>
             {t('nav.analysis')}
           </NavLink>
@@ -50,8 +51,7 @@ export function Root() {
             {t('nav.profile')}
           </NavLink>
         </nav>
-        <h1 className="text-xl sm:text-3xl font-bold text-white tracking-wide text-center">♟ {t('app.title')}</h1>
-        <LanguageSwitcher className="self-end sm:justify-self-end" />
+        <LanguageSwitcher />
       </header>
 
       <App hidden={isProfile || isPlay} />

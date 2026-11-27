@@ -9,7 +9,10 @@ export interface ImportedPlayers {
 }
 
 export interface PreparedGame {
+  /** Starting position of the game (the moves aren't played) */
   game: Chess;
+  /** FEN of the starting position when it isn't the standard one (PGN FEN header) */
+  startFen?: string;
   /** Moves (SAN) */
   moves: string[];
   players: ImportedPlayers;
@@ -28,10 +31,11 @@ export function playerColor(game: ImportedGameData, username: string): 'w' | 'b'
 
 /** Everything the analysis screen needs to show an imported game; throws on an unreadable PGN */
 export function prepareImportedGame(gameData: ImportedGameData, searchedPlayer: string): PreparedGame {
-  const game = new Chess();
-  game.loadPgn(gameData.pgn);
-  const moves = game.history();
-  game.reset();
+  const loaded = new Chess();
+  loaded.loadPgn(gameData.pgn);
+  const moves = loaded.history();
+  const startFen = loaded.getHeaders().FEN || undefined;
+  const game = new Chess(startFen);
 
   // Player names and ratings come from the game's white/black data
   const toInfo = (player: ImportedPlayer, color: 'w' | 'b'): PlayerInfo => ({
@@ -43,6 +47,7 @@ export function prepareImportedGame(gameData: ImportedGameData, searchedPlayer: 
 
   return {
     game,
+    startFen,
     moves,
     players: { white: toInfo(gameData.white, 'w'), black: toInfo(gameData.black, 'b') },
     perspective: playerColor(gameData, searchedPlayer),
