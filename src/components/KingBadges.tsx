@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { Chess, Color, Square } from 'chess.js';
 import { t, TranslationKey } from '../i18n';
 import { Termination } from '../importers/types';
@@ -19,23 +18,28 @@ const TERMINATION_KEYS: Record<Termination, TranslationKey> = {
 
 type Kind = 'win' | 'loss' | 'draw';
 
-/** Disc gradients, in the style of the move-class icons (MoveIcon): highlight, body, rim */
-const PALETTES: Record<Kind, { light: string; body: string; dark: string }> = {
-  win: { light: '#8be08f', body: '#4fb35a', dark: '#1f6a2a' },
-  loss: { light: '#f07a72', body: '#d23b35', dark: '#6e1512' },
-  draw: { light: '#d3d8e2', body: '#9ca3af', dark: '#4b5260' },
+/** Overlay color of the king's square per result */
+const SQUARE_COLORS: Record<Kind, string> = {
+  win: 'rgba(79, 179, 90, 0.6)',
+  loss: 'rgba(210, 59, 53, 0.6)',
+  draw: 'rgba(156, 163, 175, 0.65)',
 };
 
 const CREAM = '#fbf1dc';
 
-/** Symbol stroke settings shared by the line-drawn symbols */
+/** Line-drawn symbols share these stroke settings */
 const STROKE = { fill: 'none', stroke: 'currentColor', strokeWidth: 9, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
 /** The symbol on a badge, drawn in a 100 x 100 box centered on 0 */
 function ResultSymbol({ kind, termination }: { kind: Kind; termination: Termination }) {
   if (kind === 'win') {
-    // Crown: band with three points
-    return <path d="M-28 16 L-32 -20 L-14 -2 L0 -26 L14 -2 L32 -20 L28 16 Z M-28 24 H28" {...STROKE} strokeWidth={7} fill="currentColor" />;
+    // Crown: three points over a band
+    return (
+      <>
+        <path d="M-27 10 L-31 -18 L-14 -4 L0 -26 L14 -4 L31 -18 L27 10 Z" {...STROKE} strokeWidth={6} />
+        <path d="M-25 22 H25" {...STROKE} strokeWidth={8} />
+      </>
+    );
   }
   if (kind === 'draw') {
     // "½": a 1, a slash and a 2
@@ -52,56 +56,44 @@ function ResultSymbol({ kind, termination }: { kind: Kind; termination: Terminat
       // "#"
       return <path d="M-9 -26 L-15 26 M13 -26 L7 26 M-25 -8 H27 M-27 10 H25" {...STROKE} />;
     case 'timeout':
-      // Clock face with hands
+      // Hourglass: frame bars and two glass bulbs, sand in the lower one
       return (
-        <g {...STROKE} strokeWidth={8}>
-          <circle r="25" />
-          <path d="M0 -13 V0 L10 8" />
-        </g>
+        <>
+          <path d="M-20 -27 H20 M-20 27 H20" {...STROKE} strokeWidth={7} />
+          <path d="M-14 -24 C-14 -8 -3 -5 -3 0 C-3 5 -14 8 -14 24 H14 C14 8 3 5 3 0 C3 -5 14 -8 14 -24 Z" {...STROKE} strokeWidth={5} />
+          <path d="M-9 21 C-9 13 -2 10 0 6 C2 10 9 13 9 21 Z M-7 -18 H7 C5 -12 2 -9 0 -6 C-2 -9 -5 -12 -7 -18 Z" />
+        </>
       );
     case 'resignation':
       // Flag on a pole
       return (
         <>
           <path d="M-18 28 V-26" {...STROKE} />
-          <path d="M-16 -26 C-4 -32 6 -18 22 -24 V2 C6 8 -4 -6 -16 0 Z" fill="currentColor" />
+          <path d="M-16 -26 C-4 -32 6 -18 22 -24 V2 C6 8 -4 -6 -16 0 Z" />
         </>
       );
     case 'abandoned':
-      // Leaving: an open box with an arrow going out
-      return (
-        <g {...STROKE} strokeWidth={8}>
-          <path d="M2 -24 H-24 V24 H2" />
-          <path d="M-6 0 H26 M14 -12 L26 0 L14 12" />
-        </g>
-      );
+      // Back arrow: the player left
+      return <path d="M-26 -6 L-6 -26 V-15 C14 -15 28 -2 24 24 C18 8 6 3 -6 3 V14 Z" strokeLinejoin="round" />;
     default:
       // Lost otherwise: a cross
       return <path d="M-19 -19 L19 19 M19 -19 L-19 19" {...STROKE} strokeWidth={11} />;
   }
 }
 
-/** Round result badge: a shaded disc in the result's color with a cream symbol */
-export function ResultIcon({ kind, termination, size }: { kind: Kind; termination: Termination; size: number }) {
-  const id = useId().replace(/:/g, '');
-  const p = PALETTES[kind];
+/**
+ * Result symbol alone (no disc), cream with a dark shadow so it reads over the colored square and
+ * the king under it. `size` is the edge of the symbol's box.
+ */
+function ResultIcon({ kind, termination, size }: { kind: Kind; termination: Termination; size: number }) {
   return (
-    <svg viewBox="-56 -56 112 112" width={size} height={size} aria-hidden style={{ color: CREAM, overflow: 'visible' }}>
-      <defs>
-        <radialGradient id={`${id}-disc`} cx="0.38" cy="0.32" r="0.75">
-          <stop offset="0" stopColor={p.light} />
-          <stop offset="0.55" stopColor={p.body} />
-          <stop offset="1" stopColor={p.dark} />
-        </radialGradient>
-      </defs>
-      {/* Soft shadow so the badge stands off the board */}
-      <circle r="54" fill="#000" opacity="0.35" />
-      <circle r="50" fill={`url(#${id}-disc)`} />
-      <circle r="48.5" fill="none" stroke={p.light} strokeOpacity="0.45" strokeWidth="3" />
-      <circle r="50" fill="none" stroke={p.dark} strokeWidth="2" />
-      <g transform="translate(0 2.5)" color="#000" fill="#000" opacity="0.35">
-        <ResultSymbol kind={kind} termination={termination} />
-      </g>
+    <svg
+      viewBox="-33 -33 66 66"
+      width={size}
+      height={size}
+      aria-hidden
+      style={{ color: CREAM, overflow: 'visible', filter: 'drop-shadow(0 1px 1.5px rgba(0,0,0,0.85)) drop-shadow(0 0 3px rgba(0,0,0,0.5))' }}
+    >
       <g fill={CREAM}>
         <ResultSymbol kind={kind} termination={termination} />
       </g>
@@ -118,6 +110,12 @@ function kingSquare(board: Chess, color: Color): Square | null {
   return null;
 }
 
+const kindFor = (outcome: GameOutcome, color: Color): Kind =>
+  outcome.winner === null ? 'draw' : outcome.winner === color ? 'win' : 'loss';
+
+/** Size of the result symbol, as a share of a square */
+const ICON_SHARE = 0.6;
+
 interface KingBadgesProps {
   /** Position on the board */
   board: Chess;
@@ -128,14 +126,14 @@ interface KingBadgesProps {
 }
 
 /**
- * Result badges on both kings once a game is over: a crown for the winner and the reason on the
- * loser (mate, time, resignation…), or "½" on both for a draw. Each badge sits on the top-left
- * corner of its king's square (clear of the move-class badge on the top-right), kept inside the
- * board, and names the result in its tooltip.
+ * Result overlay on both kings once a game is over: each king's square is covered, over the king,
+ * by its result color with the result symbol in the middle: a crown for the winner, the reason on
+ * the loser (mate, time, resignation…), "½" on both for a draw. The tooltip names the result.
+ * It sits under the move-class badge (z-10), which stays visible on a king's square.
  */
 export function KingBadges({ board, outcome, boardWidth, flipped }: KingBadgesProps) {
   const square = boardWidth / 8;
-  const size = Math.max(18, Math.round(square * 0.4));
+  const iconSize = Math.round(square * ICON_SHARE);
   const reason = t(TERMINATION_KEYS[outcome.termination]);
 
   return (
@@ -143,7 +141,7 @@ export function KingBadges({ board, outcome, boardWidth, flipped }: KingBadgesPr
       {(['w', 'b'] as const).map((color) => {
         const at = kingSquare(board, color);
         if (!at) return null;
-        const kind: Kind = outcome.winner === null ? 'draw' : outcome.winner === color ? 'win' : 'loss';
+        const kind = kindFor(outcome, color);
         const label =
           kind === 'win'
             ? `${t('profile.win')} · ${reason}`
@@ -156,21 +154,26 @@ export function KingBadges({ board, outcome, boardWidth, flipped }: KingBadgesPr
         const rankNumber = Number(at[1]);
         const file = flipped ? 7 - fileIndex : fileIndex;
         const rank = flipped ? 9 - rankNumber : rankNumber;
-        // Top-left corner of the square (the move-class badge uses the top-right), kept inside the board
-        const left = Math.max(file * square - size * 0.35, 0);
-        const top = Math.max((8 - rank) * square - size * 0.35, 0);
 
         return (
-          <span
+          <div
             key={color}
             role="img"
             aria-label={label}
             title={label}
-            className="absolute z-10 pointer-events-auto"
-            style={{ left, top, width: size, height: size }}
+            className="absolute z-[9] flex items-center justify-center"
+            style={{
+              left: file * square,
+              top: (8 - rank) * square,
+              width: square,
+              height: square,
+              background: SQUARE_COLORS[kind],
+            }}
           >
-            <ResultIcon kind={kind} termination={outcome.termination} size={size} />
-          </span>
+            <span className="pointer-events-none flex">
+              <ResultIcon kind={kind} termination={outcome.termination} size={iconSize} />
+            </span>
+          </div>
         );
       })}
     </>

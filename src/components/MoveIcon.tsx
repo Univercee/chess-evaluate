@@ -130,8 +130,8 @@ function Symbol({ moveClass }: { moveClass: MoveClass }) {
     case 'blunder':
       return (
         <>
-          <Question x={-17} scale={0.66} />
-          <Question x={17} scale={0.66} />
+          <Question x={-14.5} scale={0.66} />
+          <Question x={14.5} scale={0.66} />
         </>
       );
     default:
@@ -159,7 +159,7 @@ export function MoveIcon({ moveClass, size, animated = false }: MoveIconProps) {
       : moveClass === 'mistake' || moveClass === 'miss' || moveClass === 'blunder'
         ? 'alarm'
         : null;
-  const isAnimated = animated && family !== null;
+  const isAnimated = animated && ANIMATED_CLASSES.includes(moveClass);
 
   return (
     <svg

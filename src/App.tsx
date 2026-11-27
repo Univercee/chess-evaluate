@@ -242,12 +242,6 @@ function App({ hidden = false }: AppProps) {
     return move && { from: move.from, to: move.to, moveClass: review.classes[currentMoveIndex - 1] };
   }, [importedGame, importedStartFen, importedMoves, currentMoveIndex, variation.length, review.classes]);
 
-  // Tint both squares of the last move in its class color
-  const customSquareStyles = useMemo(() => {
-    if (!lastGameMove?.moveClass) return {};
-    const background = `${MOVE_CLASS_META[lastGameMove.moveClass].color}80`;
-    return { [lastGameMove.from]: { background }, [lastGameMove.to]: { background } };
-  }, [lastGameMove]);
 
   // Class badge on the top-right corner of the destination square (board seen from White), kept inside the board
   const renderMoveBadge = () => {
@@ -272,6 +266,14 @@ function App({ hidden = false }: AppProps) {
   // position with its recorded outcome
   const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
   const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
+
+  // Tint both squares of the last move in its class color (the result overlay of KingBadges covers
+  // the kings' squares once the game is over)
+  const customSquareStyles = useMemo(() => {
+    if (!lastGameMove?.moveClass) return {};
+    const background = `${MOVE_CLASS_META[lastGameMove.moveClass].color}80`;
+    return { [lastGameMove.from]: { background }, [lastGameMove.to]: { background } };
+  }, [lastGameMove]);
 
   const board = (
     // Where there is room (board at full 600px), right padding mirrors the evaluation bar so the board itself is centered
