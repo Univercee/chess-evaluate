@@ -2,6 +2,8 @@ import { useState, useMemo, useEffect, CSSProperties } from 'react';
 import { useBoardWidth } from './hooks/useBoardWidth';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
+import { KingBadges } from './components/KingBadges';
+import { GameOutcome, outcomeFromResult } from './outcome';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
 import { Chess, Color } from 'chess.js';
@@ -61,6 +63,8 @@ function App({ hidden = false }: AppProps) {
   const [importedPlayers, setImportedPlayers] = useState<ImportedPlayers | null>(null);
   // Time left after each game move, when the PGN records it
   const [importedClocks, setImportedClocks] = useState<GameClocks | null>(null);
+  // How the imported game ended (time, resignation… when the final position doesn't show it)
+  const [importedOutcome, setImportedOutcome] = useState<GameOutcome | undefined>(undefined);
   // User's own moves (SAN) played on the board from the imported position at currentMoveIndex
   const [variation, setVariation] = useState<string[]>([]);
 
@@ -107,6 +111,7 @@ function App({ hidden = false }: AppProps) {
     setImportedGame(null);
     setImportedMoves([]);
     setImportedStartFen(undefined);
+    setImportedOutcome(undefined);
     setImportedPlayers(null);
     setImportedClocks(null);
     setCurrentMoveIndex(0);
@@ -114,7 +119,7 @@ function App({ hidden = false }: AppProps) {
   };
 
   // Handle imported game load
-  const handleGameLoad = ({ game: loadedGame, startFen, moves, players, perspective, clocks }: PreparedGame) => {
+  const handleGameLoad = ({ game: loadedGame, startFen, moves, players, perspective, clocks, outcome }: PreparedGame) => {
     // Show the game from the searched player's side (Black at the bottom if they played Black)
     if (perspective) setIsFlipped(perspective === 'b');
     setImportedGame(loadedGame);
@@ -122,6 +127,7 @@ function App({ hidden = false }: AppProps) {
     setImportedStartFen(startFen);
     setImportedPlayers(players);
     setImportedClocks(clocks);
+    setImportedOutcome(outcome);
     setCurrentMoveIndex(0);
     setVariation([]);
     setIsReviewRequested(hasCachedReview(moves, engine.url, startFen));
@@ -262,6 +268,11 @@ function App({ hidden = false }: AppProps) {
     );
   };
 
+  // Result badges on the kings: a finished position (also in a variation), or the game's final
+  // position with its recorded outcome
+  const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
+  const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
+
   const board = (
     // Where there is room (board at full 600px), right padding mirrors the evaluation bar so the board itself is centered
     <div className="flex flex-col gap-2 xl:col-start-2 min-[728px]:pr-12">
@@ -292,6 +303,7 @@ function App({ hidden = false }: AppProps) {
             }}
           />
           {renderMoveBadge()}
+          {outcome && <KingBadges board={position} outcome={outcome} boardWidth={boardWidth} flipped={boardFlipped} />}
           {engineError && (
             <div className="absolute top-2 right-2 bg-red-800/90 text-white px-3 py-1 rounded-lg text-sm">
               ⚠️ {t('analysis.engineError')}

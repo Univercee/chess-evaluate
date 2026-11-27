@@ -5,6 +5,9 @@ import { Chess, Color } from 'chess.js';
 import { useNavigate } from 'react-router-dom';
 import { EvaluationBar } from '../components/EvaluationBar';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { KingBadges } from '../components/KingBadges';
+import { formatClock } from '../importers/clocks';
+import { GameOutcome, outcomeFromResult } from '../outcome';
 import { MoveNavigator } from '../components/MoveNavigator';
 import { PlayerBar, PlayerInfo } from '../components/PlayerBar';
 import { PrincipalVariations } from '../components/PrincipalVariations';
@@ -23,6 +26,25 @@ import { BOT_LEVELS, BotLevel, DEFAULT_BOT_LEVEL, useBot } from './useBot';
 type Mode = 'bot' | 'self';
 type ColorChoice = Color | 'random';
 
+/** Minutes + increment, in seconds */
+interface TimeControl {
+  base: number;
+  inc: number;
+}
+
+/** Clock choices; null = no clock */
+const TIME_CONTROLS: (TimeControl | null)[] = [
+  null,
+  { base: 60, inc: 0 },
+  { base: 180, inc: 0 },
+  { base: 180, inc: 2 },
+  { base: 300, inc: 0 },
+  { base: 600, inc: 0 },
+  { base: 900, inc: 10 },
+  { base: 1800, inc: 0 },
+];
+const timeControlLabel = (tc: TimeControl | null) => (tc ? `${tc.base / 60}+${tc.inc}` : '∞');
+
 interface PlayGame {
   /** Increments on every new game, so a late bot move of an old game is dropped */
   id: number;
@@ -34,6 +56,15 @@ interface PlayGame {
   moves: string[];
   /** Side that resigned */
   resigned: Color | null;
+  timeControl: TimeControl | null;
+  /** Time left per side (ms) when its current turn started */
+  clocks: Record<Color, number>;
+  /** When the side to move's clock started; null while clocks don't run (each side's first move, game over) */
+  turnStart: number | null;
+  /** Mover's time left (ms) after each move, for the PGN's %clk comments */
+  clockAfterPly: number[];
+  /** Side whose time ran out */
+  flagged: Color | null;
 }
 
 /** The bot never answers faster than this, so its move is visible as a reply */
@@ -48,9 +79,60 @@ function replay(moves: string[]) {
   return chess;
 }
 
-function newGame(id: number, mode: Mode, color: ColorChoice, level: number): PlayGame {
+function newGame(id: number, mode: Mode, color: ColorChoice, level: number, timeControl: TimeControl | null): PlayGame {
   const playerColor = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
-  return { id, mode, playerColor, level, moves: [], resigned: null };
+  const base = (timeControl?.base ?? 0) * 1000;
+  return {
+    id,
+    mode,
+    playerColor,
+    level,
+    moves: [],
+    resigned: null,
+    timeControl,
+    clocks: { w: base, b: base },
+    turnStart: null,
+    clockAfterPly: [],
+    flagged: null,
+  };
+}
+
+const sideToMoveAfter = (moves: string[]): Color => (moves.length % 2 === 0 ? 'w' : 'b');
+const opponent = (color: Color): Color => (color === 'w' ? 'b' : 'w');
+
+/**
+ * The game after `san` is played at the end: with a clock, the mover's thinking time is charged and
+ * the increment added. Each side's first move is free; the clocks start after Black's first move.
+ */
+function addMove(g: PlayGame, san: string, now = Date.now()): PlayGame {
+  const moves = [...g.moves, san];
+  if (!g.timeControl) return { ...g, moves };
+  const mover = sideToMoveAfter(g.moves);
+  const clocks = { ...g.clocks };
+  if (g.turnStart !== null) clocks[mover] = Math.max(0, clocks[mover] - (now - g.turnStart)) + g.timeControl.inc * 1000;
+  return { ...g, moves, clocks, clockAfterPly: [...g.clockAfterPly, clocks[mover]], turnStart: moves.length >= 2 ? now : null };
+}
+
+/** Whether a side has material to mate with at all (a lone minor piece can't): decides a timeout */
+function canMate(chess: Chess, color: Color): boolean {
+  let minors = 0;
+  for (const row of chess.board()) {
+    for (const piece of row) {
+      if (!piece || piece.color !== color) continue;
+      if (piece.type === 'p' || piece.type === 'r' || piece.type === 'q') return true;
+      if (piece.type === 'n' || piece.type === 'b') minors++;
+    }
+  }
+  return minors >= 2;
+}
+
+/** "0:02:59.9" for a PGN %clk comment */
+function pgnClock(ms: number) {
+  const tenths = Math.floor(ms / 100);
+  const h = Math.floor(tenths / 36000);
+  const m = Math.floor((tenths % 36000) / 600);
+  const s = (tenths % 600) / 10;
+  return `${h}:${String(m).padStart(2, '0')}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
 }
 
 /**
@@ -65,12 +147,14 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const [mode, setMode] = usePersistentState<Mode>('playMode', 'bot');
   const [level, setLevel] = usePersistentState('botLevel', DEFAULT_BOT_LEVEL);
   const [colorChoice, setColorChoice] = usePersistentState<ColorChoice>('botColor', 'w');
+  const [timeControlIndex, setTimeControlIndex] = usePersistentState('playTimeControl', 0);
+  const timeControl = TIME_CONTROLS[timeControlIndex] ?? null;
   const [showHints, setShowHints] = usePersistentState('playHints', false);
   const [showArrow, setShowArrow] = usePersistentState('showBestMoveArrow', true);
   const [engineId, setEngineId] = usePersistentState('engine', DEFAULT_ENGINE_ID);
   const [isFlipped, setIsFlipped] = useState(false);
 
-  const [game, setGame] = useState<PlayGame>(() => newGame(0, mode, colorChoice, level));
+  const [game, setGame] = useState<PlayGame>(() => newGame(0, mode, colorChoice, level, timeControl));
   // Position shown (number of moves); follows every new move
   const [viewIndex, setViewIndex] = useState(0);
   useEffect(() => setViewIndex(game.moves.length), [game.moves.length, game.id]);
@@ -91,10 +175,53 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
         message: game.resigned === 'w' ? 'play.whiteResigned' : 'play.blackResigned',
       };
     }
+    if (game.flagged) {
+      // Out of time loses, unless the opponent couldn't mate anyway
+      if (!canMate(full, opponent(game.flagged))) return { score: '1/2-1/2', message: 'play.timeoutDraw' };
+      return {
+        score: game.flagged === 'w' ? '0-1' : '1-0',
+        message: game.flagged === 'w' ? 'play.whiteTimeout' : 'play.blackTimeout',
+      };
+    }
     return getGameResult(full);
-  }, [full, game.resigned]);
+  }, [full, game.resigned, game.flagged]);
   // Result shown on the board only at the final position
   const shownResult = isAtEnd ? result : getGameResult(position);
+
+  // How the game ended, for the badges on the kings
+  const outcome: GameOutcome | undefined = useMemo(() => {
+    if (game.resigned) return { winner: opponent(game.resigned), termination: 'resignation' };
+    if (game.flagged && result) {
+      return result.score === '1/2-1/2'
+        ? { winner: null, termination: 'insufficient' }
+        : { winner: opponent(game.flagged), termination: 'timeout' };
+    }
+    return result ? outcomeFromResult(result) : undefined;
+  }, [game.resigned, game.flagged, result]);
+  const shownOutcome = isAtEnd ? outcome : shownResult ? outcomeFromResult(shownResult) : undefined;
+
+  // Clocks: tick while the side to move's time runs; flag it when it reaches zero
+  const [now, setNow] = useState(() => Date.now());
+  const isClockRunning = !!game.timeControl && game.turnStart !== null && !result;
+  useEffect(() => {
+    if (!isClockRunning) return;
+    const timer = setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      setGame((g) => {
+        if (!g.timeControl || g.turnStart === null || g.flagged || g.resigned) return g;
+        const side = sideToMoveAfter(g.moves);
+        if (g.clocks[side] - (time - g.turnStart) > 0) return g;
+        return { ...g, flagged: side, clocks: { ...g.clocks, [side]: 0 }, turnStart: null };
+      });
+    }, 100);
+    return () => clearInterval(timer);
+  }, [isClockRunning]);
+  /** Time left (ms) for a side right now */
+  const timeLeft = (color: Color) => {
+    const running = isClockRunning && game.turnStart !== null && sideToMoveAfter(game.moves) === color;
+    return Math.max(0, game.clocks[color] - (running ? now - game.turnStart! : 0));
+  };
 
   const isBotTurn = game.mode === 'bot' && !result && full.turn() !== game.playerColor;
 
@@ -105,7 +232,11 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     const { id } = game;
     const uciMoves = full.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion ?? ''));
     const started = Date.now();
-    bot.think(uciMoves, levelConfig).then(async (uci) => {
+    // With a clock, the bot spends at most a fortieth of its remaining time
+    const movetime = game.timeControl
+      ? Math.min(levelConfig.movetime, Math.max(100, timeLeft(opponent(game.playerColor)) / 40))
+      : levelConfig.movetime;
+    bot.think(uciMoves, { ...levelConfig, movetime }).then(async (uci) => {
       if (cancelled || !uci) return;
       const wait = MIN_BOT_DELAY_MS - (Date.now() - started);
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
@@ -116,7 +247,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
       } catch {
         return;
       }
-      setGame((g) => (g.id === id && g.moves.length === uciMoves.length ? { ...g, moves: [...g.moves, san] } : g));
+      setGame((g) => (g.id === id && g.moves.length === uciMoves.length && !g.flagged ? addMove(g, san) : g));
     });
     return () => {
       cancelled = true;
@@ -149,17 +280,21 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
 
   const startNewGame = () => {
     bot.newGame();
-    setGame((g) => newGame(g.id + 1, mode, colorChoice, level));
+    setGame((g) => newGame(g.id + 1, mode, colorChoice, level, timeControl));
   };
 
   // A move on the board. Against the bot: only your own, at the latest position. Against yourself:
-  // from the shown position, dropping any later moves (that's how moves are taken back)
+  // from the shown position, dropping any later moves (that's how moves are taken back), except with
+  // a clock, where moves are only made at the latest position
   const onPieceDrop = (from: string, to: string) => {
     if (result) return false;
     if (game.mode === 'bot' && (!isAtEnd || full.turn() !== game.playerColor)) return false;
+    if (game.timeControl && !isAtEnd) return false;
     try {
       const move = replay(game.moves.slice(0, viewIndex)).move({ from, to, promotion: 'q' });
-      setGame((g) => ({ ...g, moves: [...g.moves.slice(0, viewIndex), move.san] }));
+      setGame((g) =>
+        g.timeControl ? addMove(g, move.san) : { ...g, moves: [...g.moves.slice(0, viewIndex), move.san] }
+      );
       return true;
     } catch {
       return false;
@@ -170,7 +305,9 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const undoCount = game.mode === 'bot' ? (full.turn() === game.playerColor ? 2 : 1) : 1;
   // Against the bot as Black, its first move stays
   const minMoves = game.mode === 'bot' && game.playerColor === 'b' ? 1 : 0;
-  const canUndo = !game.resigned && game.moves.length - undoCount >= minMoves && game.moves.length > 0;
+  // No taking back with a clock
+  const canUndo =
+    !game.resigned && !game.timeControl && game.moves.length - undoCount >= minMoves && game.moves.length > 0;
   const undo = () => {
     bot.stop();
     setGame((g) => ({ ...g, moves: g.moves.slice(0, g.moves.length - undoCount) }));
@@ -179,7 +316,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const resign = () => {
     const side = game.mode === 'bot' ? game.playerColor : full.turn();
     bot.stop();
-    setGame((g) => ({ ...g, resigned: side }));
+    setGame((g) => ({ ...g, resigned: side, turnStart: null }));
   };
 
   // Players: you and the bot, or just the two colors when playing yourself
@@ -194,7 +331,14 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
 
   // Open the game on the analysis screen, from your side
   const analyze = () => {
-    const chess = replay(game.moves);
+    // Replayed with each move's clock as a %clk comment, so the analysis screen shows the clocks
+    const chess = new Chess();
+    game.moves.forEach((move, i) => {
+      chess.move(move);
+      const clock = game.clockAfterPly[i];
+      if (clock !== undefined) chess.setComment(`[%clk ${pgnClock(clock)}]`);
+    });
+    if (game.timeControl) chess.setHeader('TimeControl', `${game.timeControl.base}+${game.timeControl.inc}`);
     const white = players.w.username ?? t('player.white');
     const black = players.b.username ?? t('player.black');
     chess.setHeader('Event', t(game.mode === 'bot' ? 'play.vsBot' : 'play.vsSelf'));
@@ -207,7 +351,8 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
       white: { name: white },
       black: { name: black },
       endTime: Date.now(),
-      winner: result ? (result.score === '1-0' ? 'w' : result.score === '0-1' ? 'b' : null) : undefined,
+      winner: outcome ? outcome.winner : undefined,
+      termination: outcome?.termination,
     };
     const state: OpenGameState = {
       importGame,
@@ -238,7 +383,11 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
 
   const renderPlayer = (player: PlayerInfo) => (
     <div className="pl-12" style={{ width: `${boardWidth + 48}px` }}>
-      <PlayerBar player={player} />
+      <PlayerBar
+        player={player}
+        clock={game.timeControl ? formatClock(timeLeft(player.color) / 1000) : null}
+        isActive={!result && sideToMoveAfter(game.moves) === player.color}
+      />
     </div>
   );
 
@@ -270,6 +419,9 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
                 customArrows={customArrows}
                 customBoardStyle={{ borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)' }}
               />
+              {shownOutcome && (
+                <KingBadges board={position} outcome={shownOutcome} boardWidth={boardWidth} flipped={boardFlipped} />
+              )}
               {bot.error && game.mode === 'bot' && (
                 <div className="absolute top-2 right-2 bg-red-800/90 text-white px-3 py-1 rounded-lg text-sm">
                   ⚠️ {t('play.botError')}
@@ -320,6 +472,20 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
                 </div>
               </>
             )}
+            <span className="text-xs text-gray-400">{t('play.timeControl')}</span>
+            <div className="grid grid-cols-4 gap-1 p-1 bg-gray-900 rounded-md" role="group" aria-label={t('play.timeControl')}>
+              {TIME_CONTROLS.map((tc, i) => (
+                <button
+                  key={i}
+                  aria-pressed={timeControlIndex === i}
+                  onClick={() => setTimeControlIndex(i)}
+                  title={tc ? undefined : t('play.unlimited')}
+                  className={`${segmented(timeControlIndex === i)} tabular-nums`}
+                >
+                  {timeControlLabel(tc)}
+                </button>
+              ))}
+            </div>
             <button
               onClick={startNewGame}
               className="w-full py-2 bg-green-700 hover:bg-green-600 text-white rounded-md font-medium transition-colors"

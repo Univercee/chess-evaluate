@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import type { PlayerInfo } from '../components/PlayerBar';
 import { GameClocks, parseClocks } from './clocks';
 import { ImportedGameData, ImportedPlayer } from './types';
+import { GameOutcome } from '../outcome';
 
 export interface ImportedPlayers {
   white: PlayerInfo;
@@ -19,6 +20,8 @@ export interface PreparedGame {
   /** Color played by the searched player (to show the board from their side), null if absent */
   perspective: 'w' | 'b' | null;
   clocks: GameClocks | null;
+  /** How the game ended, when known (it may end without a mate on the board: time, resignation…) */
+  outcome?: GameOutcome;
 }
 
 /** Color of a player in a game, compared case-insensitively ("hikaru" searched, "Hikaru" in the game) */
@@ -52,5 +55,9 @@ export function prepareImportedGame(gameData: ImportedGameData, searchedPlayer: 
     players: { white: toInfo(gameData.white, 'w'), black: toInfo(gameData.black, 'b') },
     perspective: playerColor(gameData, searchedPlayer),
     clocks: parseClocks(gameData.pgn),
+    outcome:
+      gameData.winner === undefined
+        ? undefined
+        : { winner: gameData.winner, termination: gameData.termination ?? (gameData.winner === null ? 'agreement' : 'other') },
   };
 }

@@ -5,6 +5,7 @@ import { getLocale, t } from '../i18n';
 import { chessComSource } from '../importers/chesscom';
 import { lichessSource } from '../importers/lichess';
 import { PreparedGame, prepareImportedGame } from '../importers/prepareGame';
+import { terminationFromHeader } from '../outcome';
 import { readSavedUsername, writeSavedUsername } from '../importers/savedUsername';
 import { Archive, GameSource, ImportedGameData, ImportedPlayer, Platform, RateLimitError, UserNotFoundError } from '../importers/types';
 
@@ -65,6 +66,7 @@ function pgnGameData(text: string): ImportedGameData {
     white: { name: headerValue(headers.White), rating: Number(headers.WhiteElo) || undefined },
     black: { name: headerValue(headers.Black), rating: Number(headers.BlackElo) || undefined },
     winner: result === '1-0' ? 'w' : result === '0-1' ? 'b' : result === '1/2-1/2' ? null : undefined,
+    termination: terminationFromHeader(headers.Termination),
     timeControl: headerValue(headers.TimeControl),
   };
 }
