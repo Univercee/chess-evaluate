@@ -358,6 +358,12 @@ function App({ hidden = false }: AppProps) {
               // New game → fresh panel (expanded again)
               key={gameLoadId}
               review={review}
+              // Only platform imports anchor the game rating on the players' ratings (a pasted PGN's
+              // Elo headers don't: its players have no platform)
+              ratings={{
+                w: importedPlayers?.white.platform ? importedPlayers.white.rating : undefined,
+                b: importedPlayers?.black.platform ? importedPlayers.black.rating : undefined,
+              }}
               moves={importedMoves}
               startFen={importedStartFen}
               isRequested={isReviewRequested}

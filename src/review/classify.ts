@@ -15,9 +15,10 @@ import { StockfishScore } from '../hooks/useStockfish';
  *   in Chesskit (https://github.com/GuillaumeSD/Chesskit): only move = every alternative is at least
  *   10 win-% points worse, excellent/good = losing under 2 / 5 win-% points.
  * - Brilliant, blunder and miss follow Chess.com's published descriptions:
- *   - brilliant = a sound sacrifice of a piece or the exchange; it must be the best move in the
- *     opening/middlegame and the only strong move in the endgame, and when the mover is already
- *     well ahead in material it must not lower the evaluation;
+ *   - brilliant = a sound sacrifice of a piece or the exchange: after the move the opponent can win
+ *     a piece or the exchange (whether or not taking is good for them), and the move loses at most
+ *     3.5 win-% points. In the endgame it must be the only strong move, and when the mover is
+ *     already well ahead in material it must not lower the evaluation;
  *   - blunder = a move that gives up material or allows mate, or any loss of 15+ win-% points;
  *     a big loss that only misses the opponent's error is a miss instead;
  *   - miss = not punishing the opponent's weak move that gave away material or allowed mate.
@@ -82,40 +83,77 @@ function playUci(chess: Chess, uci: string) {
 
 /** Material (in pawns) that counts as won, lost or sacrificed: at least the exchange */
 const MATERIAL_THRESHOLD = 2;
-/** How far to follow the engine's reply while captures continue */
-const MAX_EXCHANGE_PLIES = 8;
 /** How far to follow a line when looking for material won or lost */
 const MAX_LINE_PLIES = 10;
 /** Queens, rooks and minor pieces left (both sides together) at which the game counts as an endgame */
 const ENDGAME_PIECES = 6;
 
+/** Brilliant: the most win-% the move may lose */
+const BRILLIANT_MAX_LOSS = 3.5;
+
 /**
- * Whether the move sacrifices a piece or the exchange: play it and the engine's best continuation
- * while the sequence keeps capturing, then compare the mover's material with the starting position.
- * The mover must be down in pieces by at least the exchange and down in material overall;
- * giving up only pawns doesn't count.
+ * Exchange on one square, both sides capturing with their least valuable piece and each free to stop
+ * when going on doesn't pay (static exchange evaluation). Starts with `first`, a capture by the side
+ * to move in `chess`. Returns the mover's (`side`) material balance and its piece-only balance where
+ * the exchange stops. `chess` is left unchanged.
  */
-function isSacrifice(fenBefore: string, playedUci: string, replyPv: string[]): boolean {
+function exchangeOutcome(chess: Chess, first: { san: string; to: string }, side: Color) {
+  const square = first.to;
+  const balances: { total: number; pieces: number }[] = [];
+  let made = 0;
+  try {
+    chess.move(first.san);
+    made++;
+    balances.push({ total: materialBalance(chess, side), pieces: materialBalance(chess, side, false) });
+    for (;;) {
+      const recaptures = chess
+        .moves({ verbose: true })
+        .filter((m) => m.to === square && m.captured)
+        .sort((a, b) => PIECE_VALUES[a.piece] - PIECE_VALUES[b.piece]);
+      if (recaptures.length === 0) break;
+      chess.move(recaptures[0].san);
+      made++;
+      balances.push({ total: materialBalance(chess, side), pieces: materialBalance(chess, side, false) });
+    }
+  } finally {
+    for (; made > 0; made--) chess.undo();
+  }
+  // Minimax from the end: after capture k the other side may stop (keep balances[k]) or go on.
+  // Captures alternate starting with the opponent (index 0), so recaptures at odd indexes are the
+  // mover's: the mover picks the better balance for itself, the opponent the worse one.
+  let result = balances[balances.length - 1];
+  for (let k = balances.length - 2; k >= 0; k--) {
+    const moverDecides = k % 2 === 0; // after the opponent's capture k, the mover decides
+    const stop = balances[k];
+    result = moverDecides ? (stop.total >= result.total ? stop : result) : stop.total <= result.total ? stop : result;
+  }
+  return result;
+}
+
+/**
+ * Whether the move sacrifices a piece or the exchange, Chess.com style: afterwards the opponent can
+ * capture a piece (knight, bishop, rook or queen) and come out of the exchange on that square ahead,
+ * leaving the mover down in pieces by at least the exchange and down in material overall, compared
+ * with before the move. Whether taking is actually good for the opponent doesn't matter; that the
+ * move is sound is checked separately (its evaluation). Giving up only pawns doesn't count.
+ */
+function isSacrifice(fenBefore: string, playedUci: string): boolean {
   const chess = new Chess(fenBefore);
   const mover = chess.turn();
   const start = materialBalance(chess, mover);
   const startPieces = materialBalance(chess, mover, false);
-
   try {
     playUci(chess, playedUci);
-    for (const uci of replyPv.slice(0, MAX_EXCHANGE_PLIES)) {
-      const move = playUci(chess, uci);
-      // The exchange is over once a side makes a quiet move (it isn't answered by a capture)
-      if (!move.captured && !move.promotion) break;
-    }
   } catch {
     return false;
   }
-
-  return (
-    startPieces - materialBalance(chess, mover, false) >= MATERIAL_THRESHOLD &&
-    start - materialBalance(chess, mover) >= 1
-  );
+  const captures = chess
+    .moves({ verbose: true })
+    .filter((m) => m.captured && m.captured !== 'p' && m.captured !== 'k');
+  return captures.some((capture) => {
+    const outcome = exchangeOutcome(chess, capture, mover);
+    return startPieces - outcome.pieces >= MATERIAL_THRESHOLD && start - outcome.total >= 1;
+  });
 }
 
 /**
@@ -221,16 +259,19 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
   const alternative = before.lines.find((line) => line.pv[0] !== playedUci);
   const alternativeWin = alternative && winPercent(alternative.score);
 
-  // Special moves: keep the evaluation, the position isn't lost, and the alternatives aren't
-  // already crushing (then any move wins and nothing is special)
-  if (loss <= 2 && alternativeWin !== undefined && winAfter >= 50 && alternativeWin <= 97) {
+  // Special moves: the position isn't lost, and the alternatives aren't already crushing (then any
+  // move wins and nothing is special)
+  if (alternativeWin !== undefined && winAfter >= 50 && alternativeWin <= 97) {
     const isOnlyStrong = winAfter - alternativeWin >= 10;
-    // Opening/middlegame: the engine's best move; endgame: the only strong move
-    const stageAllows = isEndgame(position) ? isOnlyStrong : isBest;
-    // Already well ahead in material: only a move that doesn't lower the evaluation
+    // Brilliant: a sacrifice losing little. In the endgame it must be the only strong move; when
+    // already well ahead in material, it must not lower the evaluation at all
+    const stageAllows = isEndgame(position) ? isOnlyStrong : true;
     const materialAllows = materialBalance(position, mover) <= MATERIAL_THRESHOLD || loss <= 1e-9;
-    if (stageAllows && materialAllows && isSacrifice(fenBefore, playedUci, after.lines[0].pv)) return 'brilliant';
-    if (isOnlyStrong && !isRecapture(previousMove, playedUci)) return 'only';
+    if (loss <= BRILLIANT_MAX_LOSS && stageAllows && materialAllows && isSacrifice(fenBefore, playedUci)) {
+      return 'brilliant';
+    }
+    // Only move: keeps the evaluation (as best/excellent) while every alternative is much worse
+    if (loss <= 2 && isOnlyStrong && !isRecapture(previousMove, playedUci)) return 'only';
   }
 
   if (isBest) return 'best';

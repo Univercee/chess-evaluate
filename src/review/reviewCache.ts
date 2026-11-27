@@ -7,7 +7,7 @@ import type { GameReview } from './useGameReview';
  * Bump CACHE_VERSION whenever the review's results or their format change (classification rules,
  * search settings, new fields): stored reviews from other versions are ignored.
  */
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const STORAGE_KEY = 'gameReviews';
 const MAX_ENTRIES = 50;
 

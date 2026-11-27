@@ -8,6 +8,8 @@ import { t } from '../i18n';
 import { colorAt, moveNumberLabel, startInfo } from '../startPosition';
 
 interface GameReviewPanelProps {
+  /** Players' platform ratings: the game rating is anchored on them (otherwise estimated from accuracy) */
+  ratings?: { w?: number; b?: number };
   review: GameReview;
   /** Whether the review was started; it doesn't run by default */
   isRequested: boolean;
@@ -28,6 +30,7 @@ interface GameReviewPanelProps {
  * Clicking a count jumps to that side's next move of that class (wrapping around).
  */
 export function GameReviewPanel({
+  ratings,
   review,
   isRequested,
   onRequestChange,
@@ -56,7 +59,8 @@ export function GameReviewPanel({
 
   // Accuracy and rating once every position is evaluated
   const isComplete = !review.isRunning && review.total > 0 && review.evaluated === review.total;
-  const sides = isComplete ? summarizeSides(review.losses, start.offset) : null;
+  const sides = isComplete ? summarizeSides(review.losses, start.offset, ratings) : null;
+  const isRatingAnchored = ratings?.w !== undefined || ratings?.b !== undefined;
 
   // The move on the board: its class and, for errors, the engine's best move instead
   const currentClass = currentMoveIndex > 0 ? review.classes[currentMoveIndex - 1] : null;
@@ -161,7 +165,7 @@ export function GameReviewPanel({
                     </span>
                   ))}
                 </div>
-                <div className="flex items-center gap-2 px-2 h-6 mb-1" title={t('review.ratingHint')}>
+                <div className="flex items-center gap-2 px-2 h-6 mb-1" title={t(isRatingAnchored ? 'review.ratingHintRated' : 'review.ratingHint')}>
                   <span className="flex-1 min-w-0 truncate text-gray-200">{t('review.rating')}</span>
                   {(['w', 'b'] as const).map((side) => (
                     <span key={side} className="w-10 text-center font-mono tabular-nums text-gray-100">
