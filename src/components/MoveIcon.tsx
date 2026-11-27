@@ -5,8 +5,7 @@ import { MoveClass } from '../review/classify';
  * Vector icons for every move class, a simplified version of the painted set: a shaded disc with a
  * cream symbol and a glow. Five of them can animate (ANIMATED_CLASSES), in two families:
  * - brilliant / only: the glow pulses; brilliant pulses wider and adds turning rays and a shine;
- * - mistake / miss / blunder: the badge shakes and the glow flashes, stronger in that order;
- *   blunder's cracks flicker too.
+ * - mistake / miss / blunder: the glow flashes, stronger in that order; blunder's cracks flicker.
  * The keyframes live in index.css (`mc-*`); they run only with `animated` and not for people who
  * ask for reduced motion.
  *
@@ -25,15 +24,15 @@ interface Palette {
 }
 
 const PALETTES: Record<MoveClass, Palette> = {
-  brilliant: { light: '#5b9ae8', body: '#1f5fb8', dark: '#0a2f6e', glow: '#3d8cff' },
+  brilliant: { light: '#c79bff', body: '#7b3fd0', dark: '#381270', glow: '#b06cff' },
   only: { light: '#a6d8ff', body: '#4fa6ee', dark: '#1d5c9e', glow: '#74c0ff' },
   best: { light: '#8be08f', body: '#4fb35a', dark: '#1f6a2a', glow: '#5fd06a' },
   excellent: { light: '#a3d697', body: '#6aa860', dark: '#2f5f2a', glow: '#7cc26f' },
   good: { light: '#cde39c', body: '#a1c270', dark: '#56702f', glow: '#b3d47f' },
   forced: { light: '#d3d8e2', body: '#9ca3af', dark: '#4b5260', glow: '#b8bfcc' },
   inaccuracy: { light: '#e9c47e', body: '#c99a45', dark: '#6e4e17', glow: '#e0b050' },
-  mistake: { light: '#f08a62', body: '#d4502f', dark: '#7a2316', glow: '#ff6a3d' },
-  miss: { light: '#c08ef0', body: '#8a45cc', dark: '#45187a', glow: '#b06cff' },
+  mistake: { light: '#f7b071', body: '#e07a2c', dark: '#7a3a10', glow: '#ff9a45' },
+  miss: { light: '#f0806a', body: '#d0452f', dark: '#6a1a10', glow: '#ff5a3d' },
   blunder: { light: '#ec5a55', body: '#b8262b', dark: '#5c1015', glow: '#ff3b3b' },
 };
 
@@ -153,12 +152,6 @@ interface MoveIconProps {
 export function MoveIcon({ moveClass, size, animated = false }: MoveIconProps) {
   const id = useId().replace(/:/g, '');
   const p = PALETTES[moveClass];
-  const family =
-    moveClass === 'brilliant' || moveClass === 'only'
-      ? 'shine'
-      : moveClass === 'mistake' || moveClass === 'miss' || moveClass === 'blunder'
-        ? 'alarm'
-        : null;
   const isAnimated = animated && ANIMATED_CLASSES.includes(moveClass);
 
   return (
@@ -201,8 +194,8 @@ export function MoveIcon({ moveClass, size, animated = false }: MoveIconProps) {
         </g>
       )}
 
-      {/* The badge itself: shakes as a whole in the alarm family */}
-      <g className={family === 'alarm' ? 'mc-shake' : undefined}>
+      {/* The badge itself */}
+      <g>
         <circle r="50" fill={`url(#${id}-disc)`} />
         <circle r="48.5" fill="none" stroke={p.light} strokeOpacity="0.45" strokeWidth="3" />
         <circle r="50" fill="none" stroke={p.dark} strokeWidth="2" />

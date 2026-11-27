@@ -3,6 +3,7 @@ import { useBoardWidth } from './hooks/useBoardWidth';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
 import { KingBadges } from './components/KingBadges';
+import { Quake, QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QUAKE_MS, QuakeContext, QuakeSquare } from './components/QuakeBoard';
 import { GameOutcome, outcomeFromResult } from './outcome';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
@@ -17,7 +18,8 @@ import { PlayerBar, PlayerInfo } from './components/PlayerBar';
 import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
 import { GameReviewPanel } from './components/GameReviewPanel';
-import { ERROR_CLASSES, MOVE_CLASS_META, MoveClassBadge } from './components/MoveClassBadge';
+import { ERROR_CLASSES, MOVE_CLASS_META } from './components/MoveClassBadge';
+import { BoardMoveBadge } from './components/BoardMoveBadge';
 import { EvalGraph } from './components/EvalGraph';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
@@ -243,29 +245,37 @@ function App({ hidden = false }: AppProps) {
   }, [importedGame, importedStartFen, importedMoves, currentMoveIndex, variation.length, review.classes]);
 
 
-  // Class badge on the top-right corner of the destination square (board seen from White), kept inside the board
-  const renderMoveBadge = () => {
-    if (!lastGameMove?.moveClass) return null;
-    const square = boardWidth / 8;
-    const size = Math.max(18, Math.round(square * 0.4));
-    // Column/row of the square as displayed: a1 is bottom-left, or top-right when flipped
-    const fileIndex = lastGameMove.to.charCodeAt(0) - 97;
-    const rankNumber = Number(lastGameMove.to[1]);
-    const file = boardFlipped ? 7 - fileIndex : fileIndex;
-    const rank = boardFlipped ? 9 - rankNumber : rankNumber;
-    const left = Math.min((file + 1) * square - size * 0.65, boardWidth - size);
-    const top = Math.max((8 - rank) * square - size * 0.35, 0);
-    return (
-      <div className="absolute z-10 pointer-events-none drop-shadow" style={{ left, top }}>
-        <MoveClassBadge moveClass={lastGameMove.moveClass} size={size} animated />
-      </div>
-    );
-  };
+  // Class badge on the destination square (with an intro for some classes); remounted per move
+  const renderMoveBadge = () =>
+    lastGameMove?.moveClass ? (
+      <BoardMoveBadge
+        key={`${gameLoadId}-${currentMoveIndex}`}
+        square={lastGameMove.to}
+        moveClass={lastGameMove.moveClass}
+        boardWidth={boardWidth}
+        flipped={boardFlipped}
+      />
+    ) : null;
 
   // Result badges on the kings: a finished position (also in a variation), or the game's final
   // position with its recorded outcome
   const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
   const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
+
+  // A brilliant move shakes the board (tiles jump from its square) each time it is shown; arrows hide
+  // meanwhile, as they don't move with the tiles
+  const [quake, setQuake] = useState<Quake | null>(null);
+  const brilliantSquare = lastGameMove?.moveClass === 'brilliant' ? lastGameMove.to : null;
+  useEffect(() => {
+    if (!brilliantSquare) {
+      setQuake(null);
+      return;
+    }
+    const started: Quake = { id: Date.now(), origin: brilliantSquare, color: '#8b4fe0' };
+    setQuake(started);
+    const timer = setTimeout(() => setQuake((current) => (current === started ? null : current)), QUAKE_MS);
+    return () => clearTimeout(timer);
+  }, [brilliantSquare, gameLoadId, currentMoveIndex]);
 
   // Tint both squares of the last move in its class color (the result overlay of KingBadges covers
   // the kings' squares once the game is over)
@@ -288,22 +298,28 @@ function App({ hidden = false }: AppProps) {
           flipped={boardFlipped}
         />
         <div className="relative" style={{ width: `${boardWidth}px`, height: `${boardWidth}px` }}>
-          <Chessboard
-            // Empty board until a game is imported
-            position={importedGame ? fen : {}}
-            animationDuration={BOARD_ANIMATION_MS}
-            boardWidth={boardWidth}
-            boardOrientation={boardFlipped ? 'black' : 'white'}
-            onPieceDrop={makeVariationMove}
-            // Nothing to move until a game is imported (playing is on the Play screen)
-            arePiecesDraggable={!!importedGame}
-            customArrows={customArrows}
-            customSquareStyles={customSquareStyles}
-            customBoardStyle={{
-              borderRadius: '4px',
-              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
-            }}
-          />
+          <QuakeContext.Provider value={quake}>
+            <Chessboard
+              // Empty board until a game is imported
+              position={importedGame ? fen : {}}
+              animationDuration={BOARD_ANIMATION_MS}
+              boardWidth={boardWidth}
+              boardOrientation={boardFlipped ? 'black' : 'white'}
+              onPieceDrop={makeVariationMove}
+              // Nothing to move until a game is imported (playing is on the Play screen)
+              arePiecesDraggable={!!importedGame}
+              customArrows={quake ? [] : customArrows}
+              customSquareStyles={customSquareStyles}
+              // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
+              customSquare={QuakeSquare as any}
+              {...QUAKE_BOARD_PROPS}
+              customBoardStyle={{
+                borderRadius: '4px',
+                boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+                background: QUAKE_BOARD_BACKGROUND,
+              }}
+            />
+          </QuakeContext.Provider>
           {renderMoveBadge()}
           {outcome && <KingBadges board={position} outcome={outcome} boardWidth={boardWidth} flipped={boardFlipped} />}
           {engineError && (
