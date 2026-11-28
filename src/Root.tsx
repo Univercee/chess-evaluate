@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import App from './App';
-import { PlayScreen } from './play/PlayScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { CookieBanner } from './components/CookieBanner';
 import { SeoContent, SiteFooter } from './components/SeoContent';
@@ -10,7 +9,9 @@ import { getSeoTexts, SeoPage } from './seo';
 import { getLanguage, setSeoPage, t, useLanguage } from './i18n';
 import { withLang } from './routing';
 
-// The profile (with its charts library) is a separate chunk, loaded when first opened
+// Play (the bot) and the profile (with its charts library) are separate chunks, loaded when first
+// opened, so the analysis page doesn't download them
+const PlayScreen = lazy(() => import('./play/PlayScreen').then((m) => ({ default: m.PlayScreen })));
 const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 
 /**
@@ -46,13 +47,8 @@ export function Root() {
     }`;
 
   return (
-    // The analysis screen is centered vertically; the profile starts at the top (its height varies).
     // overflow-x-clip: effects reaching past the board (BlunderCube) never add a horizontal scrollbar
-    <div
-      className={`min-h-screen overflow-x-clip bg-gradient-to-br from-gray-800 to-gray-900 flex flex-col items-center p-4 gap-4 ${
-        isProfile ? 'justify-start' : 'justify-center'
-      }`}
-    >
+    <div className="min-h-screen overflow-x-clip bg-gradient-to-br from-gray-800 to-gray-900 flex flex-col items-center p-4 gap-4">
       {/* Tabs on the left, language on the right */}
       <header className="w-full flex items-center justify-between gap-2">
         <nav className="flex gap-0.5 p-0.5 bg-gray-800 rounded-lg" aria-label={t('nav.screens')}>
@@ -73,19 +69,32 @@ export function Root() {
         {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
       </h1>
 
-      <App hidden={isProfile || isPlay} />
-      {playVisited && <PlayScreen hidden={!isPlay} />}
-      {profileVisited && (
-        <Suspense fallback={isProfile && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
-          <ProfileScreen hidden={!isProfile} />
-        </Suspense>
-      )}
-      {/* Former per-player profile addresses (/profile/chesscom/name) open the profile tab. The
-          pattern needs a segment after /profile: "/profile/*" would also match /profile itself */}
-      <Routes>
-        <Route path="/profile/:rest/*" element={<Navigate to={withLang('/profile')} replace />} />
-        <Route path="*" element={null} />
-      </Routes>
+      {/* The screens fill at least the rest of the first screen, so the text below starts under the
+          fold and doesn't jump while a lazy screen loads (layout shift). The analysis and play screens
+          are centered vertically; the profile starts at the top (its height varies) */}
+      <div
+        className={`w-full flex flex-col items-center gap-4 min-h-[calc(100svh-6rem)] ${
+          isProfile ? 'justify-start' : 'justify-center'
+        }`}
+      >
+        <App hidden={isProfile || isPlay} />
+        {playVisited && (
+          <Suspense fallback={isPlay && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+            <PlayScreen hidden={!isPlay} />
+          </Suspense>
+        )}
+        {profileVisited && (
+          <Suspense fallback={isProfile && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+            <ProfileScreen hidden={!isProfile} />
+          </Suspense>
+        )}
+        {/* Former per-player profile addresses (/profile/chesscom/name) open the profile tab. The
+            pattern needs a segment after /profile: "/profile/*" would also match /profile itself */}
+        <Routes>
+          <Route path="/profile/:rest/*" element={<Navigate to={withLang('/profile')} replace />} />
+          <Route path="*" element={null} />
+        </Routes>
+      </div>
       <SeoContent page={page} />
       <SiteFooter onPrivacy={counterId() === null ? undefined : () => setIsPrivacyOpen(true)} />
       <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} />

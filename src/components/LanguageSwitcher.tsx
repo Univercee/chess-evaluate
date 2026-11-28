@@ -57,11 +57,15 @@ export function LanguageSwitcher({ className = '' }: LanguageSwitcherProps) {
         onClick={() => setIsOpen((open) => !open)}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-label={`${t('app.language')}: ${current.name}`}
         className="flex items-center gap-2 px-2.5 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-medium text-white transition-colors"
       >
         <Flag language={current.code} />
+        {/* The accessible name starts with the visible label ("EN"), as voice control expects */}
         <span>{current.label}</span>
+        <span className="sr-only">
+          {' '}
+          ({t('app.language')}: {current.name})
+        </span>
         <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
