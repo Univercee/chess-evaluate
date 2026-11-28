@@ -15,7 +15,7 @@ export interface EngineInfo {
   url: string;
 }
 
-// Relative to the deploy base (e.g. /chess-evaluate/ on GitHub Pages), see `base` in vite.config.js
+// Relative to the deploy base (e.g. /chess/ when built with BASE_PATH), see `base` in vite.config.js
 const BASE = import.meta.env.BASE_URL;
 
 export const ENGINES: EngineInfo[] = [

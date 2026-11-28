@@ -23,7 +23,7 @@ const schema = z.object({
   /** owner/name of the site's repository */
   GITHUB_REPO: z.string().default(''),
   GITHUB_REF: z.string().default('master'),
-  GITHUB_WORKFLOW: z.string().default('deploy-pages.yml'),
+  GITHUB_WORKFLOW: z.string().default('deploy-site.yml'),
   /** Yandex OAuth token with Metrica statistics and counter management rights */
   YANDEX_METRIKA_TOKEN: z.string().default(''),
   /** seo.defaults.json of the site (the repository root in development) */

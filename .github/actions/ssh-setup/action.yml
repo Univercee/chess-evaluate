@@ -1,0 +1,38 @@
+name: SSH setup
+description: Configures the host alias "target" for ssh/scp to the deploy server (secrets of the "production" environment)
+
+inputs:
+  host:
+    required: true
+  user:
+    required: true
+  port:
+    required: false
+    default: '22'
+  key:
+    description: Private key made for deployments only
+    required: true
+  known-hosts:
+    description: Output of ssh-keyscan for the host, so the connection can't be intercepted
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SSH_HOST: ${{ inputs.host }}
+        SSH_USER: ${{ inputs.user }}
+        SSH_PORT: ${{ inputs.port }}
+        SSH_KEY: ${{ inputs.key }}
+        SSH_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        set -euo pipefail
+        for name in SSH_HOST SSH_USER SSH_KEY SSH_KNOWN_HOSTS; do
+          [ -n "${!name}" ] || { echo "::error::Set the secret $name in the 'production' environment"; exit 1; }
+        done
+        mkdir -p ~/.ssh && chmod 700 ~/.ssh
+        printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+        printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+        printf 'Host target\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' \
+          "$SSH_HOST" "$SSH_USER" "${SSH_PORT:-22}" > ~/.ssh/config

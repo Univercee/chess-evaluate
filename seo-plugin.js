@@ -7,8 +7,8 @@ import { join } from "node:path";
  *
  * - index.html placeholders (__SEO_*__) get the page's texts; %SITE_URL% the site address. The
  *   SITE_URL:START…END block (canonical, og:url, hreflang) is kept only with an address.
- * - Every page is its own HTML file: index.html (analysis), play.html and profile.html. GitHub
- *   Pages serves /play from play.html with status 200 (nginx: try_files $uri.html), so crawlers
+ * - Every page is its own HTML file: index.html (analysis), play.html and profile.html. nginx
+ *   serves /play from play.html with status 200 (try_files $uri $uri.html), so crawlers
  *   see each page's own title, description, canonical and static text. 404.html (any other path)
  *   is the home page marked noindex.
  * - robots.txt and sitemap.xml (every page in every language, with hreflang alternates).

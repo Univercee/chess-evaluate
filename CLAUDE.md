@@ -23,25 +23,31 @@ Build settings live in `.env` (not committed); `.env.example` is the template an
 - `SITE_URL` (required): the public site address, e.g. `https://chess.example.com`;
 - `ADMIN_API_URL` (optional): the admin server, where the build reads the SEO settings.
 
-`vite.config.js` reads them via `loadEnv`, and a real environment variable wins. docker-compose interpolates them from `.env` into build args, since `.env` itself is excluded from the Docker context. When adding a setting, add its key to `.env.example`: a key with an example value there is required by the Pages workflow, a key left empty is optional.
+`vite.config.js` reads them via `loadEnv`, and a real environment variable wins. docker-compose interpolates them from `.env` into build args, since `.env` itself is excluded from the Docker context. When adding a setting, add its key to `.env.example`: a key with an example value there is required by the site's deploy workflow, a key left empty is optional.
 
 **SEO** (`seo-plugin.js`, used by `vite.config.js`): one config holds the page texts (`home`/`play`/`profile` × en/ru/zh: title, description, intro), the site name, verification codes (Google, Yandex), indexing on/off and the Yandex Metrica counter. It comes from `GET {ADMIN_API_URL}/api/seo` at build time, or `seo.defaults.json` when there is no server or it doesn't answer (a warning, not a failure). The plugin:
 - fills the `__SEO_*__` placeholders and `%SITE_URL%` in `index.html`, and keeps the `SITE_URL:START…END` block (canonical, og:url, hreflang) only with an address;
-- writes each page as its own file: `index.html`, `play.html`, `profile.html`. GitHub Pages serves `/play` from `play.html` with status 200, and nginx does the same via `try_files $uri.html`. So crawlers see each page's own title, description, canonical and static text. `404.html` (any other path) is the home page with `noindex`;
+- writes each page as its own file: `index.html`, `play.html`, `profile.html`. nginx serves `/play` from `play.html` with status 200 (`try_files $uri $uri.html`). So crawlers see each page's own title, description, canonical and static text. `404.html` (any other path) is the home page with `noindex`;
 - emits `robots.txt`, plus `sitemap.xml` with every page in every language when there is an address;
 - adds the verification meta tags, the JSON-LD and the config itself (`<script id="seo-config">`) for the app.
 
 The app reads that config through `src/seo.ts`: `applyToDocument` in `src/i18n.ts` sets the title, description and canonical for the current page (`setSeoPage`, called by `Root` on tab changes) and language. Edit SEO texts in `seo.defaults.json` or the admin panel, never in `index.html`.
 
-**Deployment:** `.github/workflows/deploy-pages.yml` publishes to GitHub Pages on every push to `master` (or manually), at https://univercee.github.io/chess-evaluate/. It runs as one job in the `github-pages` environment. The job writes `.env` from the keys of `.env.example`, taking values from that environment's variables (`vars`), and fails if a required key (one with an example value) has no value. It then builds with `BASE_PATH` (Vite `base`, from `configure-pages`' `base_path`, deliberately not an `.env` key). The app is served under a subpath, so never hard-code root paths like `/stockfish/...` in code: use `import.meta.env.BASE_URL` (as `src/engines.ts` does). Absolute paths in `index.html` are rewritten by Vite. When reproducing the build locally in Git Bash, set `MSYS_NO_PATHCONV=1`, otherwise `BASE_PATH=/chess-evaluate/` gets mangled into a Windows path. Pushes that only touch the admin server, `deploy/`, Docker files or root Markdown are ignored (`paths-ignore`).
+**Deployment:** the site and the admin server run on one VPS behind its own nginx (other sites may share it). GitHub Actions deploys both over SSH, with the secrets and variables of the `production` environment. The SSH setup is the local composite action `.github/actions/ssh-setup`: it takes secrets `SSH_HOST`/`SSH_USER`/`SSH_KEY`/`SSH_KNOWN_HOSTS` and var `SSH_PORT`, and defines the host alias `target`.
+- `ci.yml`: typecheck + build of the site and `server/` on pull requests and pushes to other branches. Master is checked by the deploy workflows.
+- `deploy-site.yml`: runs on pushes to master (`paths-ignore`: admin server, its deploy files, Docker files, root Markdown), by hand, and from the admin panel's "Publish" (`GITHUB_WORKFLOW`, `workflow_dispatch`). One job:
+  - writes `.env` from the keys of `.env.example`, taking values from the environment's variables (`vars`), and fails if a required key (one with an example value) has no value;
+  - builds with `BASE_PATH` (var, default `/`, deliberately not an `.env` key) and writes `dist/version.txt` with the commit;
+  - uploads with tar over SSH into `$SITE_PATH/releases/<date>-<sha12>` (default `/var/www/chess-evaluate`), switches the `current` link atomically (`mv -T`) and keeps 5 releases;
+  - checks `$SITE_URL/version.txt`.
 
-**CI and the admin deployment:**
-- `ci.yml`: typecheck + build of the site and `server/` on pull requests and pushes to other branches (master is checked by the deploy workflows).
-- `deploy-admin.yml`, on pushes to master touching `server/**` or `seo.defaults.json`:
-  - builds `server/Dockerfile` (context: repo root) into `ghcr.io/<owner>/chess-evaluate-admin:<sha12>` and `:latest`;
-  - then, in the `admin` environment (secrets `SSH_HOST`/`SSH_USER`/`SSH_KEY`/`SSH_KNOWN_HOSTS`, vars `SSH_PORT`/`DEPLOY_PATH`), copies `deploy/compose.admin.yml` to `$DEPLOY_PATH/compose.yml` and runs `docker compose pull` + `up -d --wait` with `ADMIN_IMAGE` set;
-  - the GHCR login uses the job's `GITHUB_TOKEN` piped over SSH and is logged out at once, so the server stores no token.
-- That compose file is for a VPS with its own nginx (`deploy/nginx-admin.conf`): no Caddy, port `127.0.0.1:8081`, the server's `.env` lives next to it and is never written by CI. The root `docker-compose.yml` with Caddy is the alternative for a server without a web server.
+  nginx serves `current` (`deploy/nginx-site.conf`: `try_files $uri $uri.html $uri/ =404` + `error_page 404 /404.html`). The app can still be built under a subpath, so never hard-code root paths like `/stockfish/...` in code: use `import.meta.env.BASE_URL` (as `src/engines.ts` does). Absolute paths in `index.html` are rewritten by Vite. When reproducing a subpath build locally in Git Bash, set `MSYS_NO_PATHCONV=1`, otherwise `BASE_PATH=/chess/` gets mangled into a Windows path.
+- `deploy-admin.yml`: runs on pushes to master touching `server/**` or `seo.defaults.json`.
+  - Builds `server/Dockerfile` (context: repo root) into `ghcr.io/<owner>/chess-evaluate-admin:<sha12>` and `:latest`.
+  - Copies `deploy/compose.admin.yml` to `$DEPLOY_PATH/compose.yml` (default `/opt/chess-admin`) and runs `docker compose pull` + `up -d --wait` with `ADMIN_IMAGE` set.
+  - The GHCR login uses the job's `GITHUB_TOKEN` piped over SSH and is logged out at once, so the server stores no token.
+  - That compose file has no Caddy and publishes `127.0.0.1:8081` for nginx (`deploy/nginx-admin.conf`). The server's `.env` lives next to it and is never written by CI.
+- The root `docker-compose.yml` (site in nginx on :8080, `--profile admin` adds the admin server and Caddy) is for local runs or a server without its own web server; no workflow deploys it.
 
 There is no test runner and no linter configured. Verify changes with `npm run typecheck`, then check them manually in the browser.
 
@@ -54,7 +60,7 @@ React 18 + TypeScript + Tailwind v4 (via `@tailwindcss/vite`, no config file). C
 - `/play`: `PlayScreen`;
 - `/profile`: `ProfileScreen`. Its form drives the collection; the address doesn't change. Former per-player addresses (`/profile/chesscom/name`) redirect to `/profile` (the route pattern needs a segment after `/profile/`, as `/profile/*` would match `/profile` itself and loop).
 
-`App` stays mounted on every route and is only hidden (`hidden` prop), so the loaded game, its review and the engine worker survive a visit to another tab. `PlayScreen` and `ProfileScreen` do the same from their first visit, so the bot worker never starts for people who don't play, the profile's lazy chunk loads only when opened, and collected statistics survive switching tabs. Build links with `withLang()` (`src/routing.ts`): it carries `?lang=` over from `window.location`, because i18n changes the URL with `replaceState`, which the router doesn't see. GitHub Pages has no SPA fallback: each tab is its own HTML file and other paths get `404.html` (see SEO above).
+`App` stays mounted on every route and is only hidden (`hidden` prop), so the loaded game, its review and the engine worker survive a visit to another tab. `PlayScreen` and `ProfileScreen` do the same from their first visit, so the bot worker never starts for people who don't play, the profile's lazy chunk loads only when opened, and collected statistics survive switching tabs. Build links with `withLang()` (`src/routing.ts`): it carries `?lang=` over from `window.location`, because i18n changes the URL with `replaceState`, which the router doesn't see. There is no SPA fallback: each tab is its own HTML file, and other paths get `404.html` with status 404 (see SEO above).
 
 **Yandex Metrica** (`src/analytics.ts`): only with a counter number in the SEO config, and only after the visitor accepts in `CookieBanner` (Metrica sets cookies; the choice is `analyticsConsent` in localStorage). There is also a "Privacy" link in the footer, which explains what is collected and lets the visitor change the choice. The tag is initialized with `defer`, and page views are sent by hand: `initAnalytics()` in `main.tsx` sends the first, and `Root` calls `hit()` on tab changes. Webvisor is off. Goals (`goal()`): `import` (source), `review_start`, `review_done` (a review that ran to the end, not a cached one), `play_start` (first move of a game), `play_end`, `profile_collect`, `language`. They never carry usernames or moves. The admin server can create them in the counter.
 
@@ -62,7 +68,7 @@ React 18 + TypeScript + Tailwind v4 (via `@tailwindcss/vite`, no config file). C
 - **Stack and storage.** Fastify + SQLite (`DATA_DIR`), settings from the environment (`server/.env.example`, checked by zod in `config.ts`). One admin: `ADMIN_USER` + argon2 `ADMIN_PASSWORD_HASH`. The hash must stay in single quotes in `server/.env`: it contains `$`, which compose's `env_file` would expand as variables (`npm run hash-password` prints the quoted line). The session is a random token in an HttpOnly `SameSite=Strict` cookie, and only its SHA-256 is stored. Login is limited to 5 attempts per minute.
 - **Endpoints.**
   - Public `GET /api/seo`, read by the site's build.
-  - Admin: `/api/admin/seo` (zod schema in `src/seo.ts`, the same shape as `seo.defaults.json`); `/publish` (GitHub `workflow_dispatch` of `deploy-pages.yml` with a fine-grained token); `/deploys`; `/stats` (Metrica Reporting API, cached 10 min in `stats_cache`); `/metrika/goals` (creates the goals above through the Management API).
+  - Admin: `/api/admin/seo` (zod schema in `src/seo.ts`, the same shape as `seo.defaults.json`); `/publish` (GitHub `workflow_dispatch` of `deploy-site.yml` with a fine-grained token); `/deploys`; `/stats` (Metrica Reporting API, cached 10 min in `stats_cache`); `/metrika/goals` (creates the goals above through the Management API).
   - Daily: expired sessions are purged and the database is backed up (7 kept).
   - Docker health checks (site and admin) call `127.0.0.1`, not `localhost`: in Alpine `localhost` resolves to `::1` first, and the servers listen on IPv4 only.
 - **Admin panel** (`server/admin/`, Vite + React + Tailwind, Russian UI) is served by the server itself (`dist-admin`), so its code isn't in the public site. It has two parts:

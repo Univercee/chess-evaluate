@@ -7,7 +7,7 @@ import { initAnalytics } from "./analytics";
 // Yandex Metrica, if a counter is configured and the visitor accepted (sends the first page view)
 initAnalytics();
 
-// The app is served under a subpath on GitHub Pages (Vite `base`), so routes are relative to it
+// The app may be served under a subpath (Vite `base`), so routes are relative to it
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <BrowserRouter basename={import.meta.env.BASE_URL}>
     <Root />

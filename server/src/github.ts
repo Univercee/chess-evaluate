@@ -1,5 +1,5 @@
 /**
- * Publishing: the site is rebuilt by the GitHub Pages workflow, which reads the SEO settings from
+ * Publishing: the site is rebuilt by the deploy-site workflow, which reads the SEO settings from
  * this server. "Publish" starts that workflow (workflow_dispatch) with a fine-grained token that
  * only has Actions: write on the repository.
  */

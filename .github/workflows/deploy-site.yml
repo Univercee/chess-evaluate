@@ -1,0 +1,123 @@
+name: Deploy site
+
+# Builds the site and publishes it to the VPS over SSH, where nginx serves it (deploy/nginx-site.conf).
+# Runs on pushes to master, by hand, and when "Publish" is pressed in the admin panel.
+on:
+  push:
+    branches: [master]
+    # Changes that don't affect the site (the admin server has its own workflow)
+    paths-ignore:
+      - server/**
+      - deploy/compose.admin.yml
+      - deploy/nginx-admin.conf
+      - Caddyfile
+      - docker-compose.yml
+      - .github/workflows/ci.yml
+      - .github/workflows/deploy-admin.yml
+      - '*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; let an in-progress one finish
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  # A single job: variables and secrets of "production" are only available to jobs that run in it
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    env:
+      SITE_PATH: ${{ vars.SITE_PATH || '/var/www/chess-evaluate' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # .env gets every key listed in .env.example, valued from the "production" environment
+      # variables (Settings → Environments → production → Environment variables).
+      # A required key (one with an example value in .env.example) without a value fails the deploy
+      # instead of publishing a misconfigured site; a key left empty there is optional.
+      - name: Create .env from .env.example
+        env:
+          VARS_JSON: ${{ toJSON(vars) }}
+        run: |
+          set -euo pipefail
+          : > .env
+          missing=()
+          while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
+            # Skip blank lines and comments
+            [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
+            key="$(echo "${line%%=*}" | xargs)"
+            example="$(echo "${line#*=}" | xargs)"
+            value="$(jq -r --arg key "$key" '.[$key] // empty' <<< "$VARS_JSON")"
+            if [ -z "$value" ]; then
+              [ -n "$example" ] && missing+=("$key")
+            else
+              printf '%s=%s\n' "$key" "$value" >> .env
+            fi
+          done < .env.example
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Set these variables in the 'production' environment: ${missing[*]}"
+            exit 1
+          fi
+          echo "Created .env with: $(cut -d= -f1 .env | paste -sd ', ')"
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      # The site is served from the domain root; set the variable BASE_PATH (e.g. /chess/) to serve
+      # it under a subpath instead
+      - run: npm run build
+        env:
+          BASE_PATH: ${{ vars.BASE_PATH || '/' }}
+
+      # A marker of this build, checked after the switch below
+      - id: release
+        run: |
+          printf '%s\n' "$GITHUB_SHA" > dist/version.txt
+          echo "name=$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/ssh-setup
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          user: ${{ secrets.SSH_USER }}
+          port: ${{ vars.SSH_PORT }}
+          key: ${{ secrets.SSH_KEY }}
+          known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+
+      # Each build goes into its own folder; nginx serves $SITE_PATH/current, a link switched in one
+      # step (mv -T is atomic), so visitors never see a half-copied site. The newest 5 are kept:
+      # roll back with  ln -sfn releases/<older> current  in $SITE_PATH.
+      - name: Upload and switch
+        env:
+          RELEASE: ${{ steps.release.outputs.name }}
+        run: |
+          set -euo pipefail
+          tar -C dist -czf - . | ssh target "set -e
+            mkdir -p '$SITE_PATH/releases/$RELEASE'
+            tar -xzf - --no-same-owner -C '$SITE_PATH/releases/$RELEASE'
+            chmod -R a+rX '$SITE_PATH/releases/$RELEASE'
+            cd '$SITE_PATH'
+            ln -sfn 'releases/$RELEASE' current.tmp
+            mv -Tf current.tmp current
+            ls -1d releases/*/ | sort | head -n -5 | xargs -r rm -rf
+          "
+
+      - name: Check the live site
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          live="$(curl -fsS --retry 3 --retry-delay 2 "${SITE_URL%/}/version.txt?$GITHUB_RUN_ID")"
+          [ "$live" = "$GITHUB_SHA" ] || { echo "::error::$SITE_URL serves $live, expected $GITHUB_SHA"; exit 1; }
+          echo "Live: $SITE_URL ($live)"

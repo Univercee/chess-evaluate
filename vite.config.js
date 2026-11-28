@@ -8,7 +8,7 @@ export default defineConfig(async ({ mode }) => {
   // variables, which take precedence. Empty prefix: config-only, nothing is exposed to client code.
   const env = loadEnv(mode, process.cwd(), "");
   const siteUrl = (env.SITE_URL || "").replace(/\/+$/, "");
-  // Public path the app is served from, e.g. "/chess-evaluate/" for a GitHub Pages project site
+  // Public path the app is served from, e.g. "/chess/"; "/" (the domain root) by default
   const base = env.BASE_PATH || "/";
   // Page texts, verification codes and the Metrica counter (see seo-plugin.js)
   const seoConfig = await loadSeoConfig(env.ADMIN_API_URL);

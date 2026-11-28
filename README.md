@@ -2,8 +2,6 @@
 
 Free chess analysis in the browser with Stockfish: import your games from Chess.com or Lichess, get a move-by-move review, play against the engine, and see statistics for any player.
 
-Live: https://univercee.github.io/chess-evaluate/
-
 Interface in English, Russian and Chinese. Everything runs in the browser: the engine is a Web Worker, and there is no backend.
 
 ## Features
@@ -54,45 +52,48 @@ Page titles, descriptions, search-engine verification codes and the Yandex Metri
 
 ## Deployment
 
-- **CI:** `.github/workflows/ci.yml` typechecks and builds the site and the admin server for every pull request and every push to another branch.
-- **GitHub Pages:** `.github/workflows/deploy-pages.yml` builds and publishes on every push to `master` that touches the site, or when "Publish" is pressed in the admin panel. Its environment variables must provide every required key of `.env.example` (`ADMIN_API_URL` is optional).
-- **Docker:** `docker compose up -d` builds the app and serves it with nginx on http://localhost:8080. `SITE_URL` and `ADMIN_API_URL` are read from `.env`; the health check is at `/health`.
+The site and the admin server run on one VPS with Docker and nginx; GitHub Actions deploys both.
 
-### Admin panel
+| Workflow | Runs on | Does |
+|---|---|---|
+| `ci.yml` | pull requests, pushes to other branches | typecheck and build of the site and the admin server |
+| `deploy-site.yml` | pushes to `master` that touch the site, by hand, "Publish" in the admin panel | builds the site and uploads it over SSH; nginx serves it |
+| `deploy-admin.yml` | pushes to `master` that touch `server/`, by hand | builds the admin server image, pushes it to GHCR, restarts it over SSH |
 
-An optional server for the site owner (`server/`), on a VPS with Docker:
-- edit page titles, descriptions and texts in three languages with search and social previews, verification codes, indexing and the Yandex Metrica counter, then publish (it starts the GitHub Pages build);
-- view statistics from Yandex Metrica: visitors, page views, pages, sources, languages, devices, goals.
-
-Setup:
-1. Point a domain (DNS A record) at the server; open ports 80 and 443.
-2. Copy `server/.env.example` to `server/.env` and fill it in:
-   - `ADMIN_DOMAIN`, `ADMIN_USER`;
-   - `ADMIN_PASSWORD_HASH` from `cd server && npm run hash-password`;
-   - a fine-grained `GITHUB_TOKEN` with "Actions: Read and write" on this repository;
+### Server setup (once)
+Other sites already served by nginx on the server are not affected: each domain is its own nginx site.
+1. DNS A records for the site's domain and the admin domain, pointing at the server.
+2. A deploy user in the `docker` group, owning the site folder: `sudo mkdir -p /var/www/chess-evaluate && sudo chown <user> /var/www/chess-evaluate`.
+3. The admin server: copy `deploy/compose.admin.yml` to `/opt/chess-admin/compose.yml`, and put the settings next to it in `/opt/chess-admin/.env`, from `server/.env.example`:
+   - `ADMIN_USER`, and `ADMIN_PASSWORD_HASH` from `cd server && npm run hash-password`;
+   - `SITE_URL`;
+   - a fine-grained `GITHUB_TOKEN` with "Actions: Read and write" on this repository (for "Publish");
    - `YANDEX_METRIKA_TOKEN`, an OAuth token with Metrica access.
-3. `docker compose --profile admin up -d --build`. Caddy gets the HTTPS certificate; the database and its daily backups live in the `admin-data` volume.
-4. Set `ADMIN_API_URL=https://<ADMIN_DOMAIN>` in the `github-pages` environment variables of the repository.
-5. In the admin panel: enter the Metrica counter number, save, press "Create goals" on the statistics tab, and publish.
 
-#### On a server that already runs nginx
-Caddy needs ports 80 and 443, so on a server where nginx already serves other sites, use nginx for the admin domain instead. Your other sites are not affected.
-1. Copy `deploy/compose.admin.yml` to `/opt/chess-admin/compose.yml`, and put the settings next to it in `/opt/chess-admin/.env` (from `server/.env.example`, without `COOKIE_SECURE=false`). The admin server listens on `127.0.0.1:8081` only.
-2. Add the site from `deploy/nginx-admin.conf` (replace the domain), run `nginx -t`, reload nginx and run `certbot --nginx -d <domain>`.
+   It listens on `127.0.0.1:8081` only. The database and its daily backups live in the `chess-admin_admin-data` volume; deployments never change `.env`.
+4. nginx: add the sites from `deploy/nginx-site.conf` and `deploy/nginx-admin.conf` (replace the domains), run `nginx -t`, reload nginx and run `certbot --nginx -d <site domain> -d <admin domain>`.
 
-#### Automatic deployment
-`.github/workflows/deploy-admin.yml` runs on every push to `master` that touches `server/` (or by hand).
-1. It builds the image and pushes it to GHCR (`ghcr.io/univercee/chess-evaluate-admin`, tagged with the commit).
-2. Over SSH it copies the compose file, pulls the image and restarts the container, waiting for the health check. It logs in to the registry with the job's short-lived token and logs out right after, so the server keeps no GitHub credentials.
-
-Setup, in the repository settings → Environments → `admin`:
+### GitHub setup (once)
+Repository settings → Environments → `production`:
 - secrets:
-  - `SSH_HOST`, `SSH_USER` (a user in the `docker` group);
-  - `SSH_KEY`, a private key made for this deployment (`ssh-keygen -t ed25519 -f deploy_key`; add the public key to that user's `~/.ssh/authorized_keys`);
+  - `SSH_HOST`, `SSH_USER`;
+  - `SSH_KEY`, a private key made for deployments (`ssh-keygen -t ed25519 -f deploy_key`; add the public key to the user's `~/.ssh/authorized_keys`);
   - `SSH_KNOWN_HOSTS`, the output of `ssh-keyscan -t ed25519 <host>`;
-- variables, optional: `SSH_PORT` (22) and `DEPLOY_PATH` (`/opt/chess-admin`).
+- variables:
+  - `SITE_URL` (required), e.g. `https://chess.example.com`;
+  - `ADMIN_API_URL`, e.g. `https://admin.chess.example.com`;
+  - optional: `SSH_PORT` (22), `SITE_PATH` (`/var/www/chess-evaluate`), `DEPLOY_PATH` (`/opt/chess-admin`), `BASE_PATH` (`/`).
 
-The `.env` in `DEPLOY_PATH` is created once by hand; the deployment never changes it, and the database stays in the `chess-admin_admin-data` volume.
+Then run "Deploy admin server" and "Deploy site" (Actions tab). In the admin panel: enter the Metrica counter number, save, press "Create goals" on the statistics tab, and publish.
+
+### How the site is deployed
+- Each build is uploaded to its own folder, `releases/<date>-<commit>`, and the `current` link is switched to it in one step, so visitors never see a half-copied site. The newest 5 builds are kept.
+- To roll back, run `ln -sfn releases/<older> current` in `/var/www/chess-evaluate`.
+- After the switch the workflow checks that `<SITE_URL>/version.txt` shows the new commit.
+
+### Other options
+- **Docker without nginx on the server:** `docker compose --profile admin up -d --build` runs the site (nginx in a container, port 8080), the admin server and Caddy with HTTPS for `ADMIN_DOMAIN` (`server/.env`). This setup is not deployed by the workflows.
+- **Locally:** `docker compose up -d` serves the site on http://localhost:8080.
 
 Yandex Metrica loads on the site only after the visitor accepts the cookie banner.
 
