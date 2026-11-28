@@ -46,9 +46,10 @@ export function Root() {
     }`;
 
   return (
-    // The analysis screen is centered vertically; the profile starts at the top (its height varies)
+    // The analysis screen is centered vertically; the profile starts at the top (its height varies).
+    // overflow-x-clip: effects reaching past the board (BlunderCube) never add a horizontal scrollbar
     <div
-      className={`min-h-screen bg-gradient-to-br from-gray-800 to-gray-900 flex flex-col items-center p-4 gap-4 ${
+      className={`min-h-screen overflow-x-clip bg-gradient-to-br from-gray-800 to-gray-900 flex flex-col items-center p-4 gap-4 ${
         isProfile ? 'justify-start' : 'justify-center'
       }`}
     >

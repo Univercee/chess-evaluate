@@ -1,6 +1,7 @@
 import { CSSProperties } from 'react';
 import { MoveClass } from '../review/classify';
 import { MOVE_CLASS_META, MoveClassBadge } from './MoveClassBadge';
+import { BlunderCube } from './BlunderCube';
 
 /** Classes whose badge first pops up over the square, then moves to its corner */
 const INTRO_CLASSES: MoveClass[] = ['brilliant', 'only', 'blunder'];
@@ -57,6 +58,8 @@ export function BoardMoveBadge({ square, moveClass, boardWidth, flipped }: Board
 
   return (
     <>
+      {/* Blunder: a red barrier rises around the board and traps it */}
+      {moveClass === 'blunder' && <BlunderCube size={boardWidth} />}
       <div
         className="mb-flash absolute z-[9] pointer-events-none"
         style={{ left: squareLeft, top: squareTop, width: cell, height: cell, background: `${MOVE_CLASS_META[moveClass].color}a0` }}
