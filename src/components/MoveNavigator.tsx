@@ -45,7 +45,8 @@ export function MoveNavigator({
   const listRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
   // Collapsing hides the move list; the navigation buttons stay (the only way to step on touch screens)
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  // Collapsed on every page load, so the review panel below is in view right away
+  const [isCollapsed, setIsCollapsed] = useState(true);
 
   const hasVariation = variation.length > 0;
   const canGoBack = hasVariation || currentMoveIndex > 0;

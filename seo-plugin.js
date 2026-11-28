@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseSeoText } from "./src/seoText.ts";
 
 /**
  * SEO for the static site, from one config: seo.defaults.json, or the admin server's version
@@ -12,8 +13,10 @@ import { join } from "node:path";
  *   see each page's own title, description, canonical and static text. 404.html (any other path)
  *   is the home page marked noindex.
  * - robots.txt and sitemap.xml (every page in every language, with hreflang alternates).
+ * - The page's visible content for crawlers without JS (<!-- SEO:BODY -->): the h1, the intro and
+ *   the text (src/seoText.ts), the same the app shows; React replaces it on mount.
  * - Verification meta tags (Google, Yandex) and the config itself, embedded for the app
- *   (<script id="seo-config">): titles, descriptions and the Yandex Metrica counter.
+ *   (<script id="seo-config">): page texts in every language and the Yandex Metrica counter.
  */
 
 export const PAGES = { home: "", play: "play", profile: "profile" };
@@ -79,6 +82,18 @@ const escapeHtml = (text) =>
 /** JSON that is safe inside a <script> element */
 const scriptJson = (value) => JSON.stringify(value).replace(/</g, "\\u003c");
 
+/** The SEO text as HTML: headings are h2 (the page's h1 is its heading) */
+function textHtml(text) {
+  return parseSeoText(text)
+    .map((block) => {
+      if (block.type === "heading") return `<h2>${escapeHtml(block.text)}</h2>`;
+      if (block.type === "paragraph") return `<p>${escapeHtml(block.text)}</p>`;
+      const tag = block.ordered ? "ol" : "ul";
+      return `<${tag}>${block.items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</${tag}>`;
+    })
+    .join("\n        ");
+}
+
 /** Absolute URL of a page in a language (English has no ?lang=) */
 const pageUrl = (siteUrl, page, lang = "en") => `${siteUrl}/${PAGES[page]}${lang === "en" ? "" : `?lang=${lang}`}`;
 
@@ -109,11 +124,16 @@ export function renderPage(html, page, config, siteUrl, { noindex = false } = {}
       featureList: FEATURES,
     })}</script>`
   );
-  // For the app: page texts in every language and the Metrica counter (intros aren't needed)
+  // For the app: page texts in every language (it shows the heading and text) and the Metrica counter
   const pages = Object.fromEntries(
     Object.keys(PAGES).map((key) => [
       key,
-      Object.fromEntries(LANGUAGES.map((lang) => [lang, { title: config.pages[key][lang].title, description: config.pages[key][lang].description }])),
+      Object.fromEntries(
+        LANGUAGES.map((lang) => {
+          const { title, description, heading, intro, text } = config.pages[key][lang];
+          return [lang, { title, description, heading, intro, text }];
+        })
+      ),
     ])
   );
   head.push(
@@ -126,7 +146,10 @@ export function renderPage(html, page, config, siteUrl, { noindex = false } = {}
   return withBlock
     .replaceAll("__SEO_TITLE__", escapeHtml(texts.title))
     .replaceAll("__SEO_DESCRIPTION__", escapeHtml(texts.description))
-    .replaceAll("__SEO_INTRO__", escapeHtml(texts.intro))
+    .replace(
+      "<!-- SEO:BODY -->",
+      [`<h1>${escapeHtml(texts.heading)}</h1>`, `<p>${escapeHtml(texts.intro)}</p>`, textHtml(texts.text)].join("\n        ")
+    )
     .replaceAll("__SEO_SITE_NAME__", escapeHtml(config.siteName))
     .replaceAll("__SEO_OG_IMAGE_ALT__", escapeHtml(config.ogImageAlt))
     .replaceAll("__SEO_PATH__", PAGES[page])

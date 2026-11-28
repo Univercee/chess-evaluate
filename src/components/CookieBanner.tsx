@@ -1,28 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { counterId, setConsent, useConsent } from '../analytics';
 import { t } from '../i18n';
 
 /**
- * Analytics consent: a banner at the bottom until the visitor chooses, and a "Privacy" link (in
- * the page footer) that explains what is collected and lets them change their choice. Nothing
- * shows when no Metrica counter is configured.
+ * Analytics consent: a banner at the bottom until the visitor chooses, and the privacy dialog
+ * (opened from the banner or the footer's "Privacy" link) that explains what is collected and lets
+ * them change their choice. Nothing shows when no Metrica counter is configured.
  */
-export function CookieBanner() {
+export function CookieBanner({
+  isPrivacyOpen,
+  setIsPrivacyOpen,
+}: {
+  isPrivacyOpen: boolean;
+  setIsPrivacyOpen: (open: boolean) => void;
+}) {
   const consent = useConsent();
-  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   if (counterId() === null) return null;
 
   return (
     <>
-      <footer className="w-full flex justify-center pt-2">
-        <button
-          onClick={() => setIsPrivacyOpen(true)}
-          className="text-xs text-gray-500 hover:text-gray-300 underline underline-offset-2 transition-colors"
-        >
-          {t('privacy.link')}
-        </button>
-      </footer>
-
       {consent === null && !isPrivacyOpen && (
         <div
           role="region"

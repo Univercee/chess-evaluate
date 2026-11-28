@@ -2,8 +2,9 @@ import type { Language } from './i18n';
 
 /**
  * SEO config embedded in the page at build time (seo-plugin.js, <script id="seo-config">): page
- * titles and descriptions in every language, the site address and the Metrica counter. The app
- * uses it to keep the document title, description and canonical in step with the tab and language.
+ * texts in every language, the site address and the Metrica counter. The app uses it to keep the
+ * document title, description and canonical in step with the tab and language, and shows each
+ * page's heading and text (SeoContent).
  */
 export type SeoPage = 'home' | 'play' | 'profile';
 
@@ -13,6 +14,11 @@ export const PAGE_PATHS: Record<SeoPage, string> = { home: '', play: 'play', pro
 export interface SeoTexts {
   title: string;
   description: string;
+  /** The page's visible h1 */
+  heading: string;
+  /** The text at the bottom of the page: its first paragraph, then the rest (src/seoText.ts) */
+  intro: string;
+  text: string;
 }
 
 export interface SeoConfig {
@@ -45,4 +51,9 @@ export function pageForPath(pathname: string): SeoPage {
   if (path === 'play') return 'play';
   if (path === 'profile') return 'profile';
   return 'home';
+}
+
+/** A page's texts in a language; null when the build embedded no config */
+export function getSeoTexts(page: SeoPage, language: Language): SeoTexts | null {
+  return getSeoConfig()?.pages[page]?.[language] ?? null;
 }

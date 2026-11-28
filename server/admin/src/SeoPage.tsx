@@ -148,7 +148,7 @@ export function SeoPage({ me }: { me: Me }) {
   };
 
   // Validation messages for the fields of the current page and language
-  const pageIssue = (key: 'title' | 'description' | 'intro') => issue(`pages.${page}.${lang}.${key}`);
+  const pageIssue = (key: 'title' | 'description' | 'heading' | 'intro' | 'text') => issue(`pages.${page}.${lang}.${key}`);
   const hasHiddenIssues = Object.keys(issues).some((path) => path.startsWith('pages.') && !path.startsWith(`pages.${page}.${lang}.`));
 
   return (
@@ -247,18 +247,32 @@ export function SeoPage({ me }: { me: Me }) {
                 onChange={(e) => update((d) => void (d.pages[page][lang].description = e.target.value))}
               />
             </Field>
-            <Field
-              label="Текст страницы для поисковиков без JavaScript"
-              hint={lang === 'en' ? 'Попадает в HTML страницы' : 'Используется английский: статический HTML один на все языки'}
-              error={pageIssue('intro')}
-            >
+            <Field label="Заголовок на странице (h1)" hint={<Counter text={texts.heading} limit={TITLE_LIMIT} />} error={pageIssue('heading')}>
+              <input className={field} value={texts.heading} onChange={(e) => update((d) => void (d.pages[page][lang].heading = e.target.value))} />
+            </Field>
+            <Field label="Вступление: первый абзац текста внизу страницы" error={pageIssue('intro')}>
               <textarea
                 className={`${field} resize-y`}
-                rows={5}
+                rows={4}
                 value={texts.intro}
                 onChange={(e) => update((d) => void (d.pages[page][lang].intro = e.target.value))}
               />
             </Field>
+            <Field
+              label="Текст внизу страницы"
+              hint="«## » — подзаголовок, «- » или «1. » — пункт списка, пустая строка между абзацами"
+              error={pageIssue('text')}
+            >
+              <textarea
+                className={`${field} resize-y font-mono text-xs`}
+                rows={12}
+                value={texts.text}
+                onChange={(e) => update((d) => void (d.pages[page][lang].text = e.target.value))}
+              />
+            </Field>
+            <p className="text-xs text-gray-500">
+              Заголовок, вступление и текст видны на странице на выбранном языке. Поисковики без JavaScript видят английскую версию: статический HTML один на все языки.
+            </p>
           </div>
 
           <div className="flex flex-col gap-4">

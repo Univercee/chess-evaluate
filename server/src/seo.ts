@@ -21,7 +21,12 @@ const codeMessage = 'Только латинские буквы, цифры, - �
 const texts = z.object({
   title: z.string().trim().min(1, required).max(120, maxLength(120)),
   description: z.string().trim().min(1, required).max(300, maxLength(300)),
+  // The visible h1 of the page
+  heading: z.string().trim().min(1, required).max(120, maxLength(120)),
+  // The first paragraph of the text at the bottom of the page (and of the static HTML)
   intro: z.string().trim().min(1, required).max(2000, maxLength(2000)),
+  // The rest of that text: "## " headings, "- " and "1. " lists, blank lines between blocks
+  text: z.string().trim().max(8000, maxLength(8000)),
 });
 const languages = z.object({ en: texts, ru: texts, zh: texts });
 
@@ -46,14 +51,28 @@ export function readDefaults(file: string): SeoSettings {
   return seoSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
 }
 
-/** Saved settings, or the defaults until the admin saves */
+/**
+ * Saved settings with fields added since they were saved taken from the defaults (so a new field
+ * doesn't discard them), or the defaults until the admin saves
+ */
 export function getSeo(db: Db, defaultsFile: string): { settings: SeoSettings; updatedAt: number | null } {
-  const saved = getSetting<SeoSettings>(db, KEY);
+  const defaults = readDefaults(defaultsFile);
+  const saved = getSetting<Partial<SeoSettings>>(db, KEY);
   if (saved) {
-    const parsed = seoSchema.safeParse(saved.value);
+    const parsed = seoSchema.safeParse(withDefaults(saved.value, defaults));
     if (parsed.success) return { settings: parsed.data, updatedAt: saved.updatedAt };
   }
-  return { settings: readDefaults(defaultsFile), updatedAt: null };
+  return { settings: defaults, updatedAt: null };
+}
+
+function withDefaults(saved: Partial<SeoSettings>, defaults: SeoSettings): SeoSettings {
+  const pages = Object.fromEntries(
+    PAGES.map((page) => [
+      page,
+      Object.fromEntries(LANGUAGES.map((lang) => [lang, { ...defaults.pages[page][lang], ...saved.pages?.[page]?.[lang] }])),
+    ])
+  ) as SeoSettings['pages'];
+  return { ...defaults, ...saved, verification: { ...defaults.verification, ...saved.verification }, pages };
 }
 
 export function saveSeo(db: Db, settings: SeoSettings) {

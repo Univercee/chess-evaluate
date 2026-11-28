@@ -4,8 +4,10 @@ import App from './App';
 import { PlayScreen } from './play/PlayScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { CookieBanner } from './components/CookieBanner';
-import { hit } from './analytics';
-import { setSeoPage, t, useLanguage } from './i18n';
+import { SeoContent, SiteFooter } from './components/SeoContent';
+import { counterId, hit } from './analytics';
+import { getSeoTexts, SeoPage } from './seo';
+import { getLanguage, setSeoPage, t, useLanguage } from './i18n';
 import { withLang } from './routing';
 
 // The profile (with its charts library) is a separate chunk, loaded when first opened
@@ -25,16 +27,18 @@ export function Root() {
   const isPlay = location.pathname === '/play';
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [profileVisited, setProfileVisited] = useState(isProfile);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const page: SeoPage = isPlay ? 'play' : isProfile ? 'profile' : 'home';
   // The first page view is sent when Metrica starts (initAnalytics); later ones on tab changes
   const isFirstPage = useRef(true);
   useEffect(() => {
     if (isPlay) setPlayVisited(true);
     if (isProfile) setProfileVisited(true);
     // Document title, description and canonical follow the tab, then the page view is sent
-    setSeoPage(isPlay ? 'play' : isProfile ? 'profile' : 'home');
+    setSeoPage(page);
     if (isFirstPage.current) isFirstPage.current = false;
     else hit();
-  }, [isPlay, isProfile]);
+  }, [isPlay, isProfile, page]);
 
   const tab = ({ isActive }: { isActive: boolean }) =>
     `px-3 py-1 rounded-md text-sm font-medium transition-colors ${
@@ -48,9 +52,8 @@ export function Root() {
         isProfile ? 'justify-start' : 'justify-center'
       }`}
     >
-      {/* Tabs on the left, language on the right; the page title is for screen readers and search only */}
+      {/* Tabs on the left, language on the right */}
       <header className="w-full flex items-center justify-between gap-2">
-        <h1 className="sr-only">{t('app.title')}</h1>
         <nav className="flex gap-0.5 p-0.5 bg-gray-800 rounded-lg" aria-label={t('nav.screens')}>
           <NavLink to={withLang('/')} end className={tab}>
             {t('nav.analysis')}
@@ -64,6 +67,10 @@ export function Root() {
         </nav>
         <LanguageSwitcher />
       </header>
+      {/* The page's heading from the SEO config (edited in the admin panel), in the current language */}
+      <h1 className="w-full text-center text-lg sm:text-xl font-semibold text-gray-100">
+        {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
+      </h1>
 
       <App hidden={isProfile || isPlay} />
       {playVisited && <PlayScreen hidden={!isPlay} />}
@@ -78,7 +85,9 @@ export function Root() {
         <Route path="/profile/:rest/*" element={<Navigate to={withLang('/profile')} replace />} />
         <Route path="*" element={null} />
       </Routes>
-      <CookieBanner />
+      <SeoContent page={page} />
+      <SiteFooter onPrivacy={counterId() === null ? undefined : () => setIsPrivacyOpen(true)} />
+      <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} />
     </div>
   );
 }

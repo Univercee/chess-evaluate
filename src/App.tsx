@@ -281,7 +281,7 @@ function App({ hidden = false }: AppProps) {
       setQuake(null);
       return;
     }
-    const started: Quake = { id: Date.now(), origin: brilliantSquare, color: '#8b4fe0' };
+    const started: Quake = { id: Date.now(), origin: brilliantSquare, color: '#1baca6' };
     setQuake(started);
     const timer = setTimeout(() => setQuake((current) => (current === started ? null : current)), QUAKE_MS);
     return () => clearTimeout(timer);
