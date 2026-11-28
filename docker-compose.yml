@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   chess-app:
     build:
@@ -9,15 +7,53 @@ services:
         # Public site address for SEO tags and sitemap.xml. Compose reads it from .env in this
         # folder (see .env.example); .env itself isn't sent to the build (.dockerignore)
         SITE_URL: ${SITE_URL:-}
+        # Optional admin server: the build reads the SEO settings from it (see .env.example)
+        ADMIN_API_URL: ${ADMIN_API_URL:-}
     container_name: chess-app
     ports:
       - "8080:80"
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/health"]
+      # 127.0.0.1, not localhost: in Alpine localhost resolves to ::1 first, and nginx listens on IPv4
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
     environment:
       - NODE_ENV=production
+
+  # Admin panel (SEO settings, publishing, Yandex Metrica statistics) behind Caddy with HTTPS.
+  # Settings in server/.env (see server/.env.example); started only with the "admin" profile:
+  #   docker compose --profile admin up -d --build
+  admin:
+    profiles: ["admin"]
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: chess-admin
+    env_file: server/.env
+    volumes:
+      - admin-data:/data
+    restart: unless-stopped
+
+  caddy:
+    profiles: ["admin"]
+    image: caddy:2-alpine
+    container_name: chess-admin-caddy
+    env_file: server/.env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - admin
+    restart: unless-stopped
+
+volumes:
+  admin-data:
+  caddy-data:
+  caddy-config:

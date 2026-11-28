@@ -1,10 +1,8 @@
+import { getSeoConfig, PAGE_PATHS, pageForPath, SeoPage } from './seo';
 import { useSyncExternalStore } from 'react';
 
 const en = {
   'app.title': 'Chess Analyzer',
-  'meta.title': 'Chess Analyzer: Chess.com & Lichess Games with Stockfish',
-  'meta.description':
-    'Free chess game analysis with Stockfish: import games from Chess.com and Lichess, see the top 3 engine lines and an evaluation bar, and find your mistakes.',
   'app.language': 'Language',
   'player.white': 'White',
   'player.black': 'Black',
@@ -79,6 +77,16 @@ const en = {
   'import.pgnPlaceholder': 'Paste a PGN',
   'import.fenPlaceholder': 'Paste a FEN',
   'import.load': 'Load',
+  'consent.text': "We use Yandex Metrica to see how the site is used. It sets cookies. Allow it?",
+  'consent.accept': "Allow",
+  'consent.decline': "Decline",
+  'privacy.link': "Privacy",
+  'privacy.title': "Privacy and analytics",
+  'privacy.body': "With your permission the site uses Yandex Metrica (Yandex LLC): pages viewed, browser and device type, approximate region, the site you came from, and which features you use (importing a game, review, playing, player statistics). Usernames, games and moves are not sent. Metrica sets its own cookies. Games are analyzed in your browser and sent nowhere.",
+  'privacy.statusGranted': "Analytics is allowed. If you decline, it stops after the page is reloaded.",
+  'privacy.statusDenied': "Analytics is declined.",
+  'privacy.statusNone': "You have not chosen yet.",
+  'privacy.close': "Close",
   'import.invalidPgn': "Couldn't read this PGN.",
   'import.invalidFen': 'Invalid FEN.',
   'nav.play': 'Play',
@@ -173,9 +181,6 @@ export type TranslationKey = keyof typeof en;
 
 const ru: Record<TranslationKey, string> = {
   'app.title': 'Шахматный анализатор',
-  'meta.title': 'Анализ шахматных партий Chess.com и Lichess со Stockfish',
-  'meta.description':
-    'Бесплатный анализ шахматных партий движком Stockfish: импорт с Chess.com и Lichess, три лучшие линии и шкала оценки. Загрузите партию и найдите ошибки.',
   'app.language': 'Язык',
   'player.white': 'Белые',
   'player.black': 'Чёрные',
@@ -250,6 +255,16 @@ const ru: Record<TranslationKey, string> = {
   'import.pgnPlaceholder': 'Вставьте PGN',
   'import.fenPlaceholder': 'Вставьте FEN',
   'import.load': 'Загрузить',
+  'consent.text': "Мы используем Яндекс.Метрику, чтобы понимать, как пользуются сайтом. Она ставит cookie. Разрешить?",
+  'consent.accept': "Разрешить",
+  'consent.decline': "Отклонить",
+  'privacy.link': "Конфиденциальность",
+  'privacy.title': "Конфиденциальность и аналитика",
+  'privacy.body': "С вашего разрешения сайт использует Яндекс.Метрику (ООО «Яндекс»): просмотренные страницы, тип браузера и устройства, примерный регион, сайт, с которого вы пришли, и какими функциями вы пользуетесь (импорт партии, разбор, игра, статистика игрока). Ники, партии и ходы не передаются. Метрика ставит свои cookie. Партии анализируются в вашем браузере и никуда не отправляются.",
+  'privacy.statusGranted': "Аналитика разрешена. Если отклонить, она отключится после перезагрузки страницы.",
+  'privacy.statusDenied': "Аналитика отклонена.",
+  'privacy.statusNone': "Вы ещё не сделали выбор.",
+  'privacy.close': "Закрыть",
   'import.invalidPgn': 'Не удалось прочитать PGN.',
   'import.invalidFen': 'Некорректный FEN.',
   'nav.play': 'Играть',
@@ -342,9 +357,6 @@ const ru: Record<TranslationKey, string> = {
 
 const zh: Record<TranslationKey, string> = {
   'app.title': '国际象棋分析器',
-  'meta.title': '国际象棋分析器：用 Stockfish 分析 Chess.com 和 Lichess 对局',
-  'meta.description':
-    '免费的国际象棋对局分析工具，基于 Stockfish 引擎：从 Chess.com 和 Lichess 导入对局，查看三条最佳着法和局面评估条，找出你的失误。',
   'app.language': '语言',
   'player.white': '白方',
   'player.black': '黑方',
@@ -419,6 +431,16 @@ const zh: Record<TranslationKey, string> = {
   'import.pgnPlaceholder': '粘贴 PGN',
   'import.fenPlaceholder': '粘贴 FEN',
   'import.load': '载入',
+  'consent.text': "我们使用 Yandex Metrica 了解网站的使用情况，它会设置 cookie。是否允许？",
+  'consent.accept': "允许",
+  'consent.decline': "拒绝",
+  'privacy.link': "隐私",
+  'privacy.title': "隐私与统计",
+  'privacy.body': "经你允许，本站使用 Yandex Metrica（Yandex LLC）统计：浏览的页面、浏览器和设备类型、大致地区、来源网站，以及你使用的功能（导入对局、复盘、对弈、棋手统计）。不会发送用户名、对局和着法。Metrica 会设置自己的 cookie。对局在你的浏览器中分析，不会发送到任何地方。",
+  'privacy.statusGranted': "已允许统计。若拒绝，将在刷新页面后停止。",
+  'privacy.statusDenied': "已拒绝统计。",
+  'privacy.statusNone': "你尚未做出选择。",
+  'privacy.close': "关闭",
   'import.invalidPgn': '无法读取该 PGN。',
   'import.invalidFen': 'FEN 无效。',
   'nav.play': '对弈',
@@ -553,18 +575,25 @@ function setMeta(selector: string, content: string) {
   document.head.querySelector(selector)?.setAttribute('content', content);
 }
 
+/** Page shown (its texts come from the SEO config); Root updates it on tab changes */
+let page: SeoPage = pageForPath(location.pathname);
+
 /**
- * Reflect the language in the document: <html lang>, title, description and social tags,
- * and the ?lang= URL (English has none) together with the canonical link
+ * Reflect the language and page in the document: <html lang>, title, description and social tags
+ * from the SEO config, the ?lang= URL (English has none) and the canonical link
  */
 function applyToDocument() {
   document.documentElement.lang = LOCALES[language];
-  document.title = t('meta.title');
-  setMeta('meta[name="description"]', t('meta.description'));
-  setMeta('meta[property="og:title"]', t('meta.title'));
-  setMeta('meta[property="og:description"]', t('meta.description'));
-  setMeta('meta[name="twitter:title"]', t('meta.title'));
-  setMeta('meta[name="twitter:description"]', t('meta.description'));
+  const seo = getSeoConfig();
+  const texts = seo?.pages[page]?.[language];
+  if (texts) {
+    document.title = texts.title;
+    setMeta('meta[name="description"]', texts.description);
+    setMeta('meta[property="og:title"]', texts.title);
+    setMeta('meta[property="og:description"]', texts.description);
+    setMeta('meta[name="twitter:title"]', texts.title);
+    setMeta('meta[name="twitter:description"]', texts.description);
+  }
   setMeta('meta[property="og:locale"]', OG_LOCALES[language]);
 
   const url = new URL(location.href);
@@ -574,14 +603,20 @@ function applyToDocument() {
 
   // Canonical/og:url only exist when the build knows the site address (SITE_URL)
   const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-  if (canonical) {
-    const canonicalUrl = new URL(canonical.href);
-    canonicalUrl.search = language === 'en' ? '' : `?lang=${language}`;
-    canonical.href = canonicalUrl.href;
-    setMeta('meta[property="og:url"]', canonicalUrl.href);
+  if (canonical && seo?.siteUrl) {
+    const href = `${seo.siteUrl}/${PAGE_PATHS[page]}${language === 'en' ? '' : `?lang=${language}`}`;
+    canonical.href = href;
+    setMeta('meta[property="og:url"]', href);
   }
 }
 applyToDocument();
+
+/** Switch the document's title, description and canonical to another page (tab) */
+export function setSeoPage(next: SeoPage) {
+  if (next === page) return;
+  page = next;
+  applyToDocument();
+}
 
 export function getLanguage(): Language {
   return language;

@@ -1,9 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import App from './App';
 import { PlayScreen } from './play/PlayScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
-import { t, useLanguage } from './i18n';
+import { CookieBanner } from './components/CookieBanner';
+import { hit } from './analytics';
+import { setSeoPage, t, useLanguage } from './i18n';
 import { withLang } from './routing';
 
 // The profile (with its charts library) is a separate chunk, loaded when first opened
@@ -23,9 +25,15 @@ export function Root() {
   const isPlay = location.pathname === '/play';
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [profileVisited, setProfileVisited] = useState(isProfile);
+  // The first page view is sent when Metrica starts (initAnalytics); later ones on tab changes
+  const isFirstPage = useRef(true);
   useEffect(() => {
     if (isPlay) setPlayVisited(true);
     if (isProfile) setProfileVisited(true);
+    // Document title, description and canonical follow the tab, then the page view is sent
+    setSeoPage(isPlay ? 'play' : isProfile ? 'profile' : 'home');
+    if (isFirstPage.current) isFirstPage.current = false;
+    else hit();
   }, [isPlay, isProfile]);
 
   const tab = ({ isActive }: { isActive: boolean }) =>
@@ -70,6 +78,7 @@ export function Root() {
         <Route path="/profile/:rest/*" element={<Navigate to={withLang('/profile')} replace />} />
         <Route path="*" element={null} />
       </Routes>
+      <CookieBanner />
     </div>
   );
 }

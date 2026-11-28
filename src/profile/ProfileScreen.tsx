@@ -10,6 +10,7 @@ import { withLang } from '../routing';
 import type { OpenGameState } from '../App';
 import { collectGames, CollectedGames, CollectProgress } from './collectGames';
 import { loadOpeningBook, OpeningBook } from '../openings/book';
+import { goal } from '../analytics';
 import { computeStats, Outcome, PlayerGame, Record3, toPlayerGames } from './stats';
 import { ActivityChart, OUTCOME_COLORS, OutcomeBar, RatingChart } from './ProfileCharts';
 
@@ -114,6 +115,7 @@ export function ProfileScreen({ hidden = false }: { hidden?: boolean }) {
     const name = username.trim();
     if (!name) return;
     setRequest((previous) => ({ id: (previous?.id ?? 0) + 1, platform, username: name, period: formPeriod }));
+    goal('profile_collect', { platform, period: formPeriod });
   };
 
   const stop = () => {

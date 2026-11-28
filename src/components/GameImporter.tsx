@@ -6,6 +6,7 @@ import { chessComSource } from '../importers/chesscom';
 import { lichessSource } from '../importers/lichess';
 import { PreparedGame, prepareImportedGame } from '../importers/prepareGame';
 import { terminationFromHeader } from '../outcome';
+import { goal } from '../analytics';
 import { readSavedUsername, writeSavedUsername } from '../importers/savedUsername';
 import { Archive, GameSource, ImportedGameData, ImportedPlayer, Platform, RateLimitError, UserNotFoundError } from '../importers/types';
 
@@ -103,6 +104,8 @@ export function GameImporter({ onGameLoad, external, className = '' }: GameImpor
     setSummary(context);
     setIsOpen(false);
     onGameLoad(perspective ? { ...prepared, perspective } : prepared);
+    // Where the game came from (a pasted game is 'local': its summary tells FEN from PGN)
+    goal('import', { source: gameData.platform === 'local' ? (context === 'FEN' ? 'fen' : 'pgn') : gameData.platform });
   };
 
   return (

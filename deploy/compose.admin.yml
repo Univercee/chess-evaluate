@@ -1,0 +1,20 @@
+# The admin server on a VPS that already runs nginx (see deploy/nginx-admin.conf).
+# The deploy workflow copies this file to $DEPLOY_PATH/compose.yml and runs it with ADMIN_IMAGE set
+# to the new build; next to it lives .env with the server settings (from server/.env.example).
+# By hand, in $DEPLOY_PATH: docker compose up -d   (runs the latest pushed image)
+name: chess-admin
+
+services:
+  admin:
+    image: ${ADMIN_IMAGE:-ghcr.io/univercee/chess-evaluate-admin:latest}
+    container_name: chess-admin
+    env_file: .env
+    # Only on the loopback interface: nginx on this host proxies the admin domain to it
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-8081}:8080"
+    volumes:
+      - admin-data:/data
+    restart: unless-stopped
+
+volumes:
+  admin-data:

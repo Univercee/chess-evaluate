@@ -1,0 +1,57 @@
+import Database from 'better-sqlite3';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+
+export type Db = Database.Database;
+
+/** Open (and create) the database in DATA_DIR */
+export function openDb(dataDir: string): Db {
+  mkdirSync(dataDir, { recursive: true });
+  const db = new Database(join(dataDir, 'admin.sqlite'));
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS stats_cache (
+      query TEXT PRIMARY KEY,
+      json TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL
+    );
+  `);
+  return db;
+}
+
+export function getSetting<T>(db: Db, key: string): { value: T; updatedAt: number } | null {
+  const row = db.prepare('SELECT json, updated_at FROM settings WHERE key = ?').get(key) as
+    | { json: string; updated_at: number }
+    | undefined;
+  return row ? { value: JSON.parse(row.json) as T, updatedAt: row.updated_at } : null;
+}
+
+export function putSetting(db: Db, key: string, value: unknown) {
+  db.prepare(
+    'INSERT INTO settings (key, json, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at'
+  ).run(key, JSON.stringify(value), Date.now());
+}
+
+const BACKUPS_KEPT = 7;
+
+/** Daily backup into DATA_DIR/backups (newest BACKUPS_KEPT kept); a consistent copy while running */
+export async function backup(db: Db, dataDir: string) {
+  const dir = join(dataDir, 'backups');
+  mkdirSync(dir, { recursive: true });
+  const day = new Date().toISOString().slice(0, 10);
+  await db.backup(join(dir, `admin-${day}.sqlite`));
+  const files = readdirSync(dir)
+    .filter((name) => /^admin-\d{4}-\d{2}-\d{2}\.sqlite$/.test(name))
+    .sort();
+  for (const old of files.slice(0, Math.max(0, files.length - BACKUPS_KEPT))) rmSync(join(dir, old));
+}

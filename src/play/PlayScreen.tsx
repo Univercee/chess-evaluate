@@ -1,4 +1,4 @@
-import { CSSProperties, useEffect, useMemo, useState } from 'react';
+import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown, Flag, RotateCcw, Search } from 'lucide-react';
 import { Chess, Color } from 'chess.js';
@@ -22,6 +22,7 @@ import { ImportedGameData } from '../importers/types';
 import { withLang } from '../routing';
 import type { OpenGameState } from '../App';
 import { BOT_LEVELS, BotLevel, DEFAULT_BOT_LEVEL, useBot } from './useBot';
+import { goal } from '../analytics';
 
 type Mode = 'bot' | 'self';
 type ColorChoice = Color | 'random';
@@ -224,6 +225,24 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   };
 
   const isBotTurn = game.mode === 'bot' && !result && full.turn() !== game.playerColor;
+
+  // Analytics: a game counts as started with its first move, and once as ended with its result
+  const trackedStart = useRef(-1);
+  const trackedEnd = useRef(-1);
+  useEffect(() => {
+    if (game.moves.length > 0 && trackedStart.current !== game.id) {
+      trackedStart.current = game.id;
+      goal('play_start', {
+        mode: game.mode,
+        ...(game.mode === 'bot' ? { level: botLabel(BOT_LEVELS[game.level] ?? BOT_LEVELS[DEFAULT_BOT_LEVEL]) } : {}),
+        clock: timeControlLabel(game.timeControl),
+      });
+    }
+    if (result && trackedEnd.current !== game.id) {
+      trackedEnd.current = game.id;
+      goal('play_end', { mode: game.mode, result: result.score });
+    }
+  }, [game.id, game.moves.length, game.mode, game.level, game.timeControl, result]);
 
   // The bot replies whenever it is its turn
   useEffect(() => {

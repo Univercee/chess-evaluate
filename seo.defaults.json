@@ -1,0 +1,63 @@
+{
+  "siteName": "Chess Analyzer",
+  "ogImageAlt": "Chess board with Stockfish evaluation bar and best engine lines",
+  "indexing": true,
+  "verification": {
+    "google": "",
+    "yandex": ""
+  },
+  "metrika": "",
+  "pages": {
+    "home": {
+      "en": {
+        "title": "Chess Analyzer: Chess.com & Lichess Games with Stockfish",
+        "description": "Free chess game analysis with Stockfish: import games from Chess.com and Lichess, get a move-by-move review with accuracy, and find your mistakes.",
+        "intro": "Free chess game analysis in your browser with the Stockfish engine. Import a game from Chess.com or Lichess by username, or paste a PGN or FEN, and step through it with an evaluation bar, the top 3 engine lines and a move-by-move review: brilliant moves, mistakes, blunders, accuracy and an estimated game rating."
+      },
+      "ru": {
+        "title": "Анализ шахматных партий Chess.com и Lichess со Stockfish",
+        "description": "Бесплатный анализ партий движком Stockfish: импорт с Chess.com и Lichess, разбор каждого хода с точностью игры. Загрузите партию и найдите ошибки.",
+        "intro": "Бесплатный анализ шахматных партий в браузере движком Stockfish. Импортируйте партию с Chess.com или Lichess по нику или вставьте PGN или FEN: шкала оценки, три лучшие линии движка и разбор каждого хода — блестящие ходы, ошибки, зевки, точность и примерный рейтинг за партию."
+      },
+      "zh": {
+        "title": "国际象棋分析器：用 Stockfish 分析 Chess.com 和 Lichess 对局",
+        "description": "免费的 Stockfish 国际象棋对局分析：从 Chess.com 和 Lichess 导入对局，逐步复盘每一步并计算准确度，找出你的失误。",
+        "intro": "在浏览器中用 Stockfish 引擎免费分析国际象棋对局。按用户名从 Chess.com 或 Lichess 导入对局，或粘贴 PGN、FEN：评估条、引擎三条最佳着法，以及逐步复盘——妙着、错着、大错、准确度和本局估算等级分。"
+      }
+    },
+    "play": {
+      "en": {
+        "title": "Play Chess Against Stockfish Online, 400 to 2850 Elo",
+        "description": "Play chess against Stockfish at your level, from 400 to 2850 Elo, or against yourself. Optional clock, take back, hints, and a review after the game.",
+        "intro": "Play chess against the Stockfish engine in your browser at a strength you choose, from about 400 to 2850 Elo, or play both sides yourself. Pick your color and a clock, take moves back, turn on hints, and open the finished game for a full review."
+      },
+      "ru": {
+        "title": "Игра в шахматы со Stockfish онлайн: от 400 до 2850 Elo",
+        "description": "Сыграйте в шахматы со Stockfish на своём уровне, от 400 до 2850 Elo, или сами с собой. Часы, отмена хода, подсказки и разбор партии после игры.",
+        "intro": "Играйте в шахматы с движком Stockfish прямо в браузере на выбранной силе — примерно от 400 до 2850 Elo — или за обе стороны сами. Выберите цвет и контроль времени, отменяйте ходы, включайте подсказки и откройте сыгранную партию для полного разбора."
+      },
+      "zh": {
+        "title": "在线与 Stockfish 下国际象棋：400 至 2850 等级分",
+        "description": "按你的水平与 Stockfish 下国际象棋（400 至 2850 等级分），或自己对弈。可选棋钟、悔棋、提示，赛后还能复盘。",
+        "intro": "在浏览器中与 Stockfish 引擎对弈，强度可选，约 400 至 2850 等级分，也可以自己执双方。选择执子颜色和时间控制，可悔棋、开启提示，对局结束后可打开完整复盘。"
+      }
+    },
+    "profile": {
+      "en": {
+        "title": "Chess.com & Lichess Player Stats: Openings, Rating, Results",
+        "description": "Statistics for any Chess.com or Lichess player: results by color and time control, rating chart, openings, how games end, and opponents.",
+        "intro": "See statistics for any Chess.com or Lichess player over the last 1 to 12 months: results by color and time control, a rating chart, activity, the most played openings and how they score, how games are won and lost, results against stronger and weaker opponents, and streaks."
+      },
+      "ru": {
+        "title": "Статистика игрока Chess.com и Lichess: дебюты, рейтинг",
+        "description": "Статистика любого игрока Chess.com или Lichess: результаты по цветам и контролю, график рейтинга, дебюты, чем заканчиваются партии, соперники.",
+        "intro": "Статистика любого игрока Chess.com или Lichess за последние 1–12 месяцев: результаты по цветам и контролю времени, график рейтинга, активность, самые частые дебюты и их результативность, чем выигрываются и проигрываются партии, результаты против более сильных и слабых соперников, серии."
+      },
+      "zh": {
+        "title": "Chess.com 和 Lichess 棋手统计：开局、等级分、战绩",
+        "description": "查看任意 Chess.com 或 Lichess 棋手的统计：按执子和时间控制的战绩、等级分曲线、常用开局、对局结束方式和对手。",
+        "intro": "查看任意 Chess.com 或 Lichess 棋手最近 1 至 12 个月的统计：按执子颜色和时间控制的战绩、等级分曲线、活跃度、最常用开局及其得分、胜负方式、对阵强弱对手的战绩以及连胜连败。"
+      }
+    }
+  }
+}

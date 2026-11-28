@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect, CSSProperties } from 'react';
+import { useState, useMemo, useEffect, useRef, CSSProperties } from 'react';
 import { useBoardWidth } from './hooks/useBoardWidth';
+import { goal } from './analytics';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
 import { KingBadges } from './components/KingBadges';
@@ -80,6 +81,15 @@ function App({ hidden = false }: AppProps) {
   const engine = getEngine(engineId);
 
   const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, engine.url, importedStartFen);
+  // A review that ran to the end (not one shown from the cache) counts as a finished review
+  const wasReviewRunning = useRef(false);
+  useEffect(() => {
+    if (review.isRunning) wasReviewRunning.current = true;
+    else if (wasReviewRunning.current) {
+      wasReviewRunning.current = false;
+      if (!review.error && review.total > 0 && review.evaluated === review.total) goal('review_done');
+    }
+  }, [review.isRunning, review.error, review.evaluated, review.total]);
 
   // Stockfish hook for best move analysis (only with a game loaded: this screen analyzes imports)
   const { analysis, analyze, cancel, isLoading: isEngineLoading, error: engineError } = useStockfish(

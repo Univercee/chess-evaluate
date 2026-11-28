@@ -2,6 +2,7 @@ import { KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { LANGUAGES, setLanguage, t, useLanguage } from '../i18n';
 import { Flag } from './Flag';
+import { goal } from '../analytics';
 
 interface LanguageSwitcherProps {
   className?: string;
@@ -79,6 +80,7 @@ export function LanguageSwitcher({ className = '' }: LanguageSwitcherProps) {
               aria-selected={language === code}
               lang={code}
               onClick={() => {
+                if (code !== language) goal('language', { lang: code });
                 setLanguage(code);
                 close();
               }}

@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react';
+import { api, Me, setUnauthorizedHandler } from './api';
+import { Login } from './Login';
+import { SeoPage } from './SeoPage';
+import { StatsPage } from './StatsPage';
+
+type Tab = 'seo' | 'stats';
+
+/** Admin panel: login, then SEO settings and statistics */
+export function App() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  // The tab is kept in the URL hash (#stats), so a reload stays on it
+  const [tab, setTabState] = useState<Tab>(() => (location.hash === '#stats' ? 'stats' : 'seo'));
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    history.replaceState(null, '', next === 'stats' ? '#stats' : location.pathname);
+  };
+
+  const loadMe = () =>
+    api<Me>('/api/admin/me')
+      .then(setMe)
+      .catch(() => setMe(null));
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setMe(null));
+    loadMe();
+  }, []);
+
+  if (me === undefined) return <p className="p-8 text-gray-400">Загрузка…</p>;
+  if (me === null) return <Login onLogin={loadMe} />;
+
+  const logout = async () => {
+    await api('/api/admin/logout', { method: 'POST' }).catch(() => {});
+    setMe(null);
+  };
+
+  const tabClass = (active: boolean) =>
+    `px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${active ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'}`;
+
+  return (
+    <div className="min-h-screen bg-gray-900 text-gray-100">
+      <header className="border-b border-gray-800 bg-gray-900/95 sticky top-0 z-10">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-4">
+          <span className="font-semibold">♟ Chess Analyzer · админка</span>
+          <nav className="flex gap-1 p-0.5 bg-gray-800 rounded-lg">
+            <button className={tabClass(tab === 'seo')} onClick={() => setTab('seo')}>
+              SEO
+            </button>
+            <button className={tabClass(tab === 'stats')} onClick={() => setTab('stats')}>
+              Статистика
+            </button>
+          </nav>
+          <span className="ml-auto text-sm text-gray-400">{me.user}</span>
+          <button onClick={logout} className="text-sm text-gray-400 hover:text-white">
+            Выйти
+          </button>
+        </div>
+      </header>
+      <main className="max-w-6xl mx-auto px-4 py-6">{tab === 'seo' ? <SeoPage me={me} /> : <StatsPage />}</main>
+    </div>
+  );
+}

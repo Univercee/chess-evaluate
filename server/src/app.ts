@@ -1,0 +1,118 @@
+import Fastify, { FastifyInstance } from 'fastify';
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { z } from 'zod';
+import type { Config } from './config.js';
+import type { Db } from './db.js';
+import { checkCredentials, createSession, deleteSession, requireSession, SESSION_COOKIE } from './auth.js';
+import { getSeo, saveSeo, seoSchema } from './seo.js';
+import { GithubError, listDeploys, startDeploy } from './github.js';
+import { ensureGoals, getStats, MetrikaError } from './metrika.js';
+
+type AppConfig = Config & { seoDefaultsFile: string; adminDir: string };
+
+/** The HTTP server: public SEO endpoint, admin API and the admin panel's static files */
+export async function buildApp(config: AppConfig, db: Db): Promise<FastifyInstance> {
+  // Behind Caddy: the client IP (for login rate limits) comes from X-Forwarded-For
+  const app = Fastify({ logger: { level: 'info' }, trustProxy: true, bodyLimit: 256 * 1024 });
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+
+  const github = { token: config.GITHUB_TOKEN, repo: config.GITHUB_REPO, ref: config.GITHUB_REF, workflow: config.GITHUB_WORKFLOW };
+
+  // Errors of upstream APIs and validation become clear JSON messages for the admin panel
+  app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
+    if (error instanceof GithubError || error instanceof MetrikaError) {
+      return reply.code(error.status >= 500 ? error.status : 502).send({ error: error.message });
+    }
+    if (error instanceof z.ZodError) {
+      return reply.code(400).send({ error: 'Неверные данные', issues: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+    }
+    if (error.statusCode && error.statusCode < 500) return reply.code(error.statusCode).send({ error: error.message });
+    request.log.error(error);
+    return reply.code(500).send({ error: 'Ошибка сервера' });
+  });
+
+  app.get('/health', async () => ({ ok: true }));
+
+  // Public: read by the site's build (seo-plugin.js)
+  app.get('/api/seo', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return getSeo(db, config.seoDefaultsFile).settings;
+  });
+
+  // Login: at most 5 attempts per minute per client
+  app.post(
+    '/api/admin/login',
+    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const body = z.object({ username: z.string().max(200), password: z.string().max(500) }).parse(request.body);
+      const ok = await checkCredentials(body.username, body.password, config.ADMIN_USER, config.ADMIN_PASSWORD_HASH);
+      if (!ok) return reply.code(401).send({ error: 'Неверный логин или пароль' });
+      const { token, maxAge } = createSession(db);
+      reply.setCookie(SESSION_COOKIE, token, { httpOnly: true, secure: config.COOKIE_SECURE, sameSite: 'strict', path: '/', maxAge });
+      return { ok: true };
+    }
+  );
+
+  // Everything else under /api/admin needs a session
+  await app.register(async (admin) => {
+    admin.addHook('preHandler', requireSession(db));
+
+    admin.post('/api/admin/logout', async (request, reply) => {
+      deleteSession(db, request.cookies[SESSION_COOKIE]);
+      reply.clearCookie(SESSION_COOKIE, { path: '/' });
+      return { ok: true };
+    });
+
+    admin.get('/api/admin/me', async () => ({
+      user: config.ADMIN_USER,
+      siteUrl: config.SITE_URL.replace(/\/+$/, ''),
+      publishing: !!(config.GITHUB_TOKEN && config.GITHUB_REPO),
+      metrikaApi: !!config.YANDEX_METRIKA_TOKEN,
+    }));
+
+    admin.get('/api/admin/seo', async () => getSeo(db, config.seoDefaultsFile));
+
+    admin.put('/api/admin/seo', async (request) => {
+      const settings = seoSchema.parse(request.body);
+      saveSeo(db, settings);
+      return getSeo(db, config.seoDefaultsFile);
+    });
+
+    admin.post('/api/admin/publish', async () => {
+      await startDeploy(github);
+      return { ok: true };
+    });
+
+    admin.get('/api/admin/deploys', async () => listDeploys(github));
+
+    admin.get('/api/admin/stats', async (request, reply) => {
+      const query = z
+        .object({ days: z.enum(['7', '30', '90']).default('30'), refresh: z.enum(['0', '1']).default('0') })
+        .parse(request.query);
+      const counter = getSeo(db, config.seoDefaultsFile).settings.metrika;
+      if (!counter) return reply.code(409).send({ error: 'Не указан номер счётчика Метрики (вкладка SEO)' });
+      return getStats(db, config.YANDEX_METRIKA_TOKEN, counter, Number(query.days), query.refresh === '1');
+    });
+
+    admin.post('/api/admin/metrika/goals', async (_request, reply) => {
+      const counter = getSeo(db, config.seoDefaultsFile).settings.metrika;
+      if (!counter) return reply.code(409).send({ error: 'Не указан номер счётчика Метрики (вкладка SEO)' });
+      return { created: await ensureGoals(config.YANDEX_METRIKA_TOKEN, counter) };
+    });
+  });
+
+  // The admin panel (built by `vite build --config admin/vite.config.ts`), a single-page app
+  if (existsSync(config.adminDir)) {
+    await app.register(fastifyStatic, { root: config.adminDir, prefix: '/' });
+    app.setNotFoundHandler((request, reply) => {
+      if (request.method === 'GET' && !request.url.startsWith('/api/')) return reply.sendFile('index.html');
+      return reply.code(404).send({ error: 'Не найдено' });
+    });
+  }
+
+  return app;
+}

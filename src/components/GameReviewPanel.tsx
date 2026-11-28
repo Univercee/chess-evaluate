@@ -5,6 +5,7 @@ import { MoveClass } from '../review/classify';
 import { summarizeSides } from '../review/accuracy';
 import { ERROR_CLASSES, MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge } from './MoveClassBadge';
 import { t } from '../i18n';
+import { goal } from '../analytics';
 import { colorAt, moveNumberLabel, startInfo } from '../startPosition';
 
 interface GameReviewPanelProps {
@@ -101,7 +102,10 @@ export function GameReviewPanel({
         <>
           <p className="text-xs text-gray-400 mb-2">{t('review.hint')}</p>
           <button
-            onClick={() => onRequestChange(true)}
+            onClick={() => {
+              goal('review_start');
+              onRequestChange(true);
+            }}
             className="w-full py-2 bg-green-700 hover:bg-green-600 text-white rounded-md font-medium transition-colors"
           >
             {t('review.start')}

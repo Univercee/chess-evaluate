@@ -3,6 +3,15 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [master]
+    # Changes that don't affect the site (the admin server has its own workflow)
+    paths-ignore:
+      - server/**
+      - deploy/**
+      - Caddyfile
+      - docker-compose.yml
+      - .github/workflows/ci.yml
+      - .github/workflows/deploy-admin.yml
+      - '*.md'
   workflow_dispatch:
 
 # Least privilege: read the repo, publish to Pages (OIDC token for deploy-pages)
@@ -38,7 +47,8 @@ jobs:
 
       # .env gets every key listed in .env.example, valued from the "github-pages" environment
       # variables (Settings → Environments → github-pages → Environment variables).
-      # A key without a value fails the deploy instead of publishing a misconfigured site.
+      # A required key (one with an example value in .env.example) without a value fails the deploy
+      # instead of publishing a misconfigured site; a key left empty there is optional.
       - name: Create .env from .env.example
         env:
           VARS_JSON: ${{ toJSON(vars) }}
@@ -51,9 +61,10 @@ jobs:
             # Skip blank lines and comments
             [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
             key="$(echo "${line%%=*}" | xargs)"
+            example="$(echo "${line#*=}" | xargs)"
             value="$(jq -r --arg key "$key" '.[$key] // empty' <<< "$VARS_JSON")"
             if [ -z "$value" ]; then
-              missing+=("$key")
+              [ -n "$example" ] && missing+=("$key")
             else
               printf '%s=%s\n' "$key" "$value" >> .env
             fi
