@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, BarChart3, Bot, Cpu, Download, ListChecks, ShieldCheck } from 'lucide-react';
+import { MOVE_CLASS_ORDER, MoveClassBadge, MOVE_CLASS_META } from '../components/MoveClassBadge';
+import { ANIMATED_CLASSES } from '../components/MoveIcon';
+import { t, TranslationKey, useLanguage } from '../i18n';
+import type { MoveClass } from '../review/classify';
+import { withLang } from '../routing';
+
+import { ShowcaseGame } from './ShowcaseGame';
+
+/** The moments of the showcase game explained next to the board */
+const MOMENTS: { moveClass: MoveClass; title: TranslationKey; text: TranslationKey }[] = [
+  { moveClass: 'brilliant', title: 'landing.brilliantTitle', text: 'landing.brilliantText' },
+  { moveClass: 'blunder', title: 'landing.blunderTitle', text: 'landing.blunderText' },
+];
+
+const FEATURES: { icon: typeof Cpu; title: TranslationKey; text: TranslationKey }[] = [
+  { icon: Download, title: 'landing.importTitle', text: 'landing.importText' },
+  { icon: Cpu, title: 'landing.engineTitle', text: 'landing.engineText' },
+  { icon: ListChecks, title: 'landing.reviewTitle', text: 'landing.reviewText' },
+  { icon: Bot, title: 'landing.playTitle', text: 'landing.playText' },
+  { icon: BarChart3, title: 'landing.profileTitle', text: 'landing.profileText' },
+  { icon: ShieldCheck, title: 'landing.privateTitle', text: 'landing.privateText' },
+];
+
+const STEPS: TranslationKey[] = ['landing.step1', 'landing.step2', 'landing.step3'];
+
+const primaryButton =
+  'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-green-700 hover:bg-green-600 text-white font-semibold transition-colors';
+const secondaryButton = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-white font-medium transition-colors';
+
+/**
+ * Home page: what the site does, with the review's animations front and center. A famous game plays
+ * itself with the review's move effects (ShowcaseGame), next to what a brilliant move and a blunder
+ * are (highlighted while one is shown); then the move classes, the features and how it works. The
+ * page's h1 is above it (Root).
+ */
+export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
+  useLanguage();
+  const [shownClass, setShownClass] = useState<MoveClass | null>(null);
+  return (
+    <div hidden={hidden} className="w-full max-w-5xl flex flex-col gap-14 pb-4 text-gray-300">
+      {/* Intro and the three ways in */}
+      <section className="flex flex-col items-center text-center gap-5">
+        <p className="max-w-2xl text-base sm:text-lg text-gray-300">{t('landing.tagline')}</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Link to={withLang('/analysis')} className={primaryButton}>
+            {t('landing.ctaAnalyze')}
+            <ArrowRight className="w-4 h-4" aria-hidden />
+          </Link>
+          <Link to={withLang('/play')} className={secondaryButton}>
+            {t('landing.ctaPlay')}
+          </Link>
+          <Link to={withLang('/profile')} className={secondaryButton}>
+            {t('landing.ctaProfile')}
+          </Link>
+        </div>
+        <p className="text-sm text-gray-500">{t('landing.facts')}</p>
+      </section>
+
+      {/* The animations */}
+      <section aria-labelledby="landing-showcase" className="flex flex-col gap-6">
+        <div className="text-center">
+          <h2 id="landing-showcase" className="text-2xl font-semibold text-white">
+            {t('landing.showcaseTitle')}
+          </h2>
+          <p className="mt-2 max-w-2xl mx-auto text-gray-400">{t('landing.showcaseText')}</p>
+        </div>
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] gap-6 items-start">
+          {/* Room above and to the right: the blunder's barrier rises past the board */}
+          <div className="bg-gray-800/70 border border-gray-700/60 rounded-xl px-6 pt-16 pb-6">
+            <ShowcaseGame onClassShown={setShownClass} />
+          </div>
+          <div className="flex flex-col gap-4">
+            {MOMENTS.map((moment) => {
+              const isShown = shownClass === moment.moveClass;
+              return (
+                <article
+                  key={moment.moveClass}
+                  className="rounded-xl p-5 border transition-colors duration-500 bg-gray-800/70"
+                  style={{ borderColor: isShown ? MOVE_CLASS_META[moment.moveClass].color : 'rgba(55, 65, 81, 0.6)' }}
+                >
+                  <div className="flex items-center gap-2">
+                    <MoveClassBadge moveClass={moment.moveClass} size={22} animated={isShown} />
+                    <h3 className="text-lg font-semibold" style={{ color: MOVE_CLASS_META[moment.moveClass].color }}>
+                      {t(moment.title)}
+                    </h3>
+                  </div>
+                  <p className="mt-3 text-sm leading-relaxed text-gray-400">{t(moment.text)}</p>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Every class the review gives, with its icon */}
+        <div className="bg-gray-800/40 rounded-xl p-5">
+          <h3 className="text-center text-base font-semibold text-white">{t('landing.classesTitle')}</h3>
+          <ul className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-4">
+            {MOVE_CLASS_ORDER.map((moveClass) => (
+              <li key={moveClass} className="flex items-center gap-2 text-sm text-gray-300">
+                <MoveClassBadge moveClass={moveClass} size={20} animated={ANIMATED_CLASSES.includes(moveClass)} />
+                {t(MOVE_CLASS_META[moveClass].label)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* What the site does */}
+      <section aria-labelledby="landing-features" className="flex flex-col gap-6">
+        <h2 id="landing-features" className="text-center text-2xl font-semibold text-white">
+          {t('landing.featuresTitle')}
+        </h2>
+        <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {FEATURES.map(({ icon: Icon, title, text }) => (
+            <li key={title} className="bg-gray-800/70 border border-gray-700/60 rounded-xl p-5">
+              <Icon className="w-6 h-6 text-amber-400" aria-hidden />
+              <h3 className="mt-3 font-semibold text-white">{t(title)}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-gray-400">{t(text)}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* How it works, then the way in again */}
+      <section aria-labelledby="landing-steps" className="flex flex-col items-center gap-6">
+        <h2 id="landing-steps" className="text-2xl font-semibold text-white">
+          {t('landing.stepsTitle')}
+        </h2>
+        <ol className="grid md:grid-cols-3 gap-4 w-full">
+          {STEPS.map((step, i) => (
+            <li key={step} className="flex gap-3 bg-gray-800/40 rounded-xl p-5">
+              <span className="shrink-0 w-8 h-8 rounded-full bg-gray-700 text-white font-semibold flex items-center justify-center">{i + 1}</span>
+              <p className="text-sm leading-relaxed text-gray-300">{t(step)}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="flex flex-col items-center gap-3 mt-2">
+          <p className="text-lg font-semibold text-white">{t('landing.finalTitle')}</p>
+          <Link to={withLang('/analysis')} className={primaryButton}>
+            {t('landing.ctaAnalyze')}
+            <ArrowRight className="w-4 h-4" aria-hidden />
+          </Link>
+        </div>
+      </section>
+    </div>
+  );
+}

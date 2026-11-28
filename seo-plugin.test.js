@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadSeoConfig, renderPage } from "./seo-plugin.js";
+import { loadSeoConfig, migratePages, PAGES, renderPage } from "./seo-plugin.js";
 
 // The real template, as the build fills it
 const TEMPLATE = readFileSync(new URL("./index.html", import.meta.url), "utf8");
@@ -30,6 +30,23 @@ describe("loadSeoConfig", () => {
     expect(config.pages.home.en).toEqual(defaults.pages.home.en);
   });
 
+  it("an older server without the analysis page: its home texts become the analysis page's", async () => {
+    const oldHome = { en: { title: "Saved analysis title" } };
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ pages: { home: oldHome, play: {}, profile: {} } }) })));
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const config = await loadSeoConfig("https://admin.example.test");
+    expect(config.pages.analysis.en.title).toBe("Saved analysis title");
+    expect(config.pages.analysis.en.heading).toBe(defaults.pages.analysis.en.heading);
+    expect(config.pages.home.en).toEqual(defaults.pages.home.en);
+  });
+
+  it("migratePages leaves current settings alone", () => {
+    const current = { home: { en: {} }, analysis: { en: {} } };
+    expect(migratePages(current)).toBe(current);
+    expect(migratePages(undefined)).toBeUndefined();
+    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile"]);
+  });
+
   it("falls back to the defaults when the server fails, without failing the build", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 502 })));
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -48,6 +65,12 @@ describe("renderPage", () => {
     expect(html).toContain('<link rel="canonical" href="https://chess.example.test/play" />');
     expect(html).toContain('hreflang="ru" href="https://chess.example.test/play?lang=ru"');
     expect(html).not.toMatch(/__SEO_|%SITE_URL%|SITE_URL:START|<!-- SEO:/);
+  });
+
+  it("the analysis page has its own address and texts", () => {
+    const html = renderPage(TEMPLATE, "analysis", config, "https://chess.example.test");
+    expect(html).toContain('<link rel="canonical" href="https://chess.example.test/analysis" />');
+    expect(html).toContain(`<h1>${defaults.pages.analysis.en.heading}</h1>`);
   });
 
   it("drops the absolute-URL block without an address", () => {

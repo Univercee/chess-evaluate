@@ -298,7 +298,7 @@ function ProfileResults({ data, platform, months, timeClass, onTimeClassChange }
       searchedPlayer: data.username,
       summary: [data.username, date].filter(Boolean).join(' · '),
     };
-    navigate(withLang('/'), { state });
+    navigate(withLang('/analysis'), { state });
   };
 
   const formatMoves = (value: number | null) => (value === null ? '—' : value.toFixed(0));

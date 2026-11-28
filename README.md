@@ -6,6 +6,8 @@ Interface in English, Russian and Chinese. Everything runs in the browser: the e
 
 ## Features
 
+The home page shows what the site does and plays a famous game (Morphy's Opera Game) with the review's animations: a brilliant move shakes the board, a blunder traps it in a red barrier. The analysis screen is at `/analysis`, where move animations can be turned on or off.
+
 ### Analysis
 - Import games by username from **Chess.com** or **Lichess** (browse by month, or "Import last game"), or paste a **PGN** or a **FEN**.
 - Evaluation bar, best-move arrow and the top 3 engine lines for every position.
@@ -106,7 +108,9 @@ Yandex Metrica loads on the site only after the visitor accepts the cookie banne
 ```
 src/
 ├── Root.tsx          # header, tabs and routes
-├── App.tsx           # Analysis tab
+├── landing/          # home page and its showcase game
+├── fx/               # move effects: packs, rules, settings
+├── App.tsx           # Analysis tab (/analysis)
 ├── play/             # Play tab: game logic and the bot
 ├── profile/          # Profile tab: collecting games and statistics
 ├── review/           # move classification, accuracy, review cache

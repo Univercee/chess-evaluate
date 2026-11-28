@@ -56,6 +56,9 @@ export function SiteFooter({ onPrivacy }: { onPrivacy?: () => void }) {
       </p>
       <nav aria-label={t('footer.links')} className="flex flex-wrap gap-x-4 gap-y-1">
         <NavLink to={withLang('/')} end className={link}>
+          {t('nav.home')}
+        </NavLink>
+        <NavLink to={withLang('/analysis')} className={link}>
           {t('nav.analysis')}
         </NavLink>
         <NavLink to={withLang('/play')} className={link}>

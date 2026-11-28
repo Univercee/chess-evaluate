@@ -52,6 +52,19 @@ describe('SEO settings', () => {
     expect((await app.inject({ method: 'GET', url: '/api/seo' })).json().metrika).toBe(defaults.metrika);
   });
 
+  it('settings saved before the landing page: their home texts move to the analysis page', async () => {
+    const { app, db, cookie } = await setup();
+    const { analysis: _analysis, ...pages } = structuredClone(defaults.pages);
+    pages.home.en.title = 'Saved analysis title';
+    putSetting(db, 'seo', { ...structuredClone(defaults), verification: { google: 'kept', yandex: '' }, pages });
+    const { settings } = (await app.inject({ method: 'GET', url: '/api/admin/seo', headers: { cookie } })).json();
+    expect(settings.pages.analysis.en.title).toBe('Saved analysis title');
+    expect(settings.pages.home).toEqual(defaults.pages.home);
+    expect(settings.verification.google).toBe('kept');
+    // The public endpoint the build reads serves the same
+    expect((await app.inject({ method: 'GET', url: '/api/seo' })).json().pages.analysis.en.title).toBe('Saved analysis title');
+  });
+
   it('settings saved before a field existed get it from the defaults and keep the rest', async () => {
     const { app, db, cookie } = await setup();
     const old = structuredClone(defaults) as unknown as Record<string, unknown> & { pages: Record<string, Record<string, Record<string, string>>> };

@@ -2,6 +2,8 @@ import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { LEGAL_MATE_PGN } from './fixtures';
 
+const OPERA_PGN: string = JSON.parse(readFileSync(new URL('../src/landing/showcaseGame.json', import.meta.url), 'utf8')).pgn;
+
 // The build ran without an admin server, so the pages carry the default SEO texts
 const seo = JSON.parse(readFileSync(new URL('../seo.defaults.json', import.meta.url), 'utf8'));
 
@@ -15,6 +17,7 @@ async function paste(page: Page, tab: 'PGN' | 'FEN', text: string) {
 test.describe('pages', () => {
   for (const [path, page] of [
     ['/', 'home'],
+    ['/analysis', 'analysis'],
     ['/play', 'play'],
     ['/profile', 'profile'],
   ] as const) {
@@ -56,9 +59,42 @@ test.describe('pages', () => {
   });
 });
 
+test.describe('home page', () => {
+  test('the showcase game plays itself, pauses and steps', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Start over' }).scrollIntoViewIfNeeded();
+    // It starts on its own once the page is idle: 1.e4, then 1...e5
+    await expect(page.locator('[data-square="e4"]:visible [data-piece="wP"]')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText('1. e4', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-square="e5"]:visible [data-piece="bP"]')).toBeVisible({ timeout: 8000 });
+
+    // Paused, it stays put; the step buttons move one move at a time
+    await page.getByRole('button', { name: 'Pause' }).click();
+    const shown = await page.locator('p[aria-live="polite"]').textContent();
+    await page.waitForTimeout(2000);
+    await expect(page.locator('p[aria-live="polite"]')).toHaveText(shown ?? '');
+    await page.getByRole('button', { name: 'Start over' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.locator('p[aria-live="polite"]')).toHaveText('');
+    for (let i = 0; i < 19; i++) await page.getByRole('button', { name: 'Next move' }).click();
+    // 10.Nxb5: the first of Morphy's brilliant sacrifices, with its badge on the board
+    await expect(page.getByText('10. Nxb5', { exact: true })).toBeVisible();
+    await expect(page.locator('p[aria-live="polite"]').getByText('Brilliant', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-square="b5"]:visible [data-piece="wN"]')).toBeVisible();
+  });
+
+  test('the main button opens the analysis screen', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Analyze a game' }).first().click();
+    await expect(page).toHaveURL(/\/analysis$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.analysis.en.heading);
+    await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
+  });
+});
+
 test.describe('analysis', () => {
   test('a pasted PGN: moves, navigation and the result on the board', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/analysis');
     await paste(page, 'PGN', LEGAL_MATE_PGN);
 
     // The move list starts collapsed, so the review button is in view; its buttons still work
@@ -72,12 +108,12 @@ test.describe('analysis', () => {
     await expect(page.getByRole('img', { name: 'Loss · Checkmate', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'First move' }).click();
-    await expect(page.locator('[data-square="e2"] [data-piece="wP"]')).toBeVisible();
+    await expect(page.locator('[data-square="e2"]:visible [data-piece="wP"]')).toBeVisible();
   });
 
   test('the game review runs to the end with Stockfish', async ({ page }) => {
     test.setTimeout(180_000);
-    await page.goto('/');
+    await page.goto('/analysis');
     await paste(page, 'PGN', LEGAL_MATE_PGN);
     // Exact matches: the SEO text below the board mentions accuracy and game rating too
     const accuracy = page.getByText('Accuracy', { exact: true });
@@ -92,11 +128,49 @@ test.describe('analysis', () => {
   });
 
   test('a pasted FEN opens from the side to move', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/analysis');
     await paste(page, 'FEN', 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2');
     // Black to move: the board is turned, h1 is the first square drawn
-    await expect(page.locator('[data-square]').first()).toHaveAttribute('data-square', 'h1');
-    await expect(page.locator('[data-square="e5"] [data-piece="bP"]')).toBeVisible();
+    await expect(page.locator('[data-square]:visible').first()).toHaveAttribute('data-square', 'h1');
+    await expect(page.locator('[data-square="e5"]:visible [data-piece="bP"]')).toBeVisible();
+  });
+});
+
+test.describe('move effects', () => {
+  test('a step forward plays the big effects, quick steps do not; turned off, only the badge stays', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto('/analysis');
+    await paste(page, 'PGN', OPERA_PGN);
+    await page.getByRole('button', { name: 'Start game review' }).click();
+    await expect(page.getByText('Accuracy', { exact: true })).toBeVisible({ timeout: 200_000 });
+    const quaking = page.locator('.qk-quaking');
+
+    // Quick steps to move 18 (light): then a single step forward onto 10.Nxb5 (brilliant) shakes the board
+    for (let i = 0; i < 18; i++) await page.getByRole('button', { name: 'Next move' }).click();
+    await expect(quaking).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Next move' }).click();
+    await expect(quaking.first()).toBeAttached({ timeout: 2000 });
+
+    // Quick steps back and forth (light): no quake
+    await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: 'Previous move' }).click();
+    await page.getByRole('button', { name: 'Next move' }).click();
+    await page.waitForTimeout(300);
+    await expect(quaking).toHaveCount(0);
+
+    // Animations off: the badge stays on the board, no quake or intro even for a normal step
+    await page.getByRole('switch', { name: 'Move animations' }).click();
+    await expect(page.getByRole('switch', { name: 'Move animations' })).toHaveAttribute('aria-checked', 'false');
+    await page.getByRole('button', { name: 'Previous move' }).click();
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Next move' }).click();
+    await page.waitForTimeout(300);
+    await expect(quaking).toHaveCount(0);
+    await expect(page.locator('.mb-intro')).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Brilliant', exact: true }).first()).toBeVisible();
+    // The setting is kept for the next visit
+    expect(await page.evaluate(() => localStorage.getItem('fxLevel'))).toBe('"off"');
   });
 });
 

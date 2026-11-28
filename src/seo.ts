@@ -6,10 +6,10 @@ import type { Language } from './i18n';
  * document title, description and canonical in step with the tab and language, and shows each
  * page's heading and text (SeoContent).
  */
-export type SeoPage = 'home' | 'play' | 'profile';
+export type SeoPage = 'home' | 'analysis' | 'play' | 'profile';
 
 /** Path of each page under the site base ("" = the base itself) */
-export const PAGE_PATHS: Record<SeoPage, string> = { home: '', play: 'play', profile: 'profile' };
+export const PAGE_PATHS: Record<SeoPage, string> = { home: '', analysis: 'analysis', play: 'play', profile: 'profile' };
 
 export interface SeoTexts {
   title: string;
@@ -48,8 +48,10 @@ export function getSeoConfig(): SeoConfig | null {
 export function pageForPath(pathname: string): SeoPage {
   const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const path = (pathname.startsWith(base) ? pathname.slice(base.length) : pathname).replace(/^\/+|\/+$/g, '');
+  if (path === 'analysis') return 'analysis';
   if (path === 'play') return 'play';
   if (path === 'profile') return 'profile';
+  // The home page, and any other path (404.html is the home page)
   return 'home';
 }
 

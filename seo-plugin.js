@@ -19,7 +19,7 @@ import { parseSeoText } from "./src/seoText.ts";
  *   (<script id="seo-config">): page texts in every language and the Yandex Metrica counter.
  */
 
-export const PAGES = { home: "", play: "play", profile: "profile" };
+export const PAGES = { home: "", analysis: "analysis", play: "play", profile: "profile" };
 export const LANGUAGES = ["en", "ru", "zh"];
 const OTHER_LANGUAGES = LANGUAGES.filter((lang) => lang !== "en");
 
@@ -39,13 +39,25 @@ function readDefaults() {
   return JSON.parse(readFileSync(DEFAULTS_FILE, "utf8"));
 }
 
+/**
+ * Settings saved before the home page became the landing page: their "home" texts describe the
+ * analysis screen, which moved to /analysis. Those texts become the analysis page's, and the home
+ * page takes the defaults. (The admin server does the same; this covers a build against an older one.)
+ */
+export function migratePages(pages) {
+  if (!pages || pages.analysis || !pages.home) return pages;
+  const { home, ...rest } = pages;
+  return { ...rest, analysis: home };
+}
+
 /** The config with every page and language filled in from the defaults where missing */
 function complete(config, defaults) {
+  const saved = migratePages(config?.pages);
   const pages = {};
   for (const page of Object.keys(PAGES)) {
     pages[page] = {};
     for (const lang of LANGUAGES) {
-      pages[page][lang] = { ...defaults.pages[page][lang], ...config?.pages?.[page]?.[lang] };
+      pages[page][lang] = { ...defaults.pages[page][lang], ...saved?.[page]?.[lang] };
     }
   }
   return {

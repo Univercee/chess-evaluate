@@ -5,12 +5,13 @@ import { useEffect, useState } from 'react';
  * and the evaluation bar column (40px + 8px gap), capped at 600. Clamped so a transiently tiny
  * viewport never yields a negative size.
  */
+const currentWidth = () => Math.max(120, Math.min(600, document.documentElement.clientWidth - 32 - 48));
+
 export function useBoardWidth() {
-  const [boardWidth, setBoardWidth] = useState(600);
+  // Measured before the first paint: starting at 600 and shrinking after it shifted the layout (CLS)
+  const [boardWidth, setBoardWidth] = useState(currentWidth);
   useEffect(() => {
-    const updateWidth = () => {
-      setBoardWidth(Math.max(120, Math.min(600, document.documentElement.clientWidth - 32 - 48)));
-    };
+    const updateWidth = () => setBoardWidth(currentWidth());
     updateWidth();
     window.addEventListener('resize', updateWidth);
     return () => window.removeEventListener('resize', updateWidth);

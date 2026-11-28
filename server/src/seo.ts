@@ -6,7 +6,7 @@ import { Db, getSetting, putSetting } from './db.js';
  * SEO settings of the public site: the same shape as seo.defaults.json at the repository root,
  * which the site's build reads (seo-plugin.js) from GET /api/seo. The admin panel edits them.
  */
-export const PAGES = ['home', 'play', 'profile'] as const;
+export const PAGES = ['home', 'analysis', 'play', 'profile'] as const;
 export const LANGUAGES = ['en', 'ru', 'zh'] as const;
 /** Lengths search engines show in full; longer texts are allowed but flagged in the admin panel */
 export const TITLE_LIMIT = 60;
@@ -40,7 +40,7 @@ export const seoSchema = z.object({
     yandex: z.string().trim().regex(code, codeMessage).max(100, maxLength(100)),
   }),
   metrika: z.string().trim().regex(/^\d{0,12}$/, 'Только цифры'),
-  pages: z.object({ home: languages, play: languages, profile: languages }),
+  pages: z.object({ home: languages, analysis: languages, play: languages, profile: languages }),
 });
 
 export type SeoSettings = z.infer<typeof seoSchema>;
@@ -65,11 +65,25 @@ export function getSeo(db: Db, defaultsFile: string): { settings: SeoSettings; u
   return { settings: defaults, updatedAt: null };
 }
 
+type SavedPages = Partial<Record<(typeof PAGES)[number], Partial<Record<(typeof LANGUAGES)[number], object>>>>;
+
+/**
+ * Settings saved before the home page became the landing page: their "home" texts describe the
+ * analysis screen, which moved to /analysis. They become the analysis page's texts, and the home
+ * page takes the defaults (the site's build does the same, seo-plugin.js migratePages).
+ */
+function migratePages(pages: SavedPages | undefined): SavedPages | undefined {
+  if (!pages || pages.analysis || !pages.home) return pages;
+  const { home, ...rest } = pages;
+  return { ...rest, analysis: home };
+}
+
 function withDefaults(saved: Partial<SeoSettings>, defaults: SeoSettings): SeoSettings {
+  const savedPages = migratePages(saved.pages as SavedPages | undefined);
   const pages = Object.fromEntries(
     PAGES.map((page) => [
       page,
-      Object.fromEntries(LANGUAGES.map((lang) => [lang, { ...defaults.pages[page][lang], ...saved.pages?.[page]?.[lang] }])),
+      Object.fromEntries(LANGUAGES.map((lang) => [lang, { ...defaults.pages[page][lang], ...savedPages?.[page]?.[lang] }])),
     ])
   ) as SeoSettings['pages'];
   return { ...defaults, ...saved, verification: { ...defaults.verification, ...saved.verification }, pages };

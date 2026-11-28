@@ -4,7 +4,7 @@ import { goal } from './analytics';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
 import { KingBadges } from './components/KingBadges';
-import { Quake, QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QUAKE_MS, QuakeContext, QuakeSquare } from './components/QuakeBoard';
+import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from './components/QuakeBoard';
 import { GameOutcome, outcomeFromResult } from './outcome';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
@@ -20,7 +20,10 @@ import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
 import { GameReviewPanel } from './components/GameReviewPanel';
 import { ERROR_CLASSES, MOVE_CLASS_META } from './components/MoveClassBadge';
-import { BoardMoveBadge } from './components/BoardMoveBadge';
+import { moveFxContext } from './fx/context';
+import { navigationIntensity, ShownMove } from './fx/navigation';
+import { useMoveFx } from './fx/useMoveFx';
+import { MoveFxSwitch } from './components/MoveFxSwitch';
 import { EvalGraph } from './components/EvalGraph';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
@@ -251,49 +254,41 @@ function App({ hidden = false }: AppProps) {
     const chess = new Chess(importedStartFen);
     let move = null;
     for (let i = 0; i < currentMoveIndex; i++) move = chess.move(importedMoves[i]);
-    return move && { from: move.from, to: move.to, moveClass: review.classes[currentMoveIndex - 1] };
+    return move && { move, moveClass: review.classes[currentMoveIndex - 1] };
   }, [importedGame, importedStartFen, importedMoves, currentMoveIndex, variation.length, review.classes]);
 
+  // Full effects only for a single step forward at a normal pace; jumps and quick flipping get the
+  // light version (src/fx/navigation.ts). Worked out when the shown move changes.
+  // (The previous showing is recorded after render, so a repeated render gives the same answer.)
+  const shownMove = useRef<ShownMove | null>(null);
+  const intensity = useMemo(
+    () => navigationIntensity(shownMove.current, currentMoveIndex, performance.now()),
+    [currentMoveIndex, gameLoadId]
+  );
+  useEffect(() => {
+    shownMove.current = { index: currentMoveIndex, at: performance.now() };
+  }, [currentMoveIndex, gameLoadId]);
 
-  // Class badge on the destination square (with an intro for some classes); remounted per move
-  const renderMoveBadge = () =>
-    lastGameMove?.moveClass ? (
-      <BoardMoveBadge
-        key={`${gameLoadId}-${currentMoveIndex}`}
-        square={lastGameMove.to}
-        moveClass={lastGameMove.moveClass}
-        boardWidth={boardWidth}
-        flipped={boardFlipped}
-      />
-    ) : null;
+  // The move's effects by the user's pack and settings (src/fx/): square tint, badge, intro, quake,
+  // barrier… A new showing (game, move) restarts them
+  const moveFx = useMoveFx(
+    lastGameMove
+      ? moveFxContext(lastGameMove.move, lastGameMove.moveClass, {
+          boardWidth,
+          flipped: boardFlipped,
+          runKey: `${gameLoadId}-${currentMoveIndex}`,
+          intensity,
+        })
+      : null
+  );
 
   // Result badges on the kings: a finished position (also in a variation), or the game's final
   // position with its recorded outcome
   const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
   const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
 
-  // A brilliant move shakes the board (tiles jump from its square) each time it is shown; arrows hide
-  // meanwhile, as they don't move with the tiles
-  const [quake, setQuake] = useState<Quake | null>(null);
-  const brilliantSquare = lastGameMove?.moveClass === 'brilliant' ? lastGameMove.to : null;
-  useEffect(() => {
-    if (!brilliantSquare) {
-      setQuake(null);
-      return;
-    }
-    const started: Quake = { id: Date.now(), origin: brilliantSquare, color: '#1baca6' };
-    setQuake(started);
-    const timer = setTimeout(() => setQuake((current) => (current === started ? null : current)), QUAKE_MS);
-    return () => clearTimeout(timer);
-  }, [brilliantSquare, gameLoadId, currentMoveIndex]);
-
-  // Tint both squares of the last move in its class color (the result overlay of KingBadges covers
-  // the kings' squares once the game is over)
-  const customSquareStyles = useMemo(() => {
-    if (!lastGameMove?.moveClass) return {};
-    const background = `${MOVE_CLASS_META[lastGameMove.moveClass].color}80`;
-    return { [lastGameMove.from]: { background }, [lastGameMove.to]: { background } };
-  }, [lastGameMove]);
+  // While the tiles animate (quake), arrows hide: they don't move with the tiles
+  const quake = moveFx.tiles;
 
   const board = (
     // Where there is room (board at full 600px), right padding mirrors the evaluation bar so the board itself is centered
@@ -319,7 +314,7 @@ function App({ hidden = false }: AppProps) {
               // Nothing to move until a game is imported (playing is on the Play screen)
               arePiecesDraggable={!!importedGame}
               customArrows={quake ? [] : customArrows}
-              customSquareStyles={customSquareStyles}
+              customSquareStyles={moveFx.squareStyles}
               // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
               customSquare={QuakeSquare as any}
               {...QUAKE_BOARD_PROPS}
@@ -330,7 +325,7 @@ function App({ hidden = false }: AppProps) {
               }}
             />
           </QuakeContext.Provider>
-          {renderMoveBadge()}
+          {moveFx.overlay}
           {outcome && <KingBadges board={position} outcome={outcome} boardWidth={boardWidth} flipped={boardFlipped} />}
           {engineError && (
             <div className="absolute top-2 right-2 bg-red-800/90 text-white px-3 py-1 rounded-lg text-sm">
@@ -442,6 +437,8 @@ function App({ hidden = false }: AppProps) {
                 />
               </span>
             </button>
+            {/* Move animations on/off (the full settings, MoveFxPanel, will live elsewhere) */}
+            <MoveFxSwitch />
           </div>
           {importedGame && (
             <button

@@ -4,7 +4,8 @@ import type { DeployRun } from '../../src/github';
 import { api, ApiError, Me } from './api';
 
 const PAGES = [
-  { id: 'home', label: 'Анализ', path: '' },
+  { id: 'home', label: 'Главная', path: '' },
+  { id: 'analysis', label: 'Анализ', path: 'analysis' },
   { id: 'play', label: 'Играть', path: 'play' },
   { id: 'profile', label: 'Профиль', path: 'profile' },
 ] as const;

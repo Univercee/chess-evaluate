@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Home } from 'lucide-react';
 import App from './App';
+import { LandingScreen } from './landing/LandingScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { CookieBanner } from './components/CookieBanner';
 import { SeoContent, SiteFooter } from './components/SeoContent';
@@ -15,21 +17,24 @@ const PlayScreen = lazy(() => import('./play/PlayScreen').then((m) => ({ default
 const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 
 /**
- * Page frame: header with the screen tabs and language switcher, then the current screen.
- * All three screens stay mounted on other routes (hidden), so the imported game and its review, the
- * game being played, or the collected profile survive switching tabs. Play and profile mount on
- * their first visit: the bot worker doesn't start for people who never play, and the profile chunk
+ * Page frame: header with the home link, the screen tabs and the language switcher, then the
+ * current page: the home page (/, also for unknown paths) or a screen (/analysis, /play, /profile).
+ * The screens stay mounted on other routes (hidden), so the imported game and its review, the game
+ * being played, or the collected profile survive switching tabs. Play and profile mount on their
+ * first visit: the bot worker doesn't start for people who never play, and the profile chunk
  * (charts) isn't loaded until needed.
  */
 export function Root() {
   useLanguage();
   const location = useLocation();
+  const isAnalysis = location.pathname === '/analysis';
   const isProfile = location.pathname === '/profile';
   const isPlay = location.pathname === '/play';
+  const isHome = !isAnalysis && !isProfile && !isPlay;
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [profileVisited, setProfileVisited] = useState(isProfile);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
-  const page: SeoPage = isPlay ? 'play' : isProfile ? 'profile' : 'home';
+  const page: SeoPage = isAnalysis ? 'analysis' : isPlay ? 'play' : isProfile ? 'profile' : 'home';
   // The first page view is sent when Metrica starts (initAnalytics); later ones on tab changes
   const isFirstPage = useRef(true);
   useEffect(() => {
@@ -49,10 +54,13 @@ export function Root() {
   return (
     // overflow-x-clip: effects reaching past the board (BlunderCube) never add a horizontal scrollbar
     <div className="min-h-screen overflow-x-clip bg-gradient-to-br from-gray-800 to-gray-900 flex flex-col items-center p-4 gap-4">
-      {/* Tabs on the left, language on the right */}
+      {/* Home and the screen tabs on the left, language on the right */}
       <header className="w-full flex items-center justify-between gap-2">
         <nav className="flex gap-0.5 p-0.5 bg-gray-800 rounded-lg" aria-label={t('nav.screens')}>
-          <NavLink to={withLang('/')} end className={tab}>
+          <NavLink to={withLang('/')} end className={(state) => `${tab(state)} flex items-center`} aria-label={t('nav.home')} title={t('nav.home')}>
+            <Home className="w-4 h-4" aria-hidden />
+          </NavLink>
+          <NavLink to={withLang('/analysis')} className={tab}>
             {t('nav.analysis')}
           </NavLink>
           <NavLink to={withLang('/play')} className={tab}>
@@ -71,13 +79,14 @@ export function Root() {
 
       {/* The screens fill at least the rest of the first screen, so the text below starts under the
           fold and doesn't jump while a lazy screen loads (layout shift). The analysis and play screens
-          are centered vertically; the profile starts at the top (its height varies) */}
+          are centered vertically; the home page and the profile start at the top */}
       <div
         className={`w-full flex flex-col items-center gap-4 min-h-[calc(100svh-6rem)] ${
-          isProfile ? 'justify-start' : 'justify-center'
+          isProfile || isHome ? 'justify-start' : 'justify-center'
         }`}
       >
-        <App hidden={isProfile || isPlay} />
+        <LandingScreen hidden={!isHome} />
+        <App hidden={!isAnalysis} />
         {playVisited && (
           <Suspense fallback={isPlay && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
             <PlayScreen hidden={!isPlay} />

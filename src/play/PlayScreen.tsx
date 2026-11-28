@@ -286,7 +286,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
       summary: game.mode === 'bot' ? `${t('play.vsBot')} · ${botName}` : t('play.vsSelf'),
       perspective: game.mode === 'bot' ? game.playerColor : 'w',
     };
-    navigate(withLang('/'), { state });
+    navigate(withLang('/analysis'), { state });
   };
 
   // Board orientation: your side at the bottom against the bot; the flip button inverts it
