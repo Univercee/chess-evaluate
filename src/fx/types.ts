@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { Color, PieceSymbol } from 'chess.js';
-import type { Quake } from '../components/QuakeBoard';
+import type { TileFxSpec } from '../components/QuakeBoard';
 import type { TranslationKey } from '../i18n';
 import type { MoveClass } from '../review/classify';
 
@@ -53,7 +53,7 @@ export interface FxEffect {
   durationMs?: number;
   squareStyles?: (ctx: MoveFxContext) => Record<string, CSSProperties>;
   /** A tile animation started at the move; the tiles stop it after durationMs */
-  tiles?: (ctx: MoveFxContext) => Omit<Quake, 'id'>;
+  tiles?: (ctx: MoveFxContext) => TileFxSpec;
   overlay?: (ctx: MoveFxContext, options: FxRenderOptions) => ReactNode;
 }
 

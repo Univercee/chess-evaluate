@@ -1,5 +1,6 @@
 import { createContext, CSSProperties, forwardRef, ReactNode, useContext } from 'react';
 import { BOARD_ANIMATION_MS } from './boardConfig';
+import { displayCell, sliceLine, tileParts } from '../fx/slice';
 
 /**
  * "Earthquake" board: the squares are tiles that can jump. react-chessboard paints each square's
@@ -8,9 +9,14 @@ import { BOARD_ANIMATION_MS } from './boardConfig';
  * QuakeSquare paints the color itself: tile = color + square tint + piece, all moving together,
  * over a dark board background that shows through the gaps.
  *
- * A quake (QuakeContext) starts at a square: each tile jumps, tilts and settles with damped
- * oscillations, later and weaker the farther it is, and flashes in the quake's color as it jumps.
- * Keyframes `qk-*` are in index.css; reduced motion turns them off.
+ * The tiles play one animation at a time (QuakeContext, a TileFx):
+ * - a quake starts at a square: each tile jumps, tilts and settles with damped oscillations, later
+ *   and weaker the farther it is, and flashes in the quake's color as it jumps (keyframes `qk-*`);
+ * - a slice cuts the board along the move's line (through the centers of its start and end squares,
+ *   src/fx/slice.ts): at the blade's strike (IaidoSlash) the board darkens, then the two sides slide
+ *   apart along the cut, hold, close and brighten again (keyframes `sl-*`). A tile the line crosses
+ *   is drawn as its two clipped pieces; the moved piece's square stays whole, still and lit.
+ * Both are in index.css; reduced motion turns them off.
  */
 
 /** What react-chessboard passes to a customSquare (its CustomSquareProps, not exported by the package) */
@@ -34,8 +40,17 @@ const MAX_DISTANCE = Math.hypot(7, 7);
 /** How long a quake lasts, from its start, including the wait for the moving piece */
 export const QUAKE_MS = BOARD_ANIMATION_MS + Math.ceil(MAX_DISTANCE * STEP_MS) + TILE_MS;
 
+/** A slice: the piece lands, a beat of stillness, the strike, then the halves part and close */
+export const SLICE_STRIKE_AT = BOARD_ANIMATION_MS + 150;
+export const SLICE_STRIKE_MS = 140;
+export const SLICE_SPLIT_AT = SLICE_STRIKE_AT + SLICE_STRIKE_MS;
+/** Parting, holding and closing; must match sl-split in index.css */
+export const SLICE_SPLIT_MS = 880;
+export const SLICE_MS = SLICE_SPLIT_AT + SLICE_SPLIT_MS;
+
 export interface Quake {
-  /** Changes for every quake, so tiles restart their animation */
+  kind: 'quake';
+  /** Changes for every animation, so tiles restart it */
   id: number;
   /** Square it starts from, e.g. "e4" */
   origin: string;
@@ -43,7 +58,28 @@ export interface Quake {
   color: string;
 }
 
-export const QuakeContext = createContext<Quake | null>(null);
+export interface Slice {
+  kind: 'slice';
+  id: number;
+  /** The move: the cut runs through the centers of these squares */
+  from: string;
+  to: string;
+  /** Board seen from Black (the cut is drawn as displayed) */
+  flipped: boolean;
+  /** Squares of the pieces that moved: never cut, they stay put and lit while the board darkens */
+  keep: string[];
+}
+
+/** How far each side slides along the cut, and apart across it, in squares */
+const SLICE_SLIDE = 0.2;
+const SLICE_GAP = 0.05;
+
+/** What the tiles animate */
+export type TileFx = Quake | Slice;
+/** A tile animation before it is started (the id is given then) */
+export type TileFxSpec = Omit<Quake, 'id'> | Omit<Slice, 'id'>;
+
+export const QuakeContext = createContext<TileFx | null>(null);
 
 /** Chessboard props for tile squares: transparent outer squares over a dark background */
 export const QUAKE_BOARD_PROPS = {
@@ -65,10 +101,58 @@ export const QuakeSquare = forwardRef<HTMLDivElement, SquareProps>(function Quak
   { children, square, squareColor, style },
   ref
 ) {
-  const quake = useContext(QuakeContext);
+  const fx = useContext(QuakeContext);
   const tileStyle: CSSProperties = { backgroundColor: squareColor === 'black' ? DARK : LIGHT };
   let className = 'qk-tile';
 
+  if (fx?.kind === 'slice' && fx.keep.includes(square)) {
+    // The piece that moved isn't cut: it stays still and bright, above the parting sides
+    className = 'qk-tile sl-kept';
+  } else if (fx?.kind === 'slice') {
+    const line = sliceLine(fx.from, fx.to, fx.flipped);
+    const { col, row } = displayCell(square, fx.flipped);
+    const parts = tileParts(line, col, row);
+    const size = typeof style.width === 'number' ? style.width : 60;
+    // Each side slides along the cut (forward on the normal's side) and a little away from it
+    const motion = (side: 1 | -1) =>
+      ({
+        '--sl-split-at': `${SLICE_SPLIT_AT}ms`,
+        '--sl-strike-at': `${SLICE_STRIKE_AT}ms`,
+        '--sl-dx': `${(side * (line.along.x * SLICE_SLIDE + line.normal.x * SLICE_GAP) * size).toFixed(1)}px`,
+        '--sl-dy': `${(side * (line.along.y * SLICE_SLIDE + line.normal.y * SLICE_GAP) * size).toFixed(1)}px`,
+      }) as CSSProperties;
+
+    if (parts.length === 1) {
+      Object.assign(tileStyle, motion(parts[0].side));
+      className = 'qk-tile sl-sliced';
+    } else {
+      // The cut crosses this tile: its two pieces, clipped along the line, each with its own side's
+      // motion. The sized box keeps the ref (react-chessboard measures it) and shows the gap.
+      return (
+        <div key={fx.id} className="qk-tile">
+          <div ref={ref} style={{ ...style, position: 'relative', background: 'transparent' }}>
+            {parts.map((part) => (
+              <div
+                key={part.side}
+                className="sl-sliced"
+                style={{
+                  ...motion(part.side),
+                  position: 'absolute',
+                  inset: 0,
+                  backgroundColor: tileStyle.backgroundColor,
+                  clipPath: `polygon(${part.polygon!.map((p) => `${p.x.toFixed(2)}% ${p.y.toFixed(2)}%`).join(', ')})`,
+                }}
+              >
+                <div style={style}>{children}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+  }
+
+  const quake = fx?.kind === 'quake' ? fx : null;
   if (quake) {
     const [fx, fy] = coords(quake.origin);
     const [x, y] = coords(square);
@@ -85,8 +169,8 @@ export const QuakeSquare = forwardRef<HTMLDivElement, SquareProps>(function Quak
   }
 
   return (
-    // key: a new quake remounts the tile, so its animation restarts
-    <div key={quake?.id ?? 0} className={className} style={tileStyle}>
+    // key: a new animation remounts the tile, so it restarts
+    <div key={fx?.id ?? 0} className={className} style={tileStyle}>
       <div ref={ref} style={style}>
         {children}
       </div>

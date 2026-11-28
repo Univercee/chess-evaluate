@@ -1,5 +1,5 @@
 import { CSSProperties, ReactNode, useEffect, useMemo, useState } from 'react';
-import type { Quake } from '../components/QuakeBoard';
+import type { TileFx } from '../components/QuakeBoard';
 import { DEFAULT_PACK, useFxSettings, usePrefersReducedMotion } from './prefs';
 import { EFFECTS, PACKS } from './registry';
 import { resolveEffects } from './resolve';
@@ -9,7 +9,7 @@ export interface MoveFx {
   /** For react-chessboard's customSquareStyles */
   squareStyles: Record<string, CSSProperties>;
   /** For QuakeContext (the tiles), while a tile animation runs */
-  tiles: Quake | null;
+  tiles: TileFx | null;
   /** Drawn over the board (in its relatively positioned box); remounted for every showing */
   overlay: ReactNode;
   /** When the longest effect is over (ms after the move) */
@@ -30,13 +30,13 @@ export function useMoveFx(ctx: MoveFxContext | null): MoveFx {
   // A tile animation runs from the move for its duration, then the tiles go quiet (and arrows return)
   const tileEffect = effects.find((effect) => effect.tiles);
   const tileKey = ctx && tileEffect ? `${ctx.runKey}|${tileEffect.id}` : null;
-  const [tiles, setTiles] = useState<Quake | null>(null);
+  const [tiles, setTiles] = useState<TileFx | null>(null);
   useEffect(() => {
     if (!ctx || !tileEffect?.tiles) {
       setTiles(null);
       return;
     }
-    const started: Quake = { id: Date.now(), ...tileEffect.tiles(ctx) };
+    const started = { id: Date.now(), ...tileEffect.tiles(ctx) } as TileFx;
     setTiles(started);
     const timer = setTimeout(() => setTiles((current) => (current === started ? null : current)), tileEffect.durationMs ?? 0);
     return () => clearTimeout(timer);

@@ -1,5 +1,5 @@
 import { BADGE_INTRO_MS, BOARD_ANIMATION_MS } from '../components/boardConfig';
-import { QUAKE_MS } from '../components/QuakeBoard';
+import { QUAKE_MS, SLICE_MS } from '../components/QuakeBoard';
 import type { FxEffect, FxPack } from './types';
 
 /**
@@ -20,6 +20,7 @@ export const EFFECT_META: Record<string, FxEffect> = {
     durationMs: BOARD_ANIMATION_MS + BADGE_INTRO_MS,
   },
   quake: { id: 'quake', label: 'fx.quake', description: 'fx.quakeText', weight: 'major', durationMs: QUAKE_MS },
+  iaido: { id: 'iaido', label: 'fx.iaido', description: 'fx.iaidoText', weight: 'major', durationMs: SLICE_MS },
   barrier: {
     id: 'barrier',
     label: 'fx.barrier',
@@ -37,7 +38,7 @@ export const PACKS: Record<string, FxPack> = {
     rules: [
       { when: {}, effects: ['tint', 'badge'] },
       { when: { classes: ['brilliant'] }, effects: ['badge-intro', 'quake'] },
-      { when: { classes: ['only'] }, effects: ['badge-intro'] },
+      { when: { classes: ['only'] }, effects: ['badge-intro', 'iaido'] },
       { when: { classes: ['blunder'] }, effects: ['badge-intro', 'barrier'] },
     ],
   },

@@ -1,7 +1,9 @@
 import { BlunderCube } from '../components/BlunderCube';
+import { IaidoSlash } from '../components/IaidoSlash';
 import { MoveBadge, MoveBadgeIntro } from '../components/BoardMoveBadge';
 import { MOVE_CLASS_META } from '../components/MoveClassBadge';
 import { EFFECT_META, PACKS } from './packs';
+import { movedPieceSquares } from './slice';
 import type { FxEffect } from './types';
 
 export { PACKS };
@@ -34,7 +36,22 @@ export const EFFECTS: Record<string, FxEffect> = {
   },
   quake: {
     ...EFFECT_META.quake,
-    tiles: ({ to, moveClass }) => ({ origin: to, color: MOVE_CLASS_META[moveClass ?? 'brilliant'].color }),
+    tiles: ({ to, moveClass }) => ({ kind: 'quake', origin: to, color: MOVE_CLASS_META[moveClass ?? 'brilliant'].color }),
+  },
+  // Only move: a single decisive stroke cuts the board along the move's line
+  iaido: {
+    ...EFFECT_META.iaido,
+    tiles: ({ from, to, flipped, actions }) => ({ kind: 'slice', from, to, flipped, keep: movedPieceSquares(to, actions.includes('castle')) }),
+    overlay: ({ from, to, flipped, boardWidth, moveClass, actions }) => (
+      <IaidoSlash
+        boardWidth={boardWidth}
+        from={from}
+        to={to}
+        flipped={flipped}
+        color={MOVE_CLASS_META[moveClass ?? 'only'].color}
+        keep={movedPieceSquares(to, actions.includes('castle'))}
+      />
+    ),
   },
   barrier: {
     ...EFFECT_META.barrier,
