@@ -427,7 +427,7 @@ function App({ hidden = false }: AppProps) {
               <span>{t('game.autoFlip')}</span>
               <span
                 className={`relative shrink-0 w-7 h-3.5 rounded-full transition-colors ${
-                  autoFlip ? 'bg-green-600' : 'bg-gray-600 group-hover:bg-gray-500'
+                  autoFlip ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500'
                 }`}
               >
                 <span

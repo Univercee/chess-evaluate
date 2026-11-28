@@ -1,6 +1,10 @@
 {
-  "siteName": "Chess Analyzer",
-  "ogImageAlt": "Chess board with Stockfish evaluation bar and best engine lines",
+  "siteName": "Checkblade",
+  "ogImageAlt": {
+    "en": "Checkblade logo, the words “Animated chess game review” and a chess board after the final checkmate",
+    "ru": "Логотип Checkblade, надпись «Анимированный разбор шахматных партий» и шахматная доска после мата",
+    "zh": "Checkblade 标志、“国际象棋动画复盘”字样和将杀后的棋盘"
+  },
   "indexing": true,
   "verification": {
     "google": "",
@@ -10,30 +14,30 @@
   "pages": {
     "home": {
       "en": {
-        "title": "Chess Analyzer: Free Game Review with Stockfish",
+        "title": "Checkblade: Animated Chess Game Review with Stockfish",
         "description": "Free chess analysis with Stockfish: import Chess.com and Lichess games, get an animated move-by-move review, play the engine and see player stats.",
         "heading": "Free chess analysis with an animated game review",
-        "intro": "Chess Analyzer reviews your games with Stockfish right in your browser. Every move gets a class, from brilliant to blunder. A brilliant sacrifice shakes the board, and a blunder traps it in a red barrier.",
+        "intro": "Checkblade reviews your games with Stockfish right in your browser. Every move gets a class, from brilliant to blunder. A brilliant sacrifice shakes the board, and a blunder traps it in a red barrier.",
         "text": "## What you can do\n- Analyze games from Chess.com and Lichess, or paste a PGN or FEN\n- Review every move: brilliant, best, inaccuracy, mistake, miss, blunder and more, with accuracy and a game rating\n- Play against Stockfish from about 400 to 2850 Elo, with a clock and hints\n- See any player's statistics: results, rating, openings and opponents\n\n## Free and private\nEverything runs in your browser: no sign-up, no limits, and your games are never uploaded."
       },
       "ru": {
-        "title": "Шахматный анализатор: бесплатный разбор партий со Stockfish",
+        "title": "Checkblade: анимированный разбор шахматных партий",
         "description": "Бесплатный анализ шахматных партий со Stockfish: импорт с Chess.com и Lichess, анимированный разбор каждого хода, игра с движком и статистика игроков.",
         "heading": "Бесплатный анализ шахматных партий с анимированным разбором",
-        "intro": "Шахматный анализатор разбирает ваши партии движком Stockfish прямо в браузере. Каждый ход получает оценку, от блестящего до зевка. Блестящая жертва сотрясает доску, а зевок запирает её в красном барьере.",
+        "intro": "Checkblade разбирает ваши партии движком Stockfish прямо в браузере. Каждый ход получает оценку, от блестящего до зевка. Блестящая жертва сотрясает доску, а зевок запирает её в красном барьере.",
         "text": "## Что можно делать\n- Анализировать партии с Chess.com и Lichess или вставить PGN и FEN\n- Разбирать каждый ход: блестящие, лучшие, неточности, ошибки, упущенные возможности, зевки и другие — с точностью и рейтингом за партию\n- Играть со Stockfish на уровне примерно от 400 до 2850 Elo, с часами и подсказками\n- Смотреть статистику любого игрока: результаты, рейтинг, дебюты и соперники\n\n## Бесплатно и приватно\nВсё работает в браузере: без регистрации и ограничений, партии никуда не отправляются."
       },
       "zh": {
-        "title": "国际象棋分析器：用 Stockfish 免费复盘对局",
+        "title": "Checkblade：用 Stockfish 动画复盘国际象棋对局",
         "description": "用 Stockfish 免费分析国际象棋：导入 Chess.com 和 Lichess 对局，逐步动画复盘每一步，与引擎对弈并查看棋手统计。",
         "heading": "带动画复盘的免费国际象棋分析",
-        "intro": "国际象棋分析器在你的浏览器中用 Stockfish 复盘对局。每一步都会被分类，从妙着到大错。妙着的弃子会让棋盘震动，大错会把棋盘困在红色屏障中。",
+        "intro": "Checkblade 在你的浏览器中用 Stockfish 复盘对局。每一步都会被分类，从妙着到大错。妙着的弃子会让棋盘震动，大错会把棋盘困在红色屏障中。",
         "text": "## 你可以做什么\n- 分析 Chess.com 和 Lichess 的对局，或粘贴 PGN、FEN\n- 复盘每一步：妙着、最佳着法、不精确、错着、错失良机、大错等，并给出准确度和本局等级分\n- 与 Stockfish 对弈，约 400 至 2850 等级分，可用棋钟和提示\n- 查看任意棋手的统计：战绩、等级分、开局和对手\n\n## 免费且保护隐私\n一切都在浏览器中运行：无需注册、没有限制，你的对局不会上传。"
       }
     },
     "analysis": {
       "en": {
-        "title": "Chess Analyzer: Chess.com & Lichess Games with Stockfish",
+        "title": "Chess Game Analysis: Chess.com & Lichess | Checkblade",
         "description": "Free chess game analysis with Stockfish: import games from Chess.com and Lichess, get a move-by-move review with accuracy, and find your mistakes.",
         "heading": "Chess game analysis with Stockfish",
         "intro": "Free chess game analysis in your browser with the Stockfish engine. Import a game from Chess.com or Lichess by username, or paste a PGN or FEN, and step through it with an evaluation bar, the top 3 engine lines and a move-by-move review: brilliant moves, mistakes, blunders, accuracy and an estimated game rating.",
@@ -47,7 +51,7 @@
         "text": "## Как проанализировать партию\n1. Откройте вкладку Chess.com или Lichess, введите ник и выберите партию или импортируйте последнюю партию игрока. Можно также вставить PGN или FEN.\n2. Переходите по ходам: шкала оценки и три лучшие линии Stockfish обновляются для каждой позиции, а свои варианты можно проверить прямо на доске.\n3. Запустите разбор партии, чтобы получить оценку каждого хода и точность обеих сторон.\n\n## Что показывает разбор партии\n- Блестящие, единственные, лучшие, отличные и хорошие ходы\n- Неточности, ошибки, упущенные возможности и зевки — вместе с ходом, который предлагал движок\n- График оценки всей партии: нажмите на него, чтобы перейти к любому ходу\n- Точность и примерный рейтинг игры каждого соперника\n\n## Бесплатно и без отправки данных\nStockfish работает прямо в браузере (WebAssembly): партии анализируются на вашем устройстве и никуда не отправляются. Регистрация не нужна, ограничений на число разборов нет."
       },
       "zh": {
-        "title": "国际象棋分析器：用 Stockfish 分析 Chess.com 和 Lichess 对局",
+        "title": "用 Stockfish 分析 Chess.com 和 Lichess 对局 | Checkblade",
         "description": "免费的 Stockfish 国际象棋对局分析：从 Chess.com 和 Lichess 导入对局，逐步复盘每一步并计算准确度，找出你的失误。",
         "heading": "用 Stockfish 分析国际象棋对局",
         "intro": "在浏览器中用 Stockfish 引擎免费分析国际象棋对局。按用户名从 Chess.com 或 Lichess 导入对局，或粘贴 PGN、FEN：评估条、引擎三条最佳着法，以及逐步复盘——妙着、错着、大错、准确度和本局估算等级分。",

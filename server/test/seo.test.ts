@@ -81,4 +81,11 @@ describe('SEO settings', () => {
     expect(settings.verification.yandex).toBe('kept-code');
     expect(settings.pages.profile.ru.heading).toBe(defaults.pages.profile.ru.heading);
   });
+
+  it('an og:image alt saved as one string becomes the English one; the other languages take the defaults', async () => {
+    const { app, db, cookie } = await setup();
+    putSetting(db, 'seo', { ...structuredClone(defaults), ogImageAlt: 'Saved alt' });
+    const { settings } = (await app.inject({ method: 'GET', url: '/api/admin/seo', headers: { cookie } })).json();
+    expect(settings.ogImageAlt).toEqual({ ...defaults.ogImageAlt, en: 'Saved alt' });
+  });
 });

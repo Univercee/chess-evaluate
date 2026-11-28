@@ -1,5 +1,6 @@
 // Serves the built site (dist/) for the E2E tests the way nginx does on the server
-// (deploy/nginx-site.conf): a file, else "<path>.html" (/play → play.html), else 404.html with 404.
+// (deploy/nginx-site.conf): a file, else "<path>.<lang>.html" for ?lang=ru|zh (/play?lang=ru →
+// play.ru.html, / → index.ru.html), else "<path>.html" (/play → play.html), else 404.html with 404.
 // Usage: node e2e/static-server.mjs <dir> <port>
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -30,11 +31,14 @@ function send(res, path, status = 200) {
 }
 
 createServer((req, res) => {
-  const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  const url = new URL(req.url, "http://localhost");
+  const pathname = decodeURIComponent(url.pathname);
+  const lang = { ru: ".ru", zh: ".zh" }[url.searchParams.get("lang")] ?? "";
   // Stay inside the root
   const path = normalize(join(root, pathname));
   if (!path.startsWith(root)) return send(res, join(root, "404.html"), 404);
-  for (const candidate of [path, `${path}.html`, join(path, "index.html")]) {
+  const home = pathname === "/" ? [join(root, `index${lang}.html`)] : [];
+  for (const candidate of [...home, path, `${path}${lang}.html`, `${path}.html`, join(path, "index.html")]) {
     if (isFile(candidate)) return send(res, candidate);
   }
   send(res, join(root, "404.html"), 404);

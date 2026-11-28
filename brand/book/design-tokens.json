@@ -1,0 +1,98 @@
+{
+  "name": "Checkblade",
+  "version": 1,
+  "color": {
+    "themes": [
+      { "id": "dark", "name": "Тушь (основная)" },
+      { "id": "light", "name": "Бумага" }
+    ],
+    "tokens": [
+      { "name": "ink", "value": "#0B0F17", "usage": "Тушь: основной фон бренда — аватары, обложки, ролики, тёмный сайт. Само поле, на котором происходит событие." },
+      { "name": "ink-raised", "value": "#121826", "usage": "Карточки и панели поверх ink. Отличается от ink едва заметно: не использовать как самостоятельный цветовой блок." },
+      { "name": "steel", "value": "#1C2433", "usage": "Рамки, неактивные элементы, тёмная рамка доски на ink." },
+      { "name": "fog", "value": "#9AA3B2", "usage": "Второстепенный текст на ink (7.5:1) и ink-raised (7.0:1): подписи, адрес сайта, eyebrow. На paper не читается (2.1:1)." },
+      { "name": "paper", "value": "#EEE7D7", "usage": "Основной текст и знак на ink (15.6:1); фон светлых носителей. Тёплая бумага, не чистый белый." },
+      { "name": "blade", "value": "#F4F8FF", "usage": "Само лезвие: самая яркая линия, только для разреза и слова BLADE в логотипе на тёмном. Не для текста абзацев." },
+      { "name": "glow", "value": "#5CC8FF", "usage": "Холодное свечение лезвия; ссылки и фокус на ink (10.2:1) и ink-raised (9.4:1). Только вокруг события, не как заливка фона." },
+      { "name": "steel-blue", "value": "#1A5F91", "usage": "Лезвие на светлом фоне (свечение там не видно); ссылки на paper (5.5:1) и paper-raised (5.0:1)." },
+      { "name": "paper-raised", "value": "#E4DCC9", "usage": "Карточки и панели на paper (светлая тема). Предложение для документов и печати, на сайте не используется." },
+      { "name": "slate", "value": "#4B5565", "usage": "Второстепенный текст на paper (6.1:1) и paper-raised (5.5:1). Предложение для светлой темы." },
+
+      { "name": "ground", "value": { "dark": "{ink}", "light": "{paper}" }, "usage": "Фон страницы или носителя в текущей теме." },
+      { "name": "surface", "value": { "dark": "{ink-raised}", "light": "{paper-raised}" }, "usage": "Карточки и панели на ground." },
+      { "name": "line", "value": { "dark": "{steel}", "light": "#CFC6B1" }, "usage": "Рамки и разделители на ground и surface (декоративные, не несут смысла)." },
+      { "name": "text", "value": { "dark": "{paper}", "light": "{ink}" }, "usage": "Основной текст на ground и surface в обеих темах (≥14:1)." },
+      { "name": "text-muted", "value": { "dark": "{fog}", "light": "{slate}" }, "usage": "Второстепенный текст на ground и surface: dark 7.5/7.0:1, light 6.1/5.5:1." },
+      { "name": "cut", "value": { "dark": "{blade}", "light": "{steel-blue}" }, "usage": "Линия разреза: разделитель, росчерк на обложках, лезвие в знаке. На тёмном — со свечением glow, на светлом — без него." },
+      { "name": "link", "value": { "dark": "{glow}", "light": "{steel-blue}" }, "usage": "Ссылки и кольцо фокуса на ground и surface (dark ≥9.4:1, light ≥5.0:1)." },
+
+      { "name": "move-brilliant", "value": "#1BACA6", "usage": "Блестящий ход (бирюза Chess.com). Только по смыслу: значок, подсветка, eyebrow ролика. 6.9:1 на ink." },
+      { "name": "move-only", "value": "#4FA6EE", "usage": "Единственный ход (иайдо). Только по смыслу. 7.3:1 на ink." },
+      { "name": "move-best", "value": "#4FB35A", "usage": "Лучший ход. Только в значках разбора." },
+      { "name": "move-excellent", "value": "#6AA860", "usage": "Отличный ход. Только в значках разбора." },
+      { "name": "move-good", "value": "#A1C270", "usage": "Хороший ход. Только в значках разбора." },
+      { "name": "move-inaccuracy", "value": "#C99A45", "usage": "Неточность. Только в значках разбора." },
+      { "name": "move-mistake", "value": "#E8833A", "usage": "Ошибка. Только в значках разбора." },
+      { "name": "move-miss", "value": "#E0523F", "usage": "Упущенная возможность. Только в значках разбора." },
+      { "name": "move-blunder", "value": "#C42A2E", "usage": "Зевок: фигуры, значки, барьер. Для текста не годится (3.4:1 на ink) — текст зевка пишется move-blunder-text." },
+      { "name": "move-blunder-text", "value": { "dark": "#EF5B5B", "light": "#A62125" }, "usage": "Текст про зевок на ground: dark 5.8:1 на ink, light 6.0:1 на paper." },
+      { "name": "move-forced", "value": "#9CA3AF", "usage": "Вынужденный ход. Только в значках разбора." }
+    ]
+  },
+  "type": {
+    "fonts": [
+      { "family": "Tektur", "file": "fonts/Tektur.ttf", "weight": "400 900" },
+      { "family": "Manrope", "file": "fonts/Manrope.ttf", "weight": "200 800" }
+    ],
+    "families": {
+      "display": "Tektur, system-ui, sans-serif",
+      "text": "Manrope, system-ui, \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
+    },
+    "groups": [
+      {
+        "name": "Акцидентный — Tektur",
+        "family": "display",
+        "styles": [
+          { "name": "display-xl", "fontSize": "96px", "lineHeight": 1.02, "fontWeight": 800, "letterSpacing": "0.01em", "sample": "Иайдо: один удар", "usage": "Заголовок обложки вертикального ролика 1080×1920." },
+          { "name": "display-l", "fontSize": "54px", "lineHeight": 1.02, "fontWeight": 800, "letterSpacing": "0.01em", "sample": "Анимированный разбор шахматных партий", "usage": "Заголовки обложки VK, og-картинки, первого экрана." },
+          { "name": "display-m", "fontSize": "30px", "lineHeight": 1.1, "fontWeight": 800, "sample": "Ход, который стоил партии", "usage": "Заголовок поверх ролика (в макете 540×960), подзаголовки." },
+          { "name": "badge", "fontSize": "58px", "lineHeight": 1.1, "fontWeight": 700, "sample": "Блестящий ход", "usage": "Название класса хода в посте «Ход дня», в цвете класса." },
+          { "name": "eyebrow", "fontSize": "16px", "lineHeight": 1.3, "fontWeight": 600, "letterSpacing": "0.18em", "sample": "ХОД ДНЯ", "usage": "Надзаголовок, всегда прописными, цвет text-muted или цвет класса хода." },
+          { "name": "url", "fontSize": "22px", "lineHeight": 1.3, "fontWeight": 600, "letterSpacing": "0.06em", "sample": "checkblade.ru", "usage": "Адрес сайта внизу носителя, цвет text-muted." }
+        ]
+      },
+      {
+        "name": "Текстовый — Manrope",
+        "family": "text",
+        "styles": [
+          { "name": "lead", "fontSize": "30px", "lineHeight": 1.35, "fontWeight": 500, "sample": "10.Nxb5 — Морфи отдаёт коня, чтобы вскрыть линии.", "usage": "Подпись к позиции в постах 1080 px." },
+          { "name": "body-l", "fontSize": "24px", "lineHeight": 1.4, "fontWeight": 400, "sample": "Импорт с Chess.com и Lichess, Stockfish в браузере", "usage": "Описание под заголовком на обложках." },
+          { "name": "body", "fontSize": "16px", "lineHeight": 1.55, "fontWeight": 400, "sample": "Загрузите партию, и Stockfish разберёт каждый ход.", "usage": "Основной текст сайта и документов." },
+          { "name": "caption", "fontSize": "13px", "lineHeight": 1.45, "fontWeight": 500, "sample": "Морфи — герцог Брауншвейгский, Париж, 1858", "usage": "Подписи, примечания, мелкий текст." }
+        ]
+      }
+    ]
+  },
+  "spacing": {
+    "tokens": [
+      { "name": "space-1", "value": "8px", "usage": "Зазор внутри строки: точка класса и название." },
+      { "name": "space-2", "value": "16px", "usage": "Между заголовком и текстом в карточке." },
+      { "name": "space-3", "value": "24px", "usage": "Поля карточек, отступ текста от края обложки." },
+      { "name": "space-5", "value": "40px", "usage": "Между блоками на носителе; поле вокруг доски для эффектов, выходящих за её край." },
+      { "name": "space-8", "value": "64px", "usage": "Внешние поля постов 1080 px." }
+    ]
+  },
+  "radius": {
+    "tokens": [
+      { "name": "radius-line", "value": "3px", "usage": "Концы линии разреза." },
+      { "name": "radius-frame", "value": "10px", "usage": "Кадр доски на носителях, карточки." },
+      { "name": "radius-icon", "value": "26px", "usage": "Иконка приложения 120 px (≈22% стороны); при другом размере масштабировать пропорционально." }
+    ]
+  },
+  "shadow": {
+    "tokens": [
+      { "name": "shadow-frame", "value": "0 30px 80px rgba(0, 0, 0, 0.55)", "usage": "Кадр доски на ink: отделяет позицию от поля." },
+      { "name": "shadow-glow", "value": "0 0 6px #5CC8FF, 0 0 22px #5CC8FF", "usage": "Свечение линии разреза на тёмном. Только у события, никогда у текста или кнопок." }
+    ]
+  }
+}

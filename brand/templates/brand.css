@@ -1,0 +1,58 @@
+/* Checkblade: tokens and shared pieces for the social templates (see brand/tokens.json) */
+@font-face { font-family: 'Tektur'; src: url('../fonts/Tektur.ttf') format('truetype'); font-weight: 400 900; font-stretch: 75% 100%; }
+@font-face { font-family: 'Manrope'; src: url('../fonts/Manrope.ttf') format('truetype'); font-weight: 200 800; }
+
+:root {
+  --ink: #0B0F17;
+  --ink-raised: #121826;
+  --steel: #1C2433;
+  --fog: #9AA3B2;
+  --paper: #EEE7D7;
+  --blade: #F4F8FF;
+  --glow: #5CC8FF;
+  --steel-blue: #1A5F91;
+  --brilliant: #1BACA6;
+  --only: #4FA6EE;
+  --blunder: #C42A2E;
+  --blunder-text: #EF5B5B;
+  --display: 'Tektur', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --text: 'Manrope', system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; }
+body {
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--text);
+  overflow: hidden;
+  position: relative;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The board's grid, barely there: the field the event happens on */
+.field {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(238, 231, 215, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(238, 231, 215, 0.035) 1px, transparent 1px);
+  background-size: var(--cell, 90px) var(--cell, 90px);
+  mask-image: radial-gradient(ellipse at 50% 45%, black 30%, transparent 80%);
+}
+
+/* The cut: one bright stroke with a cold glow, the brand's only flourish */
+.cut {
+  position: absolute;
+  height: 3px;
+  background: var(--blade);
+  border-radius: 3px;
+  box-shadow: 0 0 6px var(--glow), 0 0 22px var(--glow);
+  transform-origin: left center;
+}
+
+.display { font-family: var(--display); font-weight: 800; letter-spacing: 0.01em; line-height: 1.02; }
+.eyebrow { font-family: var(--display); font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--fog); }
+.muted { color: var(--fog); }
+.frame { border-radius: 10px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); display: block; }
+.url { font-family: var(--display); font-weight: 600; letter-spacing: 0.06em; color: var(--fog); }

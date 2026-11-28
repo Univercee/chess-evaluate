@@ -414,7 +414,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
             </div>
             <button
               onClick={startNewGame}
-              className="w-full py-2 bg-green-700 hover:bg-green-600 text-white rounded-md font-medium transition-colors"
+              className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors"
             >
               {t('play.newGame')}
             </button>
@@ -422,7 +422,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
 
           {/* Current game: status and actions */}
           <section className="bg-gray-800 rounded-lg p-3 flex flex-col gap-2">
-            <p className={`text-sm font-semibold ${result ? 'text-amber-400' : 'text-white'}`} aria-live="polite">
+            <p className={`text-sm font-semibold ${result ? 'text-glow' : 'text-white'}`} aria-live="polite">
               {status}
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -447,7 +447,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
               onClick={analyze}
               disabled={game.moves.length === 0}
               className={`flex items-center justify-center gap-1.5 py-2 text-sm rounded-md font-medium transition-colors disabled:opacity-40 ${
-                result ? 'bg-sky-700 hover:bg-sky-600 text-white' : 'bg-gray-700 hover:bg-gray-600 text-white'
+                result ? 'bg-steel-blue hover:bg-steel-blue-dark text-white' : 'bg-gray-700 hover:bg-gray-600 text-white'
               }`}
             >
               <Search className="w-4 h-4" />
@@ -470,7 +470,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
             className="w-full flex items-center justify-between gap-2 px-3 py-1 text-sm text-gray-300 hover:text-white group"
           >
             <span>{t('play.showHints')}</span>
-            <span className={`relative shrink-0 w-7 h-3.5 rounded-full transition-colors ${showHints ? 'bg-green-600' : 'bg-gray-600 group-hover:bg-gray-500'}`}>
+            <span className={`relative shrink-0 w-7 h-3.5 rounded-full transition-colors ${showHints ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500'}`}>
               <span
                 className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 rounded-full bg-white transition-transform ${showHints ? 'translate-x-3.5' : ''}`}
               />

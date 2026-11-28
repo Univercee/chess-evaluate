@@ -110,7 +110,7 @@ export function PrincipalVariations({
         </h2>
         <span className="shrink-0 flex items-center gap-2">
           {!gameOver && (analysis.isThinking || !isCurrent) && (
-            <span className="animate-spin rounded-full h-3 w-3 border-b-2 border-green-400" />
+            <span className="animate-spin rounded-full h-3 w-3 border-b-2 border-glow" />
           )}
           {!gameOver && isCurrent && analysis.depth > 0 && `${t('analysis.depth')} ${analysis.depth}`}
         </span>
@@ -123,10 +123,10 @@ export function PrincipalVariations({
           aria-label={t('analysis.showArrow')}
           className="shrink-0 flex items-center gap-1 group"
         >
-          <MoveUpRight className={`w-4 h-4 transition-colors ${showArrow ? 'text-green-400' : 'text-gray-500'}`} />
+          <MoveUpRight className={`w-4 h-4 transition-colors ${showArrow ? 'text-glow' : 'text-gray-500'}`} />
           <span
             className={`relative w-8 h-4 rounded-full transition-colors ${
-              showArrow ? 'bg-green-600' : 'bg-gray-600 group-hover:bg-gray-500'
+              showArrow ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500'
             }`}
           >
             <span
@@ -202,7 +202,7 @@ export function PrincipalVariations({
           <select
             value={engineId}
             onChange={(e) => onEngineChange(e.target.value)}
-            className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded px-1.5 py-0.5 text-gray-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
+            className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded px-1.5 py-0.5 text-gray-200 focus:outline-none focus:ring-1 focus:ring-glow"
           >
             {ENGINES.map((engine) => (
               <option key={engine.id} value={engine.id}>
@@ -212,7 +212,7 @@ export function PrincipalVariations({
           </select>
           {isEngineLoading && (
             <span
-              className="shrink-0 animate-spin rounded-full h-3 w-3 border-b-2 border-green-400"
+              className="shrink-0 animate-spin rounded-full h-3 w-3 border-b-2 border-glow"
               title={t('analysis.engineLoading')}
               aria-label={t('analysis.engineLoading')}
             />

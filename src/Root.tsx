@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Home } from 'lucide-react';
 import App from './App';
+import lockupUrl from './assets/brand/lockup-dark.svg';
+import markUrl from './assets/brand/mark-dark.svg';
 import { LandingScreen } from './landing/LandingScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { CookieBanner } from './components/CookieBanner';
@@ -53,27 +54,31 @@ export function Root() {
 
   return (
     // overflow-x-clip: effects reaching past the board (BlunderCube) never add a horizontal scrollbar
-    <div className="min-h-screen overflow-x-clip bg-gradient-to-br from-gray-800 to-gray-900 flex flex-col items-center p-4 gap-4">
-      {/* Home and the screen tabs on the left, language on the right */}
+    <div className="min-h-screen overflow-x-clip bg-gray-900 flex flex-col items-center p-4 gap-4">
+      {/* The logo (home link) and the screen tabs on the left, language on the right */}
       <header className="w-full flex items-center justify-between gap-2">
-        <nav className="flex gap-0.5 p-0.5 bg-gray-800 rounded-lg" aria-label={t('nav.screens')}>
-          <NavLink to={withLang('/')} end className={(state) => `${tab(state)} flex items-center`} aria-label={t('nav.home')} title={t('nav.home')}>
-            <Home className="w-4 h-4" aria-hidden />
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+          <NavLink to={withLang('/')} end className="shrink-0 rounded-md p-0.5" aria-label={t('nav.home')} title={t('nav.home')}>
+            {/* The mark alone on narrow screens, mark and wordmark from sm up */}
+            <img src={markUrl} alt="" width={28} height={28} className="h-7 w-7 sm:hidden" />
+            <img src={lockupUrl} alt="" width={132} height={28} className="hidden sm:block h-7 w-auto" />
           </NavLink>
-          <NavLink to={withLang('/analysis')} className={tab}>
-            {t('nav.analysis')}
-          </NavLink>
-          <NavLink to={withLang('/play')} className={tab}>
-            {t('nav.play')}
-          </NavLink>
-          <NavLink to={withLang('/profile')} className={tab}>
-            {t('nav.profile')}
-          </NavLink>
-        </nav>
+          <nav className="flex gap-0.5 p-0.5 bg-gray-800 rounded-lg" aria-label={t('nav.screens')}>
+            <NavLink to={withLang('/analysis')} className={tab}>
+              {t('nav.analysis')}
+            </NavLink>
+            <NavLink to={withLang('/play')} className={tab}>
+              {t('nav.play')}
+            </NavLink>
+            <NavLink to={withLang('/profile')} className={tab}>
+              {t('nav.profile')}
+            </NavLink>
+          </nav>
+        </div>
         <LanguageSwitcher />
       </header>
       {/* The page's heading from the SEO config (edited in the admin panel), in the current language */}
-      <h1 className="w-full text-center text-lg sm:text-xl font-semibold text-gray-100">
+      <h1 className="w-full text-center text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">
         {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
       </h1>
 

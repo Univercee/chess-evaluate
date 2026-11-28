@@ -159,9 +159,16 @@ export function SeoPage({ me }: { me: Me }) {
           <Field label="Название сайта" error={issue('siteName')}>
             <input className={field} value={draft.siteName} onChange={(e) => update((d) => void (d.siteName = e.target.value))} />
           </Field>
-          <Field label="Подпись картинки для соцсетей (og:image:alt)" error={issue('ogImageAlt')}>
-            <input className={field} value={draft.ogImageAlt} onChange={(e) => update((d) => void (d.ogImageAlt = e.target.value))} />
-          </Field>
+          {/* One per language, like the images (og-image.png, og-image.ru.png, og-image.zh.png) */}
+          {LANGUAGES.map((l) => (
+            <Field key={l.id} label={`Подпись картинки для соцсетей (og:image:alt), ${l.label}`} error={issue(`ogImageAlt.${l.id}`)}>
+              <input
+                className={field}
+                value={draft.ogImageAlt[l.id]}
+                onChange={(e) => update((d) => void (d.ogImageAlt[l.id] = e.target.value))}
+              />
+            </Field>
+          ))}
           <Field
             label="Код подтверждения Google Search Console"
             hint="Только значение content из мета-тега google-site-verification"
@@ -289,7 +296,7 @@ export function SeoPage({ me }: { me: Me }) {
               <p className="text-xs text-gray-500 mb-1">Так ссылка выглядит в соцсетях и мессенджерах</p>
               <div className="bg-gray-900 border border-gray-700 rounded-md overflow-hidden max-w-md">
                 {me.siteUrl ? (
-                  <img src={`${me.siteUrl}/og-image.png`} alt={draft.ogImageAlt} className="w-full aspect-[1200/630] object-cover bg-gray-700" />
+                  <img src={`${me.siteUrl}/og-image${lang === 'en' ? '' : `.${lang}`}.png`} alt={draft.ogImageAlt[lang]} className="w-full aspect-[1200/630] object-cover bg-gray-700" />
                 ) : (
                   <div className="w-full aspect-[1200/630] bg-gray-700" />
                 )}

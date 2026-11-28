@@ -130,8 +130,8 @@ export function MoveNavigator({
         className={`flex items-center justify-between gap-1 text-left px-2 py-0.5 rounded font-medium transition-colors disabled:text-gray-600 disabled:cursor-not-allowed ${
           isCurrent
             ? hasVariation
-              ? 'bg-amber-600/30 text-amber-200'
-              : 'bg-amber-600 text-white'
+              ? 'bg-steel-blue/30 text-gray-100'
+              : 'bg-steel-blue text-white'
             : 'text-gray-200 enabled:hover:bg-gray-700'
         }`}
       >
@@ -143,7 +143,7 @@ export function MoveNavigator({
 
   // User's moves shown under the current game move, numbered from that position
   const renderVariation = () => (
-    <div className="mx-1 my-1 pl-2 pr-1 py-1 border-l-2 border-amber-500 bg-amber-500/10 rounded-r flex items-start gap-1">
+    <div className="mx-1 my-1 pl-2 pr-1 py-1 border-l-2 border-glow bg-glow/10 rounded-r flex items-start gap-1">
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5 flex-1 min-w-0">
         {variation.map((move, i) => {
           const ply = currentMoveIndex + i + offset;
@@ -158,7 +158,7 @@ export function MoveNavigator({
                 ref={isLast ? activeRef : undefined}
                 onClick={() => onVariationChange?.(variation.slice(0, i + 1))}
                 className={`px-1.5 py-0.5 rounded italic transition-colors ${
-                  isLast ? 'bg-amber-600 text-white' : 'text-amber-100 hover:bg-gray-700'
+                  isLast ? 'bg-steel-blue text-white' : 'text-gray-100 hover:bg-gray-700'
                 }`}
               >
                 {move}
@@ -207,7 +207,7 @@ export function MoveNavigator({
           </button>
         </h2>
         <span className="shrink-0 font-mono">
-          {hasVariation && <span className="text-amber-400 font-sans mr-2">{t('nav.variation')}</span>}
+          {hasVariation && <span className="text-glow font-sans mr-2">{t('nav.variation')}</span>}
           {currentMoveIndex === 0 ? t('nav.start') : `${currentMoveIndex} / ${moves.length}`}
         </span>
       </div>

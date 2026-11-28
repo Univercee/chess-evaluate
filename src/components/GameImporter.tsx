@@ -229,7 +229,7 @@ function PasteImport({ kind, onLoad }: PasteImportProps) {
       <button
         type="submit"
         disabled={!text.trim()}
-        className="w-full py-2 bg-green-700 hover:bg-green-600 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-md font-medium transition-colors"
+        className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-md font-medium transition-colors"
       >
         {t('import.load')}
       </button>
@@ -447,14 +447,14 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
             onChange={(e) => setUsername(e.target.value)}
             placeholder={`${t('import.usernamePlaceholder')} (${source.label})`}
             aria-label={`${t('import.usernamePlaceholder')} (${source.label})`}
-            className="flex-1 min-w-0 px-3 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+            className="flex-1 min-w-0 px-3 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-glow focus:border-transparent"
             disabled={loading}
           />
         )}
         <button
           type="submit"
           disabled={loading || !username.trim()}
-          className="px-3 py-2 bg-amber-600 hover:bg-amber-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
+          className="px-3 py-2 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
         >
           {t('import.search')}
         </button>
@@ -522,7 +522,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
                     ref={isLoaded ? loadedRef : undefined}
                     onClick={() => load(game)}
                     className={`w-full text-left px-2 py-1.5 rounded transition-colors ${
-                      isLoaded ? 'bg-amber-600/30 ring-1 ring-amber-600' : 'hover:bg-gray-700'
+                      isLoaded ? 'bg-steel-blue/30 ring-1 ring-steel-blue' : 'hover:bg-gray-700'
                     }`}
                   >
                     <div className="text-sm text-white font-medium break-words">
@@ -542,7 +542,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
                 <button
                   onClick={() => fetchPage(selectedArchive, games, cursor)}
                   disabled={loading}
-                  className="w-full py-1.5 text-sm text-amber-400 hover:bg-gray-700 disabled:text-gray-500 rounded transition-colors"
+                  className="w-full py-1.5 text-sm text-glow hover:bg-gray-700 disabled:text-gray-500 rounded transition-colors"
                 >
                   {loading ? t('import.loading') : t('import.loadMore')}
                 </button>

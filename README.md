@@ -1,4 +1,4 @@
-# Chess Analyzer
+# Checkblade
 
 Free chess analysis in the browser with Stockfish: import your games from Chess.com or Lichess, get a move-by-move review, play against the engine, and see statistics for any player.
 

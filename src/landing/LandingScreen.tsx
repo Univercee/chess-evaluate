@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Bot, Cpu, Download, ListChecks, ShieldCheck } from 'lucide-react';
-import { MOVE_CLASS_ORDER, MoveClassBadge, MOVE_CLASS_META } from '../components/MoveClassBadge';
+import { MOVE_CLASS_ORDER, MoveClassBadge, MOVE_CLASS_META, moveClassTextColor } from '../components/MoveClassBadge';
 import { ANIMATED_CLASSES } from '../components/MoveIcon';
 import { t, TranslationKey, useLanguage } from '../i18n';
 import type { MoveClass } from '../review/classify';
@@ -27,7 +27,7 @@ const FEATURES: { icon: typeof Cpu; title: TranslationKey; text: TranslationKey 
 const STEPS: TranslationKey[] = ['landing.step1', 'landing.step2', 'landing.step3'];
 
 const primaryButton =
-  'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-green-700 hover:bg-green-600 text-white font-semibold transition-colors';
+  'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-steel-blue hover:bg-steel-blue-dark text-white font-semibold transition-colors';
 const secondaryButton = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-white font-medium transition-colors';
 
 /**
@@ -62,7 +62,7 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
       {/* The animations */}
       <section aria-labelledby="landing-showcase" className="flex flex-col gap-6">
         <div className="text-center">
-          <h2 id="landing-showcase" className="text-2xl font-semibold text-white">
+          <h2 id="landing-showcase" className="text-2xl font-display font-bold tracking-wide text-white">
             {t('landing.showcaseTitle')}
           </h2>
           <p className="mt-2 max-w-2xl mx-auto text-gray-400">{t('landing.showcaseText')}</p>
@@ -83,7 +83,7 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
                 >
                   <div className="flex items-center gap-2">
                     <MoveClassBadge moveClass={moment.moveClass} size={22} animated={isShown} />
-                    <h3 className="text-lg font-semibold" style={{ color: MOVE_CLASS_META[moment.moveClass].color }}>
+                    <h3 className="text-lg font-display font-bold" style={{ color: moveClassTextColor(moment.moveClass) }}>
                       {t(moment.title)}
                     </h3>
                   </div>
@@ -110,13 +110,13 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
 
       {/* What the site does */}
       <section aria-labelledby="landing-features" className="flex flex-col gap-6">
-        <h2 id="landing-features" className="text-center text-2xl font-semibold text-white">
+        <h2 id="landing-features" className="text-center text-2xl font-display font-bold tracking-wide text-white">
           {t('landing.featuresTitle')}
         </h2>
         <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {FEATURES.map(({ icon: Icon, title, text }) => (
             <li key={title} className="bg-gray-800/70 border border-gray-700/60 rounded-xl p-5">
-              <Icon className="w-6 h-6 text-amber-400" aria-hidden />
+              <Icon className="w-6 h-6 text-glow" aria-hidden />
               <h3 className="mt-3 font-semibold text-white">{t(title)}</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-gray-400">{t(text)}</p>
             </li>
@@ -126,7 +126,7 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
 
       {/* How it works, then the way in again */}
       <section aria-labelledby="landing-steps" className="flex flex-col items-center gap-6">
-        <h2 id="landing-steps" className="text-2xl font-semibold text-white">
+        <h2 id="landing-steps" className="text-2xl font-display font-bold tracking-wide text-white">
           {t('landing.stepsTitle')}
         </h2>
         <ol className="grid md:grid-cols-3 gap-4 w-full">
@@ -138,7 +138,7 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
           ))}
         </ol>
         <div className="flex flex-col items-center gap-3 mt-2">
-          <p className="text-lg font-semibold text-white">{t('landing.finalTitle')}</p>
+          <p className="text-lg font-display font-bold text-white">{t('landing.finalTitle')}</p>
           <Link to={withLang('/analysis')} className={primaryButton}>
             {t('landing.ctaAnalyze')}
             <ArrowRight className="w-4 h-4" aria-hidden />

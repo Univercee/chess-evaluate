@@ -60,7 +60,7 @@ export function MoveFxPanel() {
                 <input
                   type="radio"
                   name="fx-pack"
-                  className="mt-0.5 accent-green-600"
+                  className="mt-0.5 accent-steel-blue"
                   checked={pack.id === option.id}
                   onChange={() => setFxPack(option.id)}
                 />
@@ -90,7 +90,7 @@ export function MoveFxPanel() {
                   <span>{t(effect.label)}</span>
                   <span
                     className={`relative shrink-0 w-7 h-3.5 rounded-full transition-colors ${
-                      isOn ? 'bg-green-600' : 'bg-gray-600 group-hover:bg-gray-500'
+                      isOn ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500'
                     }`}
                   >
                     <span

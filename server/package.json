@@ -2,7 +2,7 @@
   "name": "chess-analyzer-admin",
   "private": true,
   "type": "module",
-  "description": "Admin server for Chess Analyzer: SEO settings, publishing and Yandex Metrica statistics",
+  "description": "Admin server for Checkblade: SEO settings, publishing and Yandex Metrica statistics",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "dev:admin": "vite --config admin/vite.config.ts",

@@ -39,6 +39,23 @@ test.describe('pages', () => {
     });
   }
 
+  for (const [path, page, lang, image] of [
+    ['/?lang=ru', 'home', 'ru', 'og-image.ru.png'],
+    ['/play?lang=zh', 'play', 'zh', 'og-image.zh.png'],
+  ] as const) {
+    test(`${path}: the static HTML is in that language (crawlers without JavaScript, link previews)`, async ({ request }) => {
+      const response = await request.get(path);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      const texts = seo.pages[page][lang];
+      expect(html).toContain(`<title>${texts.title}</title>`);
+      expect(html).toContain(`<h1>${texts.heading}</h1>`);
+      expect(html).toContain(`<link rel="canonical" href="https://chess.example.test${path}" />`);
+      expect(html).toContain(`content="https://chess.example.test/${image}"`);
+      expect((await request.get(`/${image}`)).status()).toBe(200);
+    });
+  }
+
   test('footer links and the language switch', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('navigation', { name: 'Site sections' }).getByRole('link', { name: 'Play' }).click();

@@ -170,7 +170,7 @@ export function ProfileScreen({ hidden = false }: { hidden?: boolean }) {
         <button
           type="submit"
           disabled={!username.trim()}
-          className="px-4 py-1.5 bg-green-700 hover:bg-green-600 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-md font-medium transition-colors"
+          className="px-4 py-1.5 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-md font-medium transition-colors"
         >
           {t('profile.collect')}
         </button>
@@ -214,7 +214,7 @@ function LoadingCard({ progress, onStop }: { progress: CollectProgress | null; o
         </button>
       </div>
       <div className="h-1.5 bg-gray-900 rounded-full overflow-hidden" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full bg-green-500 transition-[width]" style={{ width: `${percent}%` }} />
+        <div className="h-full bg-glow transition-[width]" style={{ width: `${percent}%` }} />
       </div>
     </div>
   );

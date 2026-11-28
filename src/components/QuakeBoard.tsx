@@ -15,7 +15,8 @@ import { displayCell, sliceLine, tileParts } from '../fx/slice';
  * - a slice cuts the board along the move's line (through the centers of its start and end squares,
  *   src/fx/slice.ts): at the blade's strike (IaidoSlash) the board darkens, then the two sides slide
  *   apart along the cut, hold, close and brighten again (keyframes `sl-*`). A tile the line crosses
- *   is drawn as its two clipped pieces; the moved piece's square stays whole, still and lit.
+ *   is drawn as its two clipped pieces. The moved piece's square is cut too, but the piece itself is
+ *   drawn apart, above them, whole, still and lit.
  * Both are in index.css; reduced motion turns them off.
  */
 
@@ -66,7 +67,7 @@ export interface Slice {
   to: string;
   /** Board seen from Black (the cut is drawn as displayed) */
   flipped: boolean;
-  /** Squares of the pieces that moved: never cut, they stay put and lit while the board darkens */
+  /** Squares of the pieces that moved: the squares are cut, the pieces stay whole, put and lit */
   keep: string[];
 }
 
@@ -105,14 +106,14 @@ export const QuakeSquare = forwardRef<HTMLDivElement, SquareProps>(function Quak
   const tileStyle: CSSProperties = { backgroundColor: squareColor === 'black' ? DARK : LIGHT };
   let className = 'qk-tile';
 
-  if (fx?.kind === 'slice' && fx.keep.includes(square)) {
-    // The piece that moved isn't cut: it stays still and bright, above the parting sides
-    className = 'qk-tile sl-kept';
-  } else if (fx?.kind === 'slice') {
+  if (fx?.kind === 'slice') {
     const line = sliceLine(fx.from, fx.to, fx.flipped);
     const { col, row } = displayCell(square, fx.flipped);
     const parts = tileParts(line, col, row);
     const size = typeof style.width === 'number' ? style.width : 60;
+    // The piece that moved isn't cut: its square is, but the piece stays whole, still and bright
+    // above the parting sides
+    const kept = fx.keep.includes(square);
     // Each side slides along the cut (forward on the normal's side) and a little away from it
     const motion = (side: 1 | -1) =>
       ({
@@ -122,14 +123,15 @@ export const QuakeSquare = forwardRef<HTMLDivElement, SquareProps>(function Quak
         '--sl-dy': `${(side * (line.along.y * SLICE_SLIDE + line.normal.y * SLICE_GAP) * size).toFixed(1)}px`,
       }) as CSSProperties;
 
-    if (parts.length === 1) {
+    if (parts.length === 1 && !kept) {
       Object.assign(tileStyle, motion(parts[0].side));
       className = 'qk-tile sl-sliced';
     } else {
-      // The cut crosses this tile: its two pieces, clipped along the line, each with its own side's
-      // motion. The sized box keeps the ref (react-chessboard measures it) and shows the gap.
+      // The tile as separate layers: its pieces (two, clipped along the line, when the cut crosses
+      // it), each with its own side's motion, and for a kept square the piece above them, still.
+      // The sized box keeps the ref (react-chessboard measures it) and shows the gap.
       return (
-        <div key={fx.id} className="qk-tile">
+        <div key={fx.id} className={kept ? 'qk-tile sl-kept' : 'qk-tile'}>
           <div ref={ref} style={{ ...style, position: 'relative', background: 'transparent' }}>
             {parts.map((part) => (
               <div
@@ -140,12 +142,17 @@ export const QuakeSquare = forwardRef<HTMLDivElement, SquareProps>(function Quak
                   position: 'absolute',
                   inset: 0,
                   backgroundColor: tileStyle.backgroundColor,
-                  clipPath: `polygon(${part.polygon!.map((p) => `${p.x.toFixed(2)}% ${p.y.toFixed(2)}%`).join(', ')})`,
+                  clipPath: part.polygon
+                    ? `polygon(${part.polygon.map((p) => `${p.x.toFixed(2)}% ${p.y.toFixed(2)}%`).join(', ')})`
+                    : undefined,
                 }}
               >
-                <div style={style}>{children}</div>
+                <div style={style}>{kept ? null : children}</div>
               </div>
             ))}
+            {kept && (
+              <div style={{ ...style, position: 'absolute', inset: 0, background: 'transparent', boxShadow: 'none' }}>{children}</div>
+            )}
           </div>
         </div>
       );

@@ -8,10 +8,13 @@ import { parseSeoText } from "./src/seoText.ts";
  *
  * - index.html placeholders (__SEO_*__) get the page's texts; %SITE_URL% the site address. The
  *   SITE_URL:START…END block (canonical, og:url, hreflang) is kept only with an address.
- * - Every page is its own HTML file: index.html (analysis), play.html and profile.html. nginx
- *   serves /play from play.html with status 200 (try_files $uri $uri.html), so crawlers
- *   see each page's own title, description, canonical and static text. 404.html (any other path)
- *   is the home page marked noindex.
+ * - Every page in every language is its own HTML file: index.html (home), analysis.html, play.html,
+ *   profile.html in English, and index.ru.html, play.zh.html… for the others. nginx serves
+ *   /play?lang=ru from play.ru.html with status 200 (deploy/nginx-site.conf maps ?lang= to the
+ *   suffix), so crawlers, including those that run no JavaScript (Yandex, link previews in
+ *   Telegram and VK), see each page's own title, description, canonical, og:image (og-image.png,
+ *   og-image.ru.png, og-image.zh.png) and static text in its language. 404.html (any other path)
+ *   is the English home page marked noindex.
  * - robots.txt and sitemap.xml (every page in every language, with hreflang alternates).
  * - The page's visible content for crawlers without JS (<!-- SEO:BODY -->): the h1, the intro and
  *   the text (src/seoText.ts), the same the app shows; React replaces it on mount.
@@ -22,6 +25,23 @@ import { parseSeoText } from "./src/seoText.ts";
 export const PAGES = { home: "", analysis: "analysis", play: "play", profile: "profile" };
 export const LANGUAGES = ["en", "ru", "zh"];
 const OTHER_LANGUAGES = LANGUAGES.filter((lang) => lang !== "en");
+
+/** <html lang> and og:locale per language (the app uses the same, src/i18n.ts) */
+const HTML_LANGS = { en: "en", ru: "ru", zh: "zh-CN" };
+const OG_LOCALES = { en: "en_US", ru: "ru_RU", zh: "zh_CN" };
+
+/** The link preview image per language, in public/ (rendered by brand/render.mjs) */
+export const ogImage = (lang) => (lang === "en" ? "og-image.png" : `og-image.${lang}.png`);
+
+/** HTML file of a page in a language: play.html, play.ru.html; the home page is index.html */
+export const pageFile = (page, lang) => `${PAGES[page] || "index"}${lang === "en" ? "" : `.${lang}`}.html`;
+
+/** For crawlers and browsers without JavaScript */
+const NOSCRIPT = {
+  en: (name) => `${name} needs JavaScript and WebAssembly to run the Stockfish engine.`,
+  ru: (name) => `Для работы ${name} нужны JavaScript и WebAssembly: на них работает движок Stockfish.`,
+  zh: (name) => `${name} 需要 JavaScript 和 WebAssembly 来运行 Stockfish 引擎。`,
+};
 
 /** Features listed in the JSON-LD (English: structured data isn't localized) */
 const FEATURES = [
@@ -44,6 +64,15 @@ function readDefaults() {
  * analysis screen, which moved to /analysis. Those texts become the analysis page's, and the home
  * page takes the defaults. (The admin server does the same; this covers a build against an older one.)
  */
+/**
+ * The og:image alt text per language. Settings saved when it was one (English) string keep it for
+ * English and take the defaults for the other languages. (The admin server does the same.)
+ */
+export function localizedAlt(saved, defaults) {
+  if (typeof saved === "string") return { ...defaults, en: saved };
+  return { ...defaults, ...saved };
+}
+
 export function migratePages(pages) {
   if (!pages || pages.analysis || !pages.home) return pages;
   const { home, ...rest } = pages;
@@ -64,6 +93,7 @@ function complete(config, defaults) {
     ...defaults,
     ...config,
     verification: { ...defaults.verification, ...config?.verification },
+    ogImageAlt: localizedAlt(config?.ogImageAlt, defaults.ogImageAlt),
     pages,
   };
 }
@@ -106,12 +136,15 @@ function textHtml(text) {
     .join("\n        ");
 }
 
-/** Absolute URL of a page in a language (English has no ?lang=) */
-const pageUrl = (siteUrl, page, lang = "en") => `${siteUrl}/${PAGES[page]}${lang === "en" ? "" : `?lang=${lang}`}`;
+/** Path and query of a page in a language (English has no ?lang=) */
+const pagePath = (page, lang = "en") => `${PAGES[page]}${lang === "en" ? "" : `?lang=${lang}`}`;
 
-/** The HTML of one page from the index.html template */
-export function renderPage(html, page, config, siteUrl, { noindex = false } = {}) {
-  const texts = config.pages[page].en;
+/** Absolute URL of a page in a language */
+const pageUrl = (siteUrl, page, lang = "en") => `${siteUrl}/${pagePath(page, lang)}`;
+
+/** The HTML of one page in one language from the index.html template */
+export function renderPage(html, page, config, siteUrl, { noindex = false, lang = "en" } = {}) {
+  const texts = config.pages[page][lang];
   const head = [];
   if (!config.indexing || noindex) head.push('<meta name="robots" content="noindex" />');
   if (config.verification.google) {
@@ -125,8 +158,8 @@ export function renderPage(html, page, config, siteUrl, { noindex = false } = {}
       "@context": "https://schema.org",
       "@type": "WebApplication",
       name: config.siteName,
-      description: config.pages.home.en.description,
-      ...(siteUrl ? { url: `${siteUrl}/`, image: `${siteUrl}/og-image.png` } : {}),
+      description: config.pages.home[lang].description,
+      ...(siteUrl ? { url: `${siteUrl}/`, image: `${siteUrl}/${ogImage(lang)}`, logo: `${siteUrl}/apple-touch-icon.png` } : {}),
       applicationCategory: "GameApplication",
       operatingSystem: "Any",
       browserRequirements: "Requires JavaScript and WebAssembly",
@@ -163,7 +196,18 @@ export function renderPage(html, page, config, siteUrl, { noindex = false } = {}
       [`<h1>${escapeHtml(texts.heading)}</h1>`, `<p>${escapeHtml(texts.intro)}</p>`, textHtml(texts.text)].join("\n        ")
     )
     .replaceAll("__SEO_SITE_NAME__", escapeHtml(config.siteName))
-    .replaceAll("__SEO_OG_IMAGE_ALT__", escapeHtml(config.ogImageAlt))
+    .replaceAll("__SEO_OG_IMAGE_ALT__", escapeHtml(config.ogImageAlt[lang]))
+    .replaceAll("__SEO_OG_IMAGE__", ogImage(lang))
+    .replaceAll("__SEO_HTML_LANG__", HTML_LANGS[lang])
+    .replaceAll("__SEO_OG_LOCALE__", OG_LOCALES[lang])
+    .replace(
+      "<!-- SEO:OG_LOCALE_ALTERNATES -->",
+      LANGUAGES.filter((other) => other !== lang)
+        .map((other) => `<meta property="og:locale:alternate" content="${OG_LOCALES[other]}" />`)
+        .join("\n    ")
+    )
+    .replaceAll("__SEO_NOSCRIPT__", escapeHtml(NOSCRIPT[lang](config.siteName)))
+    .replaceAll("__SEO_URL__", pagePath(page, lang))
     .replaceAll("__SEO_PATH__", PAGES[page])
     .replace("<!-- SEO:HEAD -->", head.join("\n    "))
     .replaceAll("%SITE_URL%", siteUrl);
@@ -203,7 +247,11 @@ export function seo(config, siteUrl) {
     writeBundle(options) {
       const dir = options.dir ?? "dist";
       for (const page of Object.keys(PAGES)) {
-        if (page !== "home") writeFileSync(join(dir, `${PAGES[page]}.html`), renderPage(template, page, config, siteUrl));
+        for (const lang of LANGUAGES) {
+          // index.html (home, English) is Vite's own output (transformIndexHtml)
+          if (page === "home" && lang === "en") continue;
+          writeFileSync(join(dir, pageFile(page, lang)), renderPage(template, page, config, siteUrl, { lang }));
+        }
       }
       writeFileSync(join(dir, "404.html"), renderPage(template, "home", config, siteUrl, { noindex: true }));
     },

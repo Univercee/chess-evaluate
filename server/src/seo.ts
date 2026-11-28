@@ -29,10 +29,12 @@ const texts = z.object({
   text: z.string().trim().max(8000, maxLength(8000)),
 });
 const languages = z.object({ en: texts, ru: texts, zh: texts });
+const alt = z.string().trim().max(200, maxLength(200));
 
 export const seoSchema = z.object({
   siteName: z.string().trim().min(1, required).max(80, maxLength(80)),
-  ogImageAlt: z.string().trim().max(200, maxLength(200)),
+  // The link preview image's description, per language (the images are og-image[.ru|.zh].png)
+  ogImageAlt: z.object({ en: alt, ru: alt, zh: alt }),
   indexing: z.boolean(),
   verification: z.object({
     // The content of the verification meta tags
@@ -86,7 +88,10 @@ function withDefaults(saved: Partial<SeoSettings>, defaults: SeoSettings): SeoSe
       Object.fromEntries(LANGUAGES.map((lang) => [lang, { ...defaults.pages[page][lang], ...savedPages?.[page]?.[lang] }])),
     ])
   ) as SeoSettings['pages'];
-  return { ...defaults, ...saved, verification: { ...defaults.verification, ...saved.verification }, pages };
+  // The alt text was one (English) string before it had a version per language
+  const savedAlt = saved.ogImageAlt as SeoSettings['ogImageAlt'] | string | undefined;
+  const ogImageAlt = typeof savedAlt === 'string' ? { ...defaults.ogImageAlt, en: savedAlt } : { ...defaults.ogImageAlt, ...savedAlt };
+  return { ...defaults, ...saved, verification: { ...defaults.verification, ...saved.verification }, ogImageAlt, pages };
 }
 
 export function saveSeo(db: Db, settings: SeoSettings) {

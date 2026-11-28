@@ -1,5 +1,53 @@
 @import "tailwindcss";
 
+/*
+ * Checkblade brand ("Clinok i tush": ink field, one glowing cut, color only for move classes; see
+ * brand/README.md). Tailwind's gray scale is replaced by the brand's, so the whole UI (bg-gray-800,
+ * text-gray-400…) takes it without touching the components; new code may use the brand names.
+ * Text pairs: gray-500 ≥4.7:1 on gray-800 and darker, gray-400 ≥5.4:1 on gray-700, gray-100 15.6:1 on gray-900.
+ */
+@font-face {
+  font-family: 'Manrope';
+  src: url('./assets/fonts/manrope.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Tektur';
+  src: url('./assets/fonts/tektur.woff2') format('woff2');
+  font-weight: 400 900;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: 'Manrope', system-ui, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --font-display: 'Tektur', 'Manrope', system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  --color-gray-50: #f7f3ea;
+  --color-gray-100: #eee7d7;
+  --color-gray-200: #ddd8cc;
+  --color-gray-300: #c9ccd2;
+  --color-gray-400: #9aa3b2;
+  --color-gray-500: #7a8496;
+  --color-gray-600: #334056;
+  --color-gray-700: #232d3f;
+  --color-gray-800: #121826;
+  --color-gray-900: #0b0f17;
+  --color-gray-950: #070a10;
+
+  --color-ink: #0b0f17;
+  --color-ink-raised: #121826;
+  --color-steel: #1c2433;
+  --color-fog: #9aa3b2;
+  --color-paper: #eee7d7;
+  --color-blade: #f4f8ff;
+  --color-glow: #5cc8ff;
+  /* Main actions: paper text 5.5:1; hover goes darker, so the text only gains contrast */
+  --color-steel-blue: #1a5f91;
+  --color-steel-blue-dark: #154d76;
+}
+
 @layer base {
   /* Tailwind v4 resets buttons to the default cursor; restore the pointer for everything clickable.
      Disabled controls keep their own cursor (e.g. disabled:cursor-not-allowed). */
@@ -111,7 +159,8 @@
  * Iaido slice (only move; QuakeSquare + IaidoSlash): after a beat of stillness the blade's stroke
  * crosses the board in 140 ms (ia-strike, a glint at its tip) as the board darkens (sl-dim); the two
  * sides of the cut slide apart along it (sl-split, per-tile --sl-dx / --sl-dy), hold with the seam
- * glowing (ia-seam), then close and brighten. The moved piece's tile stays whole and lit (sl-kept). Timings mirror SLICE_* in QuakeBoard.tsx: the ia-* run 1150 ms from
+ * glowing (ia-seam), then close and brighten. The moved piece's square is cut like the others, but the piece stays whole,
+ * still and lit above it (sl-kept). Timings mirror SLICE_* in QuakeBoard.tsx: the ia-* run 1150 ms from
  * SLICE_STRIKE_AT, the stroke is their first 12%; sl-split runs 880 ms from SLICE_SPLIT_AT.
  */
 @keyframes sl-dim {
@@ -124,7 +173,7 @@
   10%, 62% { transform: translate(var(--sl-dx), var(--sl-dy)); animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
   100% { transform: translate(0, 0); }
 }
-/* Every tile darkens from the strike and parts from the split; the moved piece's tile does neither */
+/* Every tile darkens from the strike and parts from the split; the moved piece itself does neither */
 .sl-sliced { animation: sl-split 880ms var(--sl-split-at) both, sl-dim 1150ms var(--sl-strike-at) both; }
 .sl-kept { z-index: 2; }
 

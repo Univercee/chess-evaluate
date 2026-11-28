@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { GameReview } from '../review/useGameReview';
 import { MoveClass } from '../review/classify';
 import { summarizeSides } from '../review/accuracy';
-import { ERROR_CLASSES, MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge } from './MoveClassBadge';
+import { ERROR_CLASSES, MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge, moveClassTextColor } from './MoveClassBadge';
 import { t } from '../i18n';
 import { goal } from '../analytics';
 import { colorAt, moveNumberLabel, startInfo } from '../startPosition';
@@ -75,7 +75,7 @@ export function GameReviewPanel({
       onClick={() => jumpToNext(list)}
       disabled={list.length === 0}
       className="w-10 text-center rounded font-mono tabular-nums transition-colors enabled:hover:bg-gray-700 disabled:text-gray-600 disabled:cursor-default"
-      style={list.length ? { color: MOVE_CLASS_META[moveClass].color } : undefined}
+      style={list.length ? { color: moveClassTextColor(moveClass) } : undefined}
     >
       {list.length}
     </button>
@@ -106,7 +106,7 @@ export function GameReviewPanel({
               goal('review_start');
               onRequestChange(true);
             }}
-            className="w-full py-2 bg-green-700 hover:bg-green-600 text-white rounded-md font-medium transition-colors"
+            className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors"
           >
             {t('review.start')}
           </button>
@@ -125,7 +125,7 @@ export function GameReviewPanel({
                 aria-valuemax={100}
                 aria-label={t('review.analyzing')}
               >
-                <div className="h-full bg-green-500 transition-[width]" style={{ width: `${progress}%` }} />
+                <div className="h-full bg-glow transition-[width]" style={{ width: `${progress}%` }} />
               </div>
               <button
                 onClick={() => onRequestChange(false)}
@@ -142,7 +142,7 @@ export function GameReviewPanel({
               <span className="text-gray-100 font-semibold shrink-0">
                 {moveNumber} {moves[currentMoveIndex - 1]}
               </span>
-              <span className="truncate" style={{ color: MOVE_CLASS_META[currentClass].color }}>
+              <span className="truncate" style={{ color: moveClassTextColor(currentClass) }}>
                 {t(MOVE_CLASS_META[currentClass].label)}
               </span>
               {currentBest && ERROR_CLASSES.includes(currentClass) && (
@@ -164,7 +164,7 @@ export function GameReviewPanel({
                 <div className="flex items-center gap-2 px-2 h-6">
                   <span className="flex-1 min-w-0 truncate text-gray-200">{t('review.accuracy')}</span>
                   {(['w', 'b'] as const).map((side) => (
-                    <span key={side} className="w-10 text-center font-mono tabular-nums text-gray-100">
+                    <span key={side} className="w-10 text-center font-display font-semibold tabular-nums text-gray-100">
                       {sides[side].accuracy === null ? '—' : sides[side].accuracy!.toFixed(1)}
                     </span>
                   ))}
@@ -172,7 +172,7 @@ export function GameReviewPanel({
                 <div className="flex items-center gap-2 px-2 h-6 mb-1" title={t(isRatingAnchored ? 'review.ratingHintRated' : 'review.ratingHint')}>
                   <span className="flex-1 min-w-0 truncate text-gray-200">{t('review.rating')}</span>
                   {(['w', 'b'] as const).map((side) => (
-                    <span key={side} className="w-10 text-center font-mono tabular-nums text-gray-100">
+                    <span key={side} className="w-10 text-center font-display font-semibold tabular-nums text-gray-100">
                       {sides[side].rating ?? '—'}
                     </span>
                   ))}

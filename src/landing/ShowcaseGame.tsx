@@ -3,7 +3,7 @@ import { Chessboard } from 'react-chessboard';
 import { Chess, Move } from 'chess.js';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
-import { MOVE_CLASS_META, MoveClassBadge } from '../components/MoveClassBadge';
+import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from '../components/QuakeBoard';
 import { moveFxContext } from '../fx/context';
 import { navigationIntensity, ShownMove } from '../fx/navigation';
@@ -146,7 +146,7 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
         {moveClass && (
           <>
             <MoveClassBadge moveClass={moveClass} size={18} />
-            <span style={{ color: MOVE_CLASS_META[moveClass].color }}>{t(MOVE_CLASS_META[moveClass].label)}</span>
+            <span style={{ color: moveClassTextColor(moveClass) }}>{t(MOVE_CLASS_META[moveClass].label)}</span>
           </>
         )}
       </p>

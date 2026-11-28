@@ -41,7 +41,7 @@ export function App() {
     <div className="min-h-screen bg-gray-900 text-gray-100">
       <header className="border-b border-gray-800 bg-gray-900/95 sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-4">
-          <span className="font-semibold">♟ Chess Analyzer · админка</span>
+          <span className="font-semibold">Checkblade · админка</span>
           <nav className="flex gap-1 p-0.5 bg-gray-800 rounded-lg">
             <button className={tabClass(tab === 'seo')} onClick={() => setTab('seo')}>
               SEO

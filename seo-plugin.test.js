@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadSeoConfig, migratePages, PAGES, renderPage } from "./seo-plugin.js";
+import { loadSeoConfig, localizedAlt, migratePages, pageFile, PAGES, renderPage } from "./seo-plugin.js";
 
 // The real template, as the build fills it
 const TEMPLATE = readFileSync(new URL("./index.html", import.meta.url), "utf8");
@@ -47,6 +47,11 @@ describe("loadSeoConfig", () => {
     expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile"]);
   });
 
+  it("an og:image alt saved as one string stays the English one; the other languages take the defaults", () => {
+    expect(localizedAlt("Old alt", defaults.ogImageAlt)).toEqual({ ...defaults.ogImageAlt, en: "Old alt" });
+    expect(localizedAlt({ ru: "Своя" }, defaults.ogImageAlt)).toEqual({ ...defaults.ogImageAlt, ru: "Своя" });
+  });
+
   it("falls back to the defaults when the server fails, without failing the build", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 502 })));
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -63,6 +68,8 @@ describe("renderPage", () => {
     const play = defaults.pages.play.en;
     expect(html).toContain(`<title>${play.title.replace(/&/g, "&amp;")}</title>`);
     expect(html).toContain('<link rel="canonical" href="https://chess.example.test/play" />');
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<meta property="og:image" content="https://chess.example.test/og-image.png" />');
     expect(html).toContain('hreflang="ru" href="https://chess.example.test/play?lang=ru"');
     expect(html).not.toMatch(/__SEO_|%SITE_URL%|SITE_URL:START|<!-- SEO:/);
   });
@@ -71,6 +78,25 @@ describe("renderPage", () => {
     const html = renderPage(TEMPLATE, "analysis", config, "https://chess.example.test");
     expect(html).toContain('<link rel="canonical" href="https://chess.example.test/analysis" />');
     expect(html).toContain(`<h1>${defaults.pages.analysis.en.heading}</h1>`);
+  });
+
+  it("a page in another language: its texts, lang, canonical, locale, og:image and noscript", () => {
+    const html = renderPage(TEMPLATE, "play", config, "https://chess.example.test", { lang: "ru" });
+    const play = defaults.pages.play.ru;
+    expect(html).toContain('<html lang="ru">');
+    expect(html).toContain(`<title>${play.title}</title>`);
+    expect(html).toContain(`<h1>${play.heading}</h1>`);
+    expect(html).toContain('<link rel="canonical" href="https://chess.example.test/play?lang=ru" />');
+    expect(html).toContain('<meta property="og:url" content="https://chess.example.test/play?lang=ru" />');
+    expect(html).toContain('<meta property="og:locale" content="ru_RU" />');
+    expect(html).toContain('<meta property="og:locale:alternate" content="en_US" />');
+    expect(html).not.toContain('og:locale:alternate" content="ru_RU"');
+    expect(html).toContain('<meta property="og:image" content="https://chess.example.test/og-image.ru.png" />');
+    expect(html).toContain(`content="${defaults.ogImageAlt.ru.replace(/"/g, "&quot;")}"`);
+    expect(html).toContain("Для работы Checkblade нужны JavaScript");
+    expect(html).not.toMatch(/__SEO_|%SITE_URL%|SITE_URL:START|<!-- SEO:/);
+    // The home page is index.html, the others their own name; languages other than English a suffix
+    expect([pageFile("home", "en"), pageFile("home", "zh"), pageFile("play", "ru")]).toEqual(["index.html", "index.zh.html", "play.ru.html"]);
   });
 
   it("drops the absolute-URL block without an address", () => {

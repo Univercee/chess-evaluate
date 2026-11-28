@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="brand.css" />
+    <style>
+      /* One template, many formats: ?layout=avatar|cover|post|square|video|og and the content below */
+      .lockup { height: 64px; display: block; }
+      .badge { display: inline-flex; align-items: center; gap: 14px; font-family: var(--display); font-weight: 700; }
+      .dot { width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 18px currentColor; background: currentColor; }
+    </style>
+  </head>
+  <body>
+    <div class="field"></div>
+    <main id="root"></main>
+    <script type="module">
+      const q = new URLSearchParams(location.search);
+      const layout = q.get('layout');
+      const W = Number(q.get('w')), H = Number(q.get('h'));
+      const root = document.getElementById('root');
+      const color = { brilliant: 'var(--brilliant)', only: 'var(--only)', blunder: 'var(--blunder-text)' }[q.get('kind')] ?? 'var(--glow)';
+      const esc = (s) => (s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+      const cut = (x, y, len, deg) => `<div class="cut" style="left:${x}px;top:${y}px;width:${len}px;transform:rotate(${deg}deg)"></div>`;
+      const frame = q.get('frame') ? `../social/_frames/${q.get('frame')}.png` : null;
+      // Chinese has no glyphs in the brand fonts: the stacks fall back to the system's CJK fonts
+      if (q.get('lang')) document.documentElement.lang = q.get('lang');
+      document.body.style.setProperty('--cell', `${Math.round(Math.min(W, H) / 8)}px`);
+
+      if (layout === 'avatar') {
+        // The mark alone, big, on the field
+        root.innerHTML = `<img src="../logo/mark-dark.svg" style="position:absolute;left:12%;top:10%;width:76%">`;
+      }
+
+      if (layout === 'cover') {
+        // VK cover 1920×768: everything important within the centre 1200 px (the mobile crop)
+        root.innerHTML = `
+          <div style="position:absolute;left:360px;top:0;width:1200px;height:${H}px;display:flex;align-items:center;gap:70px">
+            <div style="flex:1">
+              <img class="lockup" src="../logo/lockup-dark.svg" style="height:84px">
+              <p class="display" style="font-size:52px;margin-top:40px;max-width:640px">${esc(q.get('title'))}</p>
+              <p class="muted" style="font-size:26px;margin-top:22px;max-width:620px">${esc(q.get('text'))}</p>
+            </div>
+            <img class="frame" src="${frame}" style="height:560px">
+          </div>
+          ${cut(0, 744, 2100, -2.5)}`;
+      }
+
+      if (layout === 'post' || layout === 'square') {
+        // Move of the day: 1080×1350 (or 1080×1080): the class, the board at the moment, the move
+        const board = layout === 'post' ? 820 : 640;
+        root.innerHTML = `
+          <div style="position:absolute;inset:64px 70px;display:flex;flex-direction:column;align-items:center">
+            <div style="width:100%;display:flex;justify-content:space-between;align-items:center">
+              <img src="../logo/lockup-dark.svg" style="height:52px">
+              <span class="eyebrow" style="font-size:20px">${esc(q.get('eyebrow'))}</span>
+            </div>
+            <p class="badge" style="color:${color};font-size:${layout === 'post' ? 58 : 50}px;margin-top:${layout === 'post' ? 44 : 30}px"><span class="dot"></span>${esc(q.get('title'))}</p>
+            <img class="frame" src="${frame}" style="width:${board}px;margin-top:${layout === 'post' ? 36 : 26}px">
+            <p style="font-size:30px;margin-top:${layout === 'post' ? 36 : 24}px;text-align:center;max-width:900px;line-height:1.35">${esc(q.get('text'))}</p>
+            <p class="url" style="font-size:22px;margin-top:auto">${esc(q.get('url'))}</p>
+          </div>`;
+      }
+
+      if (layout === 'video') {
+        // Cover of a vertical video, 1080×1920: title on top, the moment in the middle
+        root.innerHTML = `
+          <div style="position:absolute;inset:120px 80px 140px;display:flex;flex-direction:column;align-items:center;text-align:center">
+            <img src="../logo/lockup-dark.svg" style="height:64px">
+            <p class="badge" style="color:${color};font-size:40px;margin-top:90px"><span class="dot"></span>${esc(q.get('eyebrow'))}</p>
+            <p class="display" style="font-size:96px;margin-top:30px">${esc(q.get('title'))}</p>
+            <img class="frame" src="${frame}" style="width:900px;margin-top:80px">
+            <p class="url" style="font-size:30px;margin-top:auto">${esc(q.get('url'))}</p>
+          </div>`;
+      }
+
+      if (layout === 'og') {
+        // Link preview 1200×630
+        root.innerHTML = `
+          <div style="position:absolute;inset:0 70px;display:flex;align-items:center;gap:56px">
+            <div style="flex:1">
+              <img src="../logo/lockup-dark.svg" style="height:60px">
+              <p class="display" style="font-size:54px;margin-top:34px">${esc(q.get('title'))}</p>
+              <p class="muted" style="font-size:24px;margin-top:20px">${esc(q.get('text'))}</p>
+            </div>
+            <img class="frame" src="${frame}" style="height:470px">
+          </div>
+          ${cut(0, 606, 1300, -1.5)}`;
+      }
+
+      // Signals the renderer that fonts and images are ready
+      await document.fonts.ready;
+      await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => (img.onload = img.onerror = r)))));
+      document.body.dataset.ready = '1';
+    </script>
+  </body>
+</html>

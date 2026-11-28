@@ -31,7 +31,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-900 p-4">
       <form onSubmit={submit} className="w-full max-w-sm bg-gray-800 rounded-lg p-6 flex flex-col gap-3 text-gray-100">
-        <h1 className="text-lg font-semibold">♟ Chess Analyzer · админка</h1>
+        <h1 className="text-lg font-semibold">Checkblade · админка</h1>
         <label className="flex flex-col gap-1 text-sm text-gray-400">
           Логин
           <input className={field} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />

@@ -10,12 +10,15 @@ interface IaidoSlashProps {
   flipped: boolean;
   /** Glow color (the class color) */
   color: string;
-  /** Squares of the moved pieces: the blade passes behind them, they aren't cut */
+  /** Squares of the moved pieces: the squares are cut, the blade passes behind the pieces */
   keep: string[];
 }
 
 /** How far the stroke runs past the board's edges, in squares */
 const OVERSHOOT = 0.6;
+/** The piece's outline within its square, roughly (half-axes in squares): the blade's hole */
+const PIECE_RX = 0.36;
+const PIECE_RY = 0.42;
 
 /**
  * The blade of the iaido effect (only move): after a beat of stillness a bright stroke crosses the
@@ -40,13 +43,15 @@ export function IaidoSlash({ boardWidth, from, to, flipped, color, keep }: Iaido
 
   return (
     <svg className="absolute z-[9] pointer-events-none overflow-visible" width={size} height={size} style={style} aria-hidden>
-      {/* Holes over the moved pieces' squares: the blade passes behind them */}
+      {/* Holes over the moved pieces (not their whole squares, which are cut): the blade passes behind them */}
       <defs>
         <mask id={maskId} maskUnits="userSpaceOnUse" x={0} y={0} width={size} height={size}>
           <rect width={size} height={size} fill="white" />
           {keep.map((square) => {
             const { col, row } = displayCell(square, flipped);
-            return <rect key={square} x={px(col)} y={px(row)} width={cell} height={cell} fill="black" />;
+            return (
+              <ellipse key={square} cx={px(col + 0.5)} cy={px(row + 0.52)} rx={cell * PIECE_RX} ry={cell * PIECE_RY} fill="black" />
+            );
           })}
         </mask>
       </defs>

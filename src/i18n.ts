@@ -2,7 +2,7 @@ import { getSeoConfig, PAGE_PATHS, pageForPath, SeoPage } from './seo';
 import { useSyncExternalStore } from 'react';
 
 const en = {
-  'app.title': 'Chess Analyzer',
+  'app.title': 'Checkblade',
   'app.language': 'Language',
   'player.white': 'White',
   'player.black': 'Black',
@@ -240,7 +240,7 @@ const en = {
 export type TranslationKey = keyof typeof en;
 
 const ru: Record<TranslationKey, string> = {
-  'app.title': 'Шахматный анализатор',
+  'app.title': 'Checkblade',
   'app.language': 'Язык',
   'player.white': 'Белые',
   'player.black': 'Чёрные',
@@ -476,7 +476,7 @@ const ru: Record<TranslationKey, string> = {
 };
 
 const zh: Record<TranslationKey, string> = {
-  'app.title': '国际象棋分析器',
+  'app.title': 'Checkblade',
   'app.language': '语言',
   'player.white': '白方',
   'player.black': '黑方',
@@ -775,6 +775,11 @@ function applyToDocument() {
     setMeta('meta[name="twitter:description"]', texts.description);
   }
   setMeta('meta[property="og:locale"]', OG_LOCALES[language]);
+  // The language's link preview image (og-image.png, og-image.ru.png…), as in the static HTML
+  for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) {
+    const current = document.head.querySelector(selector)?.getAttribute('content');
+    if (current) setMeta(selector, current.replace(/og-image(\.\w+)?\.png$/, language === 'en' ? 'og-image.png' : `og-image.${language}.png`));
+  }
 
   const url = new URL(location.href);
   if (language === 'en') url.searchParams.delete('lang');

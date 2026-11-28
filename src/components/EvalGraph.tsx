@@ -69,7 +69,7 @@ export function EvalGraph({ whiteWin, classes, currentMoveIndex, onJump, width, 
         x2={x(currentMoveIndex)}
         y1={0}
         y2={HEIGHT}
-        className="stroke-sky-400"
+        className="stroke-glow"
         strokeWidth={1.5}
       />
       {points.map((win, ply) => {

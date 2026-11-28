@@ -92,7 +92,7 @@ export function LanguageSwitcher({ className = '' }: LanguageSwitcherProps) {
             >
               <Flag language={code} />
               <span className="flex-1">{name}</span>
-              {language === code && <Check className="w-4 h-4 text-amber-500" />}
+              {language === code && <Check className="w-4 h-4 text-glow" />}
             </button>
           ))}
         </div>
