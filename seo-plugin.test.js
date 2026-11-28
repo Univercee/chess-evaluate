@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadSeoConfig, renderPage } from "./seo-plugin.js";
+
+// The real template, as the build fills it
+const TEMPLATE = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const defaults = JSON.parse(readFileSync(new URL("./seo.defaults.json", import.meta.url), "utf8"));
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("loadSeoConfig", () => {
+  it("uses seo.defaults.json without an admin server", async () => {
+    const config = await loadSeoConfig("");
+    expect(config.pages.home.en.title).toBe(defaults.pages.home.en.title);
+  });
+
+  it("takes the server's settings and fills what they lack from the defaults", async () => {
+    const fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ metrika: "123", verification: { google: "g-code" }, pages: { play: { ru: { title: "Своя" } } } }),
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const config = await loadSeoConfig("https://admin.example.test/");
+    expect(fetch).toHaveBeenCalledWith("https://admin.example.test/api/seo", expect.anything());
+    expect(config.metrika).toBe("123");
+    expect(config.verification).toEqual({ google: "g-code", yandex: defaults.verification.yandex });
+    expect(config.pages.play.ru.title).toBe("Своя");
+    // Fields the server didn't send, e.g. added since it was last saved
+    expect(config.pages.play.ru.heading).toBe(defaults.pages.play.ru.heading);
+    expect(config.pages.home.en).toEqual(defaults.pages.home.en);
+  });
+
+  it("falls back to the defaults when the server fails, without failing the build", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 502 })));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const config = await loadSeoConfig("https://admin.example.test");
+    expect(config.pages.home.en.title).toBe(defaults.pages.home.en.title);
+  });
+});
+
+describe("renderPage", () => {
+  const config = { ...defaults, verification: { google: "g-code", yandex: "" } };
+
+  it("fills the page's texts and keeps absolute-URL tags with a site address", () => {
+    const html = renderPage(TEMPLATE, "play", config, "https://chess.example.test");
+    const play = defaults.pages.play.en;
+    expect(html).toContain(`<title>${play.title.replace(/&/g, "&amp;")}</title>`);
+    expect(html).toContain('<link rel="canonical" href="https://chess.example.test/play" />');
+    expect(html).toContain('hreflang="ru" href="https://chess.example.test/play?lang=ru"');
+    expect(html).not.toMatch(/__SEO_|%SITE_URL%|SITE_URL:START|<!-- SEO:/);
+  });
+
+  it("drops the absolute-URL block without an address", () => {
+    const html = renderPage(TEMPLATE, "home", config, "");
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).not.toContain("hreflang");
+  });
+
+  it("puts the h1, intro and text into the page for crawlers", () => {
+    const html = renderPage(TEMPLATE, "profile", config, "");
+    const profile = defaults.pages.profile.en;
+    expect(html).toContain(`<h1>${profile.heading}</h1>`);
+    expect(html).toContain("<h2>");
+    expect(html).toContain("<li>");
+  });
+
+  it("adds verification tags that are set, and noindex when asked or when indexing is off", () => {
+    const html = renderPage(TEMPLATE, "home", config, "");
+    expect(html).toContain('<meta name="google-site-verification" content="g-code" />');
+    expect(html).not.toContain("yandex-verification");
+    expect(html).not.toContain('name="robots"');
+    expect(renderPage(TEMPLATE, "home", config, "", { noindex: true })).toContain('<meta name="robots" content="noindex" />');
+    expect(renderPage(TEMPLATE, "home", { ...config, indexing: false }, "")).toContain('content="noindex"');
+  });
+
+  it("embeds the config for the app, safe inside <script>", () => {
+    const hostile = structuredClone(config);
+    hostile.pages.home.en.text = "</script><script>alert(1)</script>";
+    hostile.pages.home.en.heading = '<img src=x onerror="alert(1)">';
+    const html = renderPage(TEMPLATE, "home", hostile, "");
+    expect(html).not.toContain("</script><script>alert(1)");
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;img src=x");
+    const embedded = JSON.parse(html.match(/<script type="application\/json" id="seo-config">(.*?)<\/script>/s)[1]);
+    expect(embedded.pages.home.en.text).toBe("</script><script>alert(1)</script>");
+  });
+});

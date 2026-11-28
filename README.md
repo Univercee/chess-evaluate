@@ -33,9 +33,13 @@ Requires Node.js 20 or later.
 ```bash
 npm install
 npm run dev        # dev server on http://localhost:3000
-npm run typecheck  # TypeScript check (there is no test suite)
+npm run typecheck  # TypeScript check
+npm test           # unit tests (Vitest)
+npm run test:e2e   # browser tests (Playwright); first run: npx playwright install chromium
 npm run build      # production build in dist/
 ```
+
+The admin server has its own tests: `cd server && npm test`. CI runs all of them on every pull request and before every deploy.
 
 The Stockfish engine files are included in `public/stockfish/` (see its README for versions and licenses).
 

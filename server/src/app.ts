@@ -11,12 +11,12 @@ import { getSeo, saveSeo, seoSchema } from './seo.js';
 import { GithubError, listDeploys, startDeploy } from './github.js';
 import { ensureGoals, getStats, MetrikaError } from './metrika.js';
 
-type AppConfig = Config & { seoDefaultsFile: string; adminDir: string };
+export type AppConfig = Config & { seoDefaultsFile: string; adminDir: string };
 
 /** The HTTP server: public SEO endpoint, admin API and the admin panel's static files */
-export async function buildApp(config: AppConfig, db: Db): Promise<FastifyInstance> {
-  // Behind Caddy: the client IP (for login rate limits) comes from X-Forwarded-For
-  const app = Fastify({ logger: { level: 'info' }, trustProxy: true, bodyLimit: 256 * 1024 });
+export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }: { logLevel?: string } = {}): Promise<FastifyInstance> {
+  // Behind a reverse proxy (nginx, Caddy): the client IP (for login rate limits) comes from X-Forwarded-For
+  const app = Fastify({ logger: { level: logLevel }, trustProxy: true, bodyLimit: 256 * 1024 });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
 

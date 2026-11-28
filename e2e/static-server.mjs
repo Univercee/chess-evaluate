@@ -1,0 +1,41 @@
+// Serves the built site (dist/) for the E2E tests the way nginx does on the server
+// (deploy/nginx-site.conf): a file, else "<path>.html" (/play → play.html), else 404.html with 404.
+// Usage: node e2e/static-server.mjs <dir> <port>
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { createServer } from "node:http";
+import { extname, join, normalize, resolve } from "node:path";
+
+const root = resolve(process.argv[2] ?? "dist");
+const port = Number(process.argv[3] ?? 4319);
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".wasm": "application/wasm",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml",
+  ".md": "text/plain; charset=utf-8",
+};
+
+const isFile = (path) => existsSync(path) && statSync(path).isFile();
+
+function send(res, path, status = 200) {
+  res.writeHead(status, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });
+  createReadStream(path).pipe(res);
+}
+
+createServer((req, res) => {
+  const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  // Stay inside the root
+  const path = normalize(join(root, pathname));
+  if (!path.startsWith(root)) return send(res, join(root, "404.html"), 404);
+  for (const candidate of [path, `${path}.html`, join(path, "index.html")]) {
+    if (isFile(candidate)) return send(res, candidate);
+  }
+  send(res, join(root, "404.html"), 404);
+}).listen(port, "127.0.0.1", () => console.log(`Serving ${root} on http://127.0.0.1:${port}`));

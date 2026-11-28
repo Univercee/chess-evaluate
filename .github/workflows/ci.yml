@@ -42,3 +42,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+
+  # Unit tests (site, admin API) and E2E in the browser
+  tests:
+    uses: ./.github/workflows/tests.yml

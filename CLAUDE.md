@@ -7,7 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 npm run dev        # Vite dev server on port 3000 (strictPort, host 0.0.0.0)
 npm run build      # Production build
-npm run typecheck  # tsc --noEmit — the only automated check
+npm run typecheck  # tsc --noEmit (tests included)
+npm test           # unit tests (Vitest), ~1 s
+npm run test:watch
+npm run test:e2e   # E2E (Playwright): builds the site and the admin server, starts them on :4319 / :8091
 docker compose up -d   # nginx image serving the build on :8080
 docker compose --profile admin up -d --build   # + admin server and Caddy (HTTPS), needs server/.env
 
@@ -15,7 +18,8 @@ cd server
 npm run dev          # admin API on :8080 (tsx watch, reads server/.env; COOKIE_SECURE=false for http)
 npm run dev:admin    # admin panel on :5174, /api proxied to :8080
 npm run build        # API → dist/, admin panel → dist-admin/
-npm run typecheck    # API and admin panel
+npm run typecheck    # API, tests and admin panel
+npm test             # admin API tests (Vitest)
 npm run hash-password  # argon2 hash for ADMIN_PASSWORD_HASH
 ```
 
@@ -52,7 +56,10 @@ The app reads that config through `src/seo.ts`: `applyToDocument` in `src/i18n.t
   - That compose file has no Caddy and publishes `127.0.0.1:8081` for nginx (`deploy/nginx-admin.conf`). The server's `.env` lives next to it and is never written by CI.
 - The root `docker-compose.yml` (site in nginx on :8080, `--profile admin` adds the admin server and Caddy) is for local runs or a server without its own web server; no workflow deploys it.
 
-There is no test runner and no linter configured. Verify changes with `npm run typecheck`, then check them manually in the browser.
+**Tests** (no linter is configured). They run in CI and gate both deploys on pushes (`tests.yml`, a reusable workflow called by `ci.yml`, `deploy-site.yml` and `deploy-admin.yml`; a manual run or "Publish" skips them). Verify a change with `npm run typecheck` and `npm test`, run `npm run test:e2e` for anything a user does in the browser, and add tests with new logic.
+- **Unit tests** (`vitest.config.ts`, separate from `vite.config.js`, which loads the SEO config over the network): `src/**/*.test.ts` next to the code, plus `seo-plugin.test.js`. Node environment, explicit `import { describe, it, expect } from 'vitest'`; the root `tsc` typechecks them. Move classification tests use real positions with hand-made engine lines (`PositionEval`), so each rule is tested on its own. The opening tests use the real tables. The Play screen's clock rules live in `src/play/game.ts` (pure, tested); `PlayScreen` keeps a `PlayGame` in state.
+- **Admin API tests** (`server/test/`, outside `src` so they aren't built; `server/tsconfig.test.json` typechecks them): `makeApp()` builds the app on a fresh SQLite database in a temp folder and calls it with `app.inject()`. GitHub and Metrica are faked with `fakeFetch` (`vi.stubGlobal('fetch', …)`); `buildApp(…, { logLevel: 'silent' })`.
+- **E2E** (`playwright.config.ts`, `e2e/`): the site is built without the admin server (`ADMIN_API_URL=''`) and served by `e2e/static-server.mjs`, which behaves like nginx (`/play` → `play.html`, other paths 404 with `404.html`), on :4319; the admin server (built, test-only password hash in `e2e/fixtures.ts`, temp database) on :8091. Pasted PGN/FEN only, no Chess.com/Lichess. The analysis board stays in the page while hidden, so on `/play` use `:visible` locators; moves on the board need a stepped mouse drag (`page.mouse`), as it uses HTML5 drag and drop. Text matches are substrings by default and the SEO text repeats many UI words: use `exact: true`. Run `npx playwright install chromium` once.
 
 ## Architecture
 

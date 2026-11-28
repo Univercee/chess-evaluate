@@ -22,7 +22,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Tests gate the deploy on pushes. A manual run or "Publish" in the admin panel skips them: that code
+  # was already tested when it was pushed, and publishing SEO changes stays quick
+  tests:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: tests
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.image.outputs.name }}
