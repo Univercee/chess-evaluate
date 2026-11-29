@@ -96,6 +96,8 @@ const options = z
     tiktokComments: z.boolean().optional(),
     tiktokDuet: z.boolean().optional(),
     tiktokStitch: z.boolean().optional(),
+    tiktokBrandOrganic: z.boolean().optional(),
+    tiktokBrandContent: z.boolean().optional(),
   })
   .default({});
 
@@ -157,6 +159,9 @@ function validate(db: Db, settings: SocialSettings, input: z.output<typeof postI
     if (!media || !isVideo(media.type)) throw fail(`${KIND_NAMES[kind]}: нужен видеофайл`);
     if (networks.includes('youtube') && !title) throw fail('YouTube: нужно название');
     if (networks.includes('tiktok') && !input.options.tiktokPrivacy) throw fail('TikTok: выберите, кто увидит видео');
+    if (networks.includes('tiktok') && input.options.tiktokBrandContent && input.options.tiktokPrivacy === 'SELF_ONLY') {
+      throw fail('TikTok: брендированный контент нельзя опубликовать с видимостью «Только я»');
+    }
   }
   if (cover && (kind !== 'video' || isVideo(cover.type))) throw fail('Обложка — это фото, и только для «Видео»');
   if (networks.includes('telegram') && media && media.size > TELEGRAM_MAX_BYTES) {

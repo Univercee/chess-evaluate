@@ -14,6 +14,13 @@ export interface PostOptions {
   tiktokComments?: boolean;
   tiktokDuet?: boolean;
   tiktokStitch?: boolean;
+  /**
+   * Commercial content disclosure, required by TikTok's posting rules: promoting the creator's own
+   * business (labelled "Promotional content") or a paid partnership with a brand ("Paid
+   * partnership", which can't be private)
+   */
+  tiktokBrandOrganic?: boolean;
+  tiktokBrandContent?: boolean;
 }
 
 export interface Publication {

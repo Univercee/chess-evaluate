@@ -572,7 +572,28 @@ function videoWarnings(kind: Kind, media: MediaRecord, networks: Network[], crea
   return warnings;
 }
 
-function TikTokOptions({ options, setOptions, creator, error }: { options: PostOptions; setOptions: (o: PostOptions) => void; creator: CreatorInfo | null; error: string | null }) {
+/** What TikTok will label the video with, from the disclosure choices (null: not disclosed) */
+function disclosureLabel(options: PostOptions): string | null {
+  if (options.tiktokBrandContent) return '«Paid partnership» (оплаченное партнёрство)';
+  if (options.tiktokBrandOrganic) return '«Promotional content» (продвижение)';
+  return null;
+}
+
+function TikTokOptions({
+  options,
+  setOptions,
+  creator,
+  error,
+  disclose,
+  setDisclose,
+}: {
+  options: PostOptions;
+  setOptions: (o: PostOptions) => void;
+  creator: CreatorInfo | null;
+  error: string | null;
+  disclose: boolean;
+  setDisclose: (on: boolean) => void;
+}) {
   if (error) return <p className="text-xs text-red-400">{error}</p>;
   if (!creator) return <p className="text-xs text-gray-400">TikTok: загрузка настроек аккаунта…</p>;
   const toggle = (key: 'tiktokComments' | 'tiktokDuet' | 'tiktokStitch', disabled: boolean, label: string) => (
@@ -592,8 +613,10 @@ function TikTokOptions({ options, setOptions, creator, error }: { options: PostO
           <select className={inline} value={options.tiktokPrivacy ?? ''} onChange={(e) => setOptions({ ...options, tiktokPrivacy: e.target.value || undefined })}>
             <option value="">— выберите —</option>
             {creator.privacyOptions.map((p) => (
-              <option key={p} value={p}>
+              // Branded content can't be private (TikTok's rule)
+              <option key={p} value={p} disabled={p === 'SELF_ONLY' && !!options.tiktokBrandContent}>
                 {TIKTOK_PRIVACY[p] ?? p}
+                {p === 'SELF_ONLY' && options.tiktokBrandContent ? ' (недоступно для брендированного контента)' : ''}
               </option>
             ))}
           </select>
@@ -602,7 +625,50 @@ function TikTokOptions({ options, setOptions, creator, error }: { options: PostO
         {toggle('tiktokDuet', creator.duetDisabled, 'Дуэты')}
         {toggle('tiktokStitch', creator.stitchDisabled, 'Склейки')}
       </div>
-      <span className="text-xs text-gray-500">Публикуя, вы соглашаетесь с Music Usage Confirmation TikTok.</span>
+      {/* Commercial content disclosure, as TikTok's posting rules require */}
+      <div className="flex flex-col gap-1.5 border-t border-gray-700 pt-2">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={disclose}
+            onChange={(e) => {
+              setDisclose(e.target.checked);
+              if (!e.target.checked) setOptions({ ...options, tiktokBrandOrganic: false, tiktokBrandContent: false });
+            }}
+          />
+          Раскрыть коммерческий контент (Disclose video content)
+        </label>
+        {disclose && (
+          <div className="flex flex-col gap-1 pl-6">
+            <span className="text-xs text-gray-400">Отметьте, что продвигает видео. Можно оба варианта.</span>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={!!options.tiktokBrandOrganic} onChange={(e) => setOptions({ ...options, tiktokBrandOrganic: e.target.checked })} />
+              Ваш бренд (Your brand) — вы продвигаете себя или свой бизнес
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={!!options.tiktokBrandContent}
+                onChange={(e) =>
+                  setOptions({
+                    ...options,
+                    tiktokBrandContent: e.target.checked,
+                    // Branded content can't stay private
+                    tiktokPrivacy: e.target.checked && options.tiktokPrivacy === 'SELF_ONLY' ? undefined : options.tiktokPrivacy,
+                  })
+                }
+              />
+              Брендированный контент (Branded content) — оплаченное сотрудничество с брендом
+            </label>
+            {disclosureLabel(options) && <span className="text-xs text-amber-300">Видео получит пометку {disclosureLabel(options)}.</span>}
+          </div>
+        )}
+      </div>
+      <span className="text-xs text-gray-500">
+        {options.tiktokBrandContent
+          ? "Публикуя, вы соглашаетесь с Branded Content Policy и Music Usage Confirmation TikTok (By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation)."
+          : "Публикуя, вы соглашаетесь с Music Usage Confirmation TikTok (By posting, you agree to TikTok's Music Usage Confirmation)."}
+      </span>
     </div>
   );
 }
@@ -622,6 +688,7 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
   const [cover, setCover] = useState<MediaRecord | null>(null);
   const [options, setOptions] = useState<PostOptions>({ youtubePrivacy: 'public' });
   const [creator, setCreator] = useState<CreatorInfo | null>(null);
+  const [disclose, setDisclose] = useState(false);
   const [creatorError, setCreatorError] = useState<string | null>(null);
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [at, setAt] = useState(inAnHour);
@@ -659,6 +726,7 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
     kind === 'post' && networks.includes('instagram') && !media && 'Instagram: нужно фото',
     kind !== 'post' && networks.includes('youtube') && !title.trim() && 'YouTube: нужно название',
     tiktok && !options.tiktokPrivacy && 'TikTok: выберите, кто увидит',
+    tiktok && disclose && !options.tiktokBrandOrganic && !options.tiktokBrandContent && 'TikTok: отметьте, что продвигает видео',
     counters.some((c) => c.length > c.limit) && 'текст длиннее лимита',
   ].filter(Boolean) as string[];
 
@@ -755,7 +823,7 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
           <span className="text-xs text-gray-500">Пока Google не проверил проект, видео будут ограниченными</span>
         </label>
       )}
-      {kind === 'short' && tiktok && <TikTokOptions options={options} setOptions={setOptions} creator={creator} error={creatorError} />}
+      {kind === 'short' && tiktok && <TikTokOptions options={options} setOptions={setOptions} creator={creator} error={creatorError} disclose={disclose} setDisclose={setDisclose} />}
 
       <div className="flex flex-wrap items-center gap-4 text-sm">
         <label className="flex items-center gap-2">

@@ -152,6 +152,10 @@ describe('social: what each kind accepts', () => {
       expect(await error({ kind: 'video', title: 'T', networks: ['youtube'] })).toContain('нужен видеофайл');
       expect(await error({ kind: 'video', networks: ['youtube'], mediaId: video.id })).toBe('YouTube: нужно название');
       expect(await error({ kind: 'short', networks: ['tiktok'], mediaId: video.id })).toBe('TikTok: выберите, кто увидит видео');
+      // Branded content can't be private
+      expect(await error({ kind: 'short', networks: ['tiktok'], mediaId: video.id, options: { tiktokPrivacy: 'SELF_ONLY', tiktokBrandContent: true } })).toContain(
+        'брендированный контент'
+      );
       expect(await error({ kind: 'post', text: 'hi', networks: ['instagram'] })).toBe('Instagram: к посту нужно фото');
       expect(await error({ kind: 'post', text: 'hi', networks: ['instagram'], mediaId: png.id })).toContain('только JPEG');
       expect(await error({ kind: 'post', text: 'x'.repeat(1100), networks: ['telegram'], mediaId: jpeg.id })).toContain('1024');
@@ -251,7 +255,7 @@ describe('social: publishing', () => {
     const { upload, post, posts, settings, db, close } = await setup(fake, ['tiktok', 'youtube']);
     try {
       const video = (await upload('video/mp4', Buffer.alloc(2000), 'short.mp4', { 'x-media-duration': '30' })).json();
-      const response = await post({ kind: 'short', title: 'Зевок 9...b5', text: 'Разберите свою партию', mediaId: video.id, networks: ['tiktok', 'youtube'], options: { tiktokPrivacy: 'SELF_ONLY' } });
+      const response = await post({ kind: 'short', title: 'Зевок 9...b5', text: 'Разберите свою партию', mediaId: video.id, networks: ['tiktok', 'youtube'], options: { tiktokPrivacy: 'SELF_ONLY', tiktokBrandOrganic: true } });
       expect(response.statusCode).toBe(200);
       let [result] = await posts();
       expect(result.targets.tiktok).toMatchObject({ status: 'processing', ref: 'p1' });
@@ -261,7 +265,7 @@ describe('social: publishing', () => {
       expect(JSON.parse(String(start.init.body)).snippet.title).toBe('Зевок 9...b5 #Shorts');
       const init = JSON.parse(String(fake.calls.find((c) => c.url.endsWith('/video/init/'))!.init.body));
       expect(init).toMatchObject({
-        post_info: { title: 'Зевок 9...b5\n\nРазберите свою партию', privacy_level: 'SELF_ONLY', disable_duet: true },
+        post_info: { title: 'Зевок 9...b5\n\nРазберите свою партию', privacy_level: 'SELF_ONLY', disable_duet: true, brand_organic_toggle: true, brand_content_toggle: false },
         source_info: { source: 'FILE_UPLOAD', video_size: 2000, chunk_size: 2000, total_chunk_count: 1 },
       });
 

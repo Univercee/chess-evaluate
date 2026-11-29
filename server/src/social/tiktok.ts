@@ -172,6 +172,9 @@ export const tiktokAdapter: Adapter = {
         disable_comment: info.commentDisabled || options.tiktokComments === false,
         disable_duet: info.duetDisabled || options.tiktokDuet === false,
         disable_stitch: info.stitchDisabled || options.tiktokStitch === false,
+        // Commercial content disclosure: TikTok labels the video accordingly
+        brand_organic_toggle: options.tiktokBrandOrganic === true,
+        brand_content_toggle: options.tiktokBrandContent === true,
       },
       source_info: { source: 'FILE_UPLOAD', video_size: media.size, chunk_size: chunkSize, total_chunk_count: count },
     });
