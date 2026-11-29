@@ -6,7 +6,7 @@ Checkblade — анимированный разбор шахматных пар
 
 - `book/00-brand.md` — главное: правила стиля, имя, логотип, цвет, шрифты, движение, голос.
 - `book/01-name.md` — выбор имени, проверенные домены и @-имена, что осталось сделать владельцу.
-- `book/02-social.md` — Telegram и VK: названия, описания, закреп, подписи к постам.
+- `book/02-social.md` — Telegram, VK, YouTube, TikTok, Instagram: названия, описания, закреп, подписи к постам.
 - `book/03-video.md` — сценарии трёх роликов, описания, хэштеги, перевод в MP4.
 - `book/04-content-plan.md` — контент-план на 4 недели.
 - `book/05-site.md` — что поменять на сайте при переоформлении.
@@ -20,6 +20,6 @@ Checkblade — анимированный разбор шахматных пар
 | `logo/*.svg` | знак, надпись, горизонтальный логотип (тёмный, светлый, моно), иконка, фавикон | `python brand/tools/make_logo.py` (нужен `fonttools`) |
 | `fonts/` | Tektur и Manrope (OFL 1.1, лицензии рядом) | скачаны из github.com/google/fonts |
 | `templates/` | `brand.css` (токены) и `social.html` (один шаблон на все форматы, `?layout=…`) | — |
-| `social/` | картинки Telegram, VK, обложки и ролики WebM, og-картинка; `_frames/` — кадры доски с сайта | `npm run build && node brand/render.mjs` (`images` — без роликов) |
+| `social/` | аватары и обложки Telegram, VK, YouTube, TikTok, Instagram, картинки постов, обложки и ролики WebM, og-картинка; `_frames/` — кадры доски с сайта | `npm run build && node brand/render.mjs` (`images` — без роликов) |
 
 `render.mjs` поднимает собранный сайт на порту 4331, снимает партию Морфи с главной страницы (настоящие эффекты), рендерит шаблоны через Playwright и записывает ролики 1080×1920. ffmpeg не нужен; MP4 — командой из `book/03-video.md`.

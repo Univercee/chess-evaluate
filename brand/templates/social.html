@@ -45,6 +45,35 @@
           ${cut(0, 744, 2100, -2.5)}`;
       }
 
+      if (layout === 'banner') {
+        // YouTube channel art 2560×1440: TVs show all of it, desktops a 2560×423 band through the
+        // middle, phones only the centre 1546×423, so everything that matters is in that box
+        const safe = { x: (W - 1546) / 2, y: (H - 423) / 2 };
+        // Laid out like the VK cover: the text block on the left, the board on the right, the cut
+        // rising from the bottom left under the board
+        root.innerHTML = `
+          <div style="position:absolute;left:${safe.x}px;top:${safe.y}px;width:1546px;height:423px;display:flex;align-items:center;justify-content:center;gap:70px">
+            <div style="width:600px">
+              <img class="lockup" src="../logo/lockup-dark.svg" style="height:70px">
+              <p class="display" style="font-size:50px;margin-top:30px">${esc(q.get('title'))}</p>
+              <p class="muted" style="font-size:24px;margin-top:18px;line-height:1.4">${esc(q.get('text'))}</p>
+            </div>
+            <img class="frame" src="${frame}" style="height:423px">
+          </div>
+          ${cut(0, safe.y + 530, 2700, -2.5)}`;
+      }
+
+      if (layout === 'highlight') {
+        // Instagram highlight cover 1080×1920, shown cropped to a circle in its middle: one disc
+        // in the class colour with its symbol (or the mark), like the site's move badges
+        // The disc takes the badge's colour: blunder red is darker than its text colour
+        const c = q.get('kind') === 'blunder' ? 'var(--blunder)' : color;
+        const disc = q.get('symbol')
+          ? `<div style="width:520px;height:520px;border-radius:50%;background:radial-gradient(circle at 35% 30%, color-mix(in srgb, ${c} 70%, white), ${c} 55%, color-mix(in srgb, ${c} 60%, black));box-shadow:0 0 90px ${c};display:flex;align-items:center;justify-content:center;font:800 230px/1 var(--display);color:var(--paper);letter-spacing:-0.04em">${esc(q.get('symbol'))}</div>`
+          : `<img src="../logo/mark-dark.svg" style="width:640px">`;
+        root.innerHTML = `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">${disc}</div>`;
+      }
+
       if (layout === 'post' || layout === 'square') {
         // Move of the day: 1080×1350 (or 1080×1080): the class, the board at the moment, the move
         const board = layout === 'post' ? 820 : 640;

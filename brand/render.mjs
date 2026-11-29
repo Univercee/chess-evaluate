@@ -69,6 +69,23 @@ async function captureFrames(browser) {
 const IMAGES = [
   { file: "telegram/avatar.png", w: 640, h: 640, layout: "avatar" },
   { file: "vk/avatar.png", w: 400, h: 400, layout: "avatar" },
+  { file: "youtube/avatar.png", w: 800, h: 800, layout: "avatar" },
+  { file: "tiktok/avatar.png", w: 720, h: 720, layout: "avatar" },
+  { file: "instagram/avatar.png", w: 1080, h: 1080, layout: "avatar" },
+  {
+    file: "youtube/banner.png",
+    w: 2560,
+    h: 1440,
+    layout: "banner",
+    // 17.Rd8#, the Opera Game's last move: the only move, the iaido cut
+    frame: "only",
+    title: "Анимированный разбор шахматных партий",
+    text: "Импорт с Chess.com и Lichess, Stockfish в браузере, каждый ход с оценкой",
+  },
+  // Instagram highlights: move of the day, brilliant moves, blunders
+  { file: "instagram/highlight-day.png", w: 1080, h: 1920, layout: "highlight" },
+  { file: "instagram/highlight-brilliant.png", w: 1080, h: 1920, layout: "highlight", kind: "brilliant", symbol: "!!" },
+  { file: "instagram/highlight-blunder.png", w: 1080, h: 1920, layout: "highlight", kind: "blunder", symbol: "??" },
   {
     file: "vk/cover.png",
     w: 1920,
