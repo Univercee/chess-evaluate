@@ -1,5 +1,6 @@
 import { getSeoConfig, PAGE_PATHS, pageForPath, SeoPage } from './seo';
 import { useSyncExternalStore } from 'react';
+import { languageFromBrowser } from './languageDetect';
 
 const en = {
   'app.title': 'Checkblade',
@@ -728,7 +729,8 @@ const STORAGE_KEY = 'language';
 
 /**
  * ?lang= in the URL first (each language has its own URL for hreflang), then the saved
- * choice, then the browser locale, falling back to English
+ * choice, then the browser's preferred languages in order, falling back to Russian
+ * (languageFromBrowser)
  */
 function detectLanguage(): Language {
   const fromUrl = new URLSearchParams(location.search).get('lang');
@@ -739,10 +741,7 @@ function detectLanguage(): Language {
   } catch {
     // Storage may be unavailable (private mode, blocked site data)
   }
-  const browser = navigator.language?.toLowerCase() ?? '';
-  if (browser.startsWith('ru')) return 'ru';
-  if (browser.startsWith('zh')) return 'zh';
-  return 'en';
+  return languageFromBrowser(navigator.languages?.length ? navigator.languages : [navigator.language ?? '']);
 }
 
 let language = detectLanguage();

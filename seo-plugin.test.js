@@ -71,6 +71,7 @@ describe("renderPage", () => {
     expect(html).toContain('<html lang="en">');
     expect(html).toContain('<meta property="og:image" content="https://chess.example.test/og-image.png" />');
     expect(html).toContain('hreflang="ru" href="https://chess.example.test/play?lang=ru"');
+    expect(html).toContain('hreflang="x-default" href="https://chess.example.test/play?lang=ru"');
     expect(html).not.toMatch(/__SEO_|%SITE_URL%|SITE_URL:START|<!-- SEO:/);
   });
 

@@ -217,7 +217,8 @@ function sitemap(siteUrl) {
   const urls = Object.keys(PAGES).flatMap((page) => {
     const alternates = [
       ...LANGUAGES.map((lang) => `<xhtml:link rel="alternate" hreflang="${lang}" href="${escapeHtml(pageUrl(siteUrl, page, lang))}"/>`),
-      `<xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(pageUrl(siteUrl, page))}"/>`,
+      // x-default: Russian, what visitors whose language the site lacks get (src/languageDetect.ts)
+      `<xhtml:link rel="alternate" hreflang="x-default" href="${escapeHtml(pageUrl(siteUrl, page, "ru"))}"/>`,
     ].join("\n    ");
     return LANGUAGES.map((lang) => `  <url>\n    <loc>${escapeHtml(pageUrl(siteUrl, page, lang))}</loc>\n    ${alternates}\n  </url>`);
   });
