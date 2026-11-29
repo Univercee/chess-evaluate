@@ -10,8 +10,20 @@ import { checkCredentials, createSession, deleteSession, requireSession, SESSION
 import { getSeo, saveSeo, seoSchema } from './seo.js';
 import { GithubError, listDeploys, startDeploy } from './github.js';
 import { ensureGoals, getStats, MetrikaError } from './metrika.js';
+import { SocialError } from './social/common.js';
+import { registerSocialRoutes } from './social/routes.js';
 
 export type AppConfig = Config & { seoDefaultsFile: string; adminDir: string };
+
+/** The social networks' settings (src/social/) from the server's */
+export function socialConfig(config: AppConfig) {
+  return {
+    telegram: { token: config.TELEGRAM_BOT_TOKEN, channel: config.TELEGRAM_CHANNEL },
+    vk: { token: config.VK_TOKEN, groupId: config.VK_GROUP_ID },
+    dataDir: config.DATA_DIR,
+    postizUrl: config.POSTIZ_URL.replace(/\/+$/, ''),
+  };
+}
 
 /** The HTTP server: public SEO endpoint, admin API and the admin panel's static files */
 export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }: { logLevel?: string } = {}): Promise<FastifyInstance> {
@@ -27,6 +39,7 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
     if (error instanceof GithubError || error instanceof MetrikaError) {
       return reply.code(error.status >= 500 ? error.status : 502).send({ error: error.message });
     }
+    if (error instanceof SocialError) return reply.code(error.status).send({ error: error.message });
     if (error instanceof z.ZodError) {
       return reply.code(400).send({ error: 'Неверные данные', issues: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
     }
@@ -73,6 +86,8 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
       publishing: !!(config.GITHUB_TOKEN && config.GITHUB_REPO),
       metrikaApi: !!config.YANDEX_METRIKA_TOKEN,
     }));
+
+    await registerSocialRoutes(admin, db, socialConfig(config));
 
     admin.get('/api/admin/seo', async () => getSeo(db, config.seoDefaultsFile));
 

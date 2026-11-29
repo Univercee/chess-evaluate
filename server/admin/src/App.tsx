@@ -2,18 +2,20 @@ import { useEffect, useState } from 'react';
 import { api, Me, setUnauthorizedHandler } from './api';
 import { Login } from './Login';
 import { SeoPage } from './SeoPage';
+import { SocialPage } from './SocialPage';
 import { StatsPage } from './StatsPage';
 
-type Tab = 'seo' | 'stats';
+type Tab = 'seo' | 'stats' | 'social';
+const TABS: Tab[] = ['seo', 'stats', 'social'];
 
-/** Admin panel: login, then SEO settings and statistics */
+/** Admin panel: login, then SEO settings, statistics and social networks */
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  // The tab is kept in the URL hash (#stats), so a reload stays on it
-  const [tab, setTabState] = useState<Tab>(() => (location.hash === '#stats' ? 'stats' : 'seo'));
+  // The tab is kept in the URL hash (#stats, #social), so a reload stays on it
+  const [tab, setTabState] = useState<Tab>(() => TABS.find((t) => t !== 'seo' && location.hash === `#${t}`) ?? 'seo');
   const setTab = (next: Tab) => {
     setTabState(next);
-    history.replaceState(null, '', next === 'stats' ? '#stats' : location.pathname);
+    history.replaceState(null, '', next === 'seo' ? location.pathname : `#${next}`);
   };
 
   const loadMe = () =>
@@ -49,6 +51,9 @@ export function App() {
             <button className={tabClass(tab === 'stats')} onClick={() => setTab('stats')}>
               Статистика
             </button>
+            <button className={tabClass(tab === 'social')} onClick={() => setTab('social')}>
+              Соцсети
+            </button>
           </nav>
           <span className="ml-auto text-sm text-gray-400">{me.user}</span>
           <button onClick={logout} className="text-sm text-gray-400 hover:text-white">
@@ -56,7 +61,9 @@ export function App() {
           </button>
         </div>
       </header>
-      <main className="max-w-6xl mx-auto px-4 py-6">{tab === 'seo' ? <SeoPage me={me} /> : <StatsPage />}</main>
+      <main className="max-w-6xl mx-auto px-4 py-6">
+        {tab === 'seo' ? <SeoPage me={me} /> : tab === 'stats' ? <StatsPage /> : <SocialPage />}
+      </main>
     </div>
   );
 }

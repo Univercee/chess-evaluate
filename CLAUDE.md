@@ -82,11 +82,19 @@ React 18 + TypeScript + Tailwind v4 (via `@tailwindcss/vite`, no config file). C
 - **Endpoints.**
   - Public `GET /api/seo`, read by the site's build.
   - Admin: `/api/admin/seo` (zod schema in `src/seo.ts`, the same shape as `seo.defaults.json`); `/publish` (GitHub `workflow_dispatch` of `deploy-site.yml` with a fine-grained token); `/deploys`; `/stats` (Metrica Reporting API, cached 10 min in `stats_cache`); `/metrika/goals` (creates the goals above through the Management API).
-  - Daily: expired sessions are purged and the database is backed up (7 kept).
+  - Social networks: `/api/admin/social/…` (`src/social/routes.ts`), see below.
+  - Daily: expired sessions are purged, the database is backed up (7 kept), post files older than 30 days that no unpublished post needs are removed, and the networks' subscriber counts are recorded. Every minute: scheduled posts whose time has come are published.
   - Docker health checks (site and admin) call `127.0.0.1`, not `localhost`: in Alpine `localhost` resolves to `::1` first, and the servers listen on IPv4 only.
 - **Admin panel** (`server/admin/`, Vite + React + Tailwind, Russian UI) is served by the server itself (`dist-admin`), so its code isn't in the public site. It has two parts:
   - SEO editor with length counters and search and social previews, plus "Save" and "Publish" with build status;
-  - statistics with recharts.
+  - statistics with recharts;
+  - social networks (`SocialPage.tsx`, tab `#social`).
+- **Social networks** (`server/src/social/`): Telegram and VK through their own APIs, YouTube, TikTok and Instagram in Postiz (a separate service, linked by `POSTIZ_URL`; `deploy/postiz/`: only our `compose.override.yml` over Postiz's official compose, which is cloned as its docs ask, plus `.env.example` and a Russian `README.md` with the setup of every network, and `deploy/nginx-postiz.conf`). Settings in `server/.env` (all optional; without them the tab says what to set): `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHANNEL` (a bot that is an administrator of the channel), `VK_TOKEN` (a community administrator's user token: a community token can't upload wall photos or read `stats.get`) + `VK_GROUP_ID`.
+  - Profile: Telegram title, description and photo (`setChat*`; unchanged fields aren't sent, Telegram rejects them); VK title, description, website and photo (`groups.edit`, `photos.saveOwnerPhoto`).
+  - Posts (`posts.ts`): one text with at most one photo or video, into the chosen networks, now or at a time. The queue is our own (the Bot API has no scheduled posts): each network has its own status (`scheduled`/`publishing`/`published`/`failed` with the link or the error), one network failing doesn't stop the others, retry re-runs only the failed ones, a post with anything published can't be deleted here. `publishDue` runs one at a time; "now" publishes in the background (a video upload outlasts the request). A restart marks cut-off publications failed (`markInterrupted`), since they may have gone out.
+  - Files: uploaded as the request body itself (`Content-Type` = the file's type, `X-File-Name` URI-encoded; JPEG/PNG/WebP/MP4/WebM, up to 50 MB, the Bot API's limit), kept in `DATA_DIR/media` (table `social_media`).
+  - Statistics (`stats.ts`): Telegram only has the subscriber count, so a daily snapshot (`social_snapshots`) draws its history; VK `stats.get` (reach, visitors, joins and leaves) and `wall.get` (views, likes, reposts), cached 10 min in `stats_cache`.
+  - Upstream errors are `SocialError` with Russian messages (a bad token, missing rights, an unconfigured network: 503). Tests (`server/test/social.test.ts`) fake both APIs with `fakeFetch`.
 
   Server API errors are Russian messages, as the panel shows them.
 

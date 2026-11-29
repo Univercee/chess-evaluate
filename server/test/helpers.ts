@@ -37,6 +37,11 @@ export async function makeApp(overrides: Partial<AppConfig> = {}, { adminPage = 
     GITHUB_REF: 'master',
     GITHUB_WORKFLOW: 'deploy-site.yml',
     YANDEX_METRIKA_TOKEN: '',
+    TELEGRAM_BOT_TOKEN: '',
+    TELEGRAM_CHANNEL: '',
+    VK_TOKEN: '',
+    VK_GROUP_ID: '',
+    POSTIZ_URL: '',
     SEO_DEFAULTS_FILE: undefined,
     seoDefaultsFile: SEO_DEFAULTS,
     adminDir,
@@ -49,7 +54,7 @@ export async function makeApp(overrides: Partial<AppConfig> = {}, { adminPage = 
     db.close();
     rmSync(dir, { recursive: true, force: true });
   };
-  return { app, db, close };
+  return { app, db, close, config };
 }
 
 /** Logs in and returns the Cookie header for the session */

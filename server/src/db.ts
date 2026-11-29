@@ -25,6 +25,29 @@ export function openDb(dataDir: string): Db {
       json TEXT NOT NULL,
       fetched_at INTEGER NOT NULL
     );
+    -- Social networks (src/social/): uploaded files (in DATA_DIR/media), posts with a status per
+    -- network, and daily snapshots (subscriber counts)
+    CREATE TABLE IF NOT EXISTS social_media (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS social_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      text TEXT NOT NULL,
+      media_id TEXT REFERENCES social_media(id),
+      publish_at INTEGER NOT NULL,
+      targets TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS social_snapshots (
+      network TEXT NOT NULL,
+      day TEXT NOT NULL,
+      json TEXT NOT NULL,
+      PRIMARY KEY (network, day)
+    );
   `);
   return db;
 }

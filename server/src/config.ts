@@ -26,6 +26,17 @@ const schema = z.object({
   GITHUB_WORKFLOW: z.string().default('deploy-site.yml'),
   /** Yandex OAuth token with Metrica statistics and counter management rights */
   YANDEX_METRIKA_TOKEN: z.string().default(''),
+  /** Telegram channel: a bot (@BotFather) that is an administrator of it, and the channel's @username or id */
+  TELEGRAM_BOT_TOKEN: z.string().default(''),
+  TELEGRAM_CHANNEL: z.string().default(''),
+  /** VK community: an access token of its administrator (wall, photos, video, groups, stats, offline) and its id */
+  VK_TOKEN: z.string().default(''),
+  VK_GROUP_ID: z
+    .string()
+    .regex(/^\d*$/, 'VK_GROUP_ID: only the digits of the id, without the minus')
+    .default(''),
+  /** Postiz (YouTube, TikTok, Instagram and the posting calendar), linked from the admin panel */
+  POSTIZ_URL: z.string().default(''),
   /** seo.defaults.json of the site (the repository root in development) */
   SEO_DEFAULTS_FILE: z.string().optional(),
 });
