@@ -269,6 +269,8 @@ describe('social: publishing', () => {
         source_info: { source: 'FILE_UPLOAD', video_size: 2000, chunk_size: 2000, total_chunk_count: 1 },
       });
 
+      // creator_info is a POST without a body, as TikTok's docs send it
+      expect(fake.calls.find((c) => c.url.endsWith('/creator_info/query/'))!.init).toMatchObject({ method: 'POST', body: undefined });
       // The first run already checked once (still uploading); the next one sees it published
       expect(checks).toBe(1);
       await publishDue(db, settings);
@@ -344,6 +346,22 @@ describe('social: publishing', () => {
       await publishDue(db, settings, Date.now() + 3 * HOUR);
       [result] = await posts();
       expect(result.targets.instagram).toMatchObject({ status: 'failed', error: expect.stringContaining('за 2 часа') });
+    } finally {
+      await close();
+    }
+  });
+
+  it("names TikTok's failed request and its log_id", async () => {
+    const fake = fakeFetch((url) =>
+      url === `${TIKTOK}/post/publish/creator_info/query/`
+        ? { status: 400, body: { data: {}, error: { code: 'invalid_params', message: 'The request parameters are malformed.', log_id: 'LOG123' } } }
+        : { status: 404 }
+    );
+    const { app, cookie, close } = await setup(fake, ['tiktok']);
+    try {
+      const response = await app.inject({ method: 'GET', url: '/api/admin/social/tiktok/creator', headers: { cookie } });
+      expect(response.statusCode).toBe(502);
+      expect(response.json().error).toBe('TikTok: The request parameters are malformed. (creator_info/query, invalid_params, log_id LOG123)');
     } finally {
       await close();
     }

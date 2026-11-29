@@ -18,11 +18,19 @@ const MAX_SINGLE = 64 * 1024 * 1024;
 const CHUNK = 10 * 1024 * 1024;
 
 interface TikTokError {
-  error?: { code?: string; message?: string } | string;
+  error?: { code?: string; message?: string; log_id?: string } | string;
   error_description?: string;
+  log_id?: string;
 }
 
-function failure(data: TikTokError | null, status: number): SocialError {
+/** The request's name in messages: "creator_info/query", "user/info"… */
+const label = (path: string) =>
+  path
+    .split('?')[0]
+    .replace(/^\/(post\/publish\/)?/, '')
+    .replace(/\/$/, '');
+
+function failure(data: TikTokError | null, status: number, path?: string): SocialError {
   const error = data?.error;
   const code = typeof error === 'object' ? error.code : error;
   if (code === 'access_token_invalid' || code === 'invalid_grant' || status === 401) return new ReconnectError('tiktok');
@@ -32,18 +40,25 @@ function failure(data: TikTokError | null, status: number): SocialError {
     return new SocialError('TikTok: приложение не прошло аудит — публиковать можно только в приватный аккаунт', 502);
   }
   const message = typeof error === 'object' ? error.message : data?.error_description ?? code;
-  return new SocialError(`TikTok: ${message || `HTTP ${status}`}`, 502);
+  // Which request, and TikTok's id of it (their support asks for it)
+  const logId = (typeof error === 'object' ? error.log_id : undefined) ?? data?.log_id;
+  const where = path ? ` (${label(path)}${code && code !== message ? `, ${code}` : ''}${logId ? `, log_id ${logId}` : ''})` : '';
+  return new SocialError(`TikTok: ${message || `HTTP ${status}`}${where}`, 502);
 }
 
+/** GET without a body; POST with a JSON body, or with none (POST_EMPTY) where TikTok's docs send none */
+const POST_EMPTY = Symbol('post without a body');
+
 async function api<T>(token: string, path: string, body?: unknown): Promise<T> {
+  const post = body !== undefined;
   const response = await request('tiktok', `${API}${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json; charset=UTF-8' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    method: post ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(post ? { 'Content-Type': 'application/json; charset=UTF-8' } : {}) },
+    body: post && body !== POST_EMPTY ? JSON.stringify(body) : undefined,
   });
   const data = await json<{ data?: T } & TikTokError>(response);
   const code = typeof data?.error === 'object' ? data.error.code : undefined;
-  if (!response.ok || !data || (code && code !== 'ok')) throw failure(data, response.status);
+  if (!response.ok || !data || (code && code !== 'ok')) throw failure(data, response.status, path);
   return data.data as T;
 }
 
@@ -133,7 +148,7 @@ export async function creatorInfo(token: string): Promise<CreatorInfo> {
     duet_disabled: boolean;
     stitch_disabled: boolean;
     max_video_post_duration_sec: number;
-  }>(token, '/post/publish/creator_info/query/', {});
+  }>(token, '/post/publish/creator_info/query/', POST_EMPTY);
   return {
     nickname: data.creator_nickname,
     username: data.creator_username,
