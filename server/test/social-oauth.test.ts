@@ -123,6 +123,27 @@ describe('social: linking accounts through OAuth', () => {
       state = (await connect('tiktok')).url!.searchParams.get('state')!;
       expect((await callback('tiktok', { code: 'tt', state })).headers.location).toBe('/?connected=tiktok#social');
       expect(getAccount(db, settings, 'tiktok')).toMatchObject({ accountId: 'open1', url: 'https://www.tiktok.com/@checkblade', extra: { username: 'checkblade' } });
+      // TikTok takes the form only without ";charset=UTF-8" in its type (otherwise: "malformed")
+      const token = fake.calls.find((c) => c.url === 'https://open.tiktokapis.com/v2/oauth/token/')!.init;
+      expect((token.headers as Record<string, string>)['Content-Type']).toBe('application/x-www-form-urlencoded');
+      expect(typeof token.body).toBe('string');
+      expect(new URLSearchParams(token.body as string).get('code')).toBe('tt');
+    } finally {
+      await close();
+    }
+  });
+
+  it("shows TikTok's refusal of the code with the request and its log_id", async () => {
+    const fake = fakeFetch((url) =>
+      url === 'https://open.tiktokapis.com/v2/oauth/token/'
+        ? { status: 400, body: { error: 'invalid_request', error_description: 'The request parameters are malformed.', log_id: 'LOG9' } }
+        : { status: 404 }
+    );
+    const { connect, callback, close } = await setup(fake);
+    try {
+      const state = (await connect('tiktok')).url!.searchParams.get('state')!;
+      const location = decodeURIComponent((await callback('tiktok', { code: 'tt', state })).headers.location as string);
+      expect(location).toContain('TikTok: The request parameters are malformed. (oauth/token, invalid_request, log_id LOG9)');
     } finally {
       await close();
     }

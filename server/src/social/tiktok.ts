@@ -71,9 +71,16 @@ interface TokenAnswer {
 }
 
 async function tokenRequest(params: Record<string, string>): Promise<TokenAnswer> {
-  const response = await request('tiktok', `${API}/oauth/token/`, { method: 'POST', body: form(params) });
+  const response = await request('tiktok', `${API}/oauth/token/`, {
+    method: 'POST',
+    // A string with the type set by hand: for URLSearchParams fetch sends
+    // "application/x-www-form-urlencoded;charset=UTF-8", and TikTok rejects the charset as
+    // "The request parameters are malformed"
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form(params).toString(),
+  });
   const data = await json<Partial<TokenAnswer> & TikTokError>(response);
-  if (!response.ok || !data?.access_token) throw failure(data, response.status);
+  if (!response.ok || !data?.access_token) throw failure(data, response.status, '/oauth/token/');
   return data as TokenAnswer;
 }
 
