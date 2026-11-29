@@ -6,45 +6,49 @@ import { publicMediaUrl } from './media.js';
 import { form, json, request } from './http.js';
 
 /**
- * Instagram through the Instagram API with Instagram Login (a professional account, no Facebook
- * page). Meta downloads the media itself from a public link, so photos and Reels go through the
- * signed public route of this server (ADMIN_PUBLIC_URL). Publishing is two steps: a container,
- * which Meta processes, then media_publish once it is FINISHED (the later check).
- * Feed photos must be JPEG (the panel converts them).
+ * Instagram through the Instagram API with Unified login, the only setup Meta offers new apps: a
+ * Facebook Login for Business configuration (its config_id) on the Meta app, where the admin logs in
+ * with Instagram or Facebook and grants the Checkblade professional account (no Facebook Page
+ * needed). The code becomes a business integration system user token, whose lifetime is set in the
+ * configuration ("never" is best: such a token can't be refreshed, only granted again); the
+ * Instagram account is the one assigned to it. Everything then goes to graph.facebook.com.
+ *
+ * Meta downloads the media itself from a public link, so photos and Reels go through the signed
+ * public route of this server (ADMIN_PUBLIC_URL). Publishing is two steps: a container, which Meta
+ * processes, then media_publish once it is FINISHED (the later check). Feed photos must be JPEG
+ * (the panel converts them).
  */
-const AUTH = 'https://www.instagram.com/oauth/authorize';
-const SHORT_TOKEN = 'https://api.instagram.com/oauth/access_token';
-const GRAPH = 'https://graph.instagram.com';
-const VERSION = 'v23.0';
-const SCOPES = ['instagram_business_basic', 'instagram_business_content_publish'];
-/** Long-lived tokens live 60 days and are refreshed well before */
-const REFRESH_AHEAD_MS = 20 * 24 * 60 * 60 * 1000;
+const DIALOG = 'https://www.facebook.com/dialog/oauth';
+const GRAPH = 'https://graph.facebook.com';
+export const GRAPH_VERSION = 'v27.0';
 
 interface GraphError {
-  error?: { message?: string; code?: number; error_user_msg?: string } | string;
+  error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string; fbtrace_id?: string } | string;
   error_message?: string;
 }
 
 function failure(data: GraphError | null, status: number): SocialError {
   const error = data?.error;
   if (typeof error === 'object' && error.code === 190) return new ReconnectError('instagram');
-  if (typeof error === 'object' && (error.code === 10 || error.code === 200)) return new ReconnectError('instagram', 'нет прав на публикацию');
+  if (typeof error === 'object' && (error.code === 10 || error.code === 200)) return new ReconnectError('instagram', 'нет прав на это действие');
   if (typeof error === 'object' && error.code === 9) return new SocialError('Instagram: превышен лимит публикаций за сутки', 502);
   const message = typeof error === 'object' ? error.error_user_msg ?? error.message : data?.error_message ?? error;
-  return new SocialError(`Instagram: ${message || `HTTP ${status}`}`, 502);
+  // Meta's id of the request, which its support asks for
+  const trace = typeof error === 'object' && error.fbtrace_id ? ` (fbtrace_id ${error.fbtrace_id})` : '';
+  return new SocialError(`Instagram: ${message || `HTTP ${status}`}${trace}`, 502);
 }
 
 async function graph<T>(path: string, params: Record<string, string | undefined>, method: 'GET' | 'POST' = 'GET'): Promise<T> {
   const query = form(params);
-  const url = `${GRAPH}/${VERSION}${path}`;
+  const url = `${GRAPH}/${GRAPH_VERSION}${path}`;
   const response = method === 'GET' ? await request('instagram', `${url}?${query}`) : await request('instagram', url, { method: 'POST', body: query });
   const data = await json<T & GraphError>(response);
   if (!response.ok || !data || data.error) throw failure(data, response.status);
   return data;
 }
 
-interface Profile {
-  user_id: string;
+export interface InstagramProfile {
+  id: string;
   username: string;
   name?: string;
   profile_picture_url?: string;
@@ -52,49 +56,54 @@ interface Profile {
   media_count?: number;
 }
 
-export const instagramProfile = (token: string) =>
-  graph<Profile>('/me', { fields: 'user_id,username,name,profile_picture_url,followers_count,media_count', access_token: token });
+export const instagramProfile = (token: string, igId: string) =>
+  graph<InstagramProfile>(`/${igId}`, { fields: 'id,username,name,profile_picture_url,followers_count,media_count', access_token: token });
 
 export const instagramOAuth: OAuthProvider = {
-  refreshAheadMs: REFRESH_AHEAD_MS,
+  // The system user token can't be refreshed: it is used until it expires, then granted again
+  refreshAheadMs: 0,
   authorizeUrl(settings, { state, redirectUri }) {
-    return `${AUTH}?${form({ client_id: settings.instagram.appId, redirect_uri: redirectUri, response_type: 'code', scope: SCOPES.join(','), state })}`;
+    return `${DIALOG}?${form({
+      client_id: settings.instagram.appId,
+      config_id: settings.instagram.configId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      state,
+    })}`;
   },
   async exchange(settings, { code, redirectUri }): Promise<LinkedAccount> {
-    const short = await request('instagram', SHORT_TOKEN, {
-      method: 'POST',
-      body: form({
+    const response = await request(
+      'instagram',
+      `${GRAPH}/${GRAPH_VERSION}/oauth/access_token?${form({
         client_id: settings.instagram.appId,
         client_secret: settings.instagram.appSecret,
-        grant_type: 'authorization_code',
         redirect_uri: redirectUri,
-        // Instagram appends "#_" to the code in the redirect
-        code: code.replace(/#_$/, ''),
-      }),
+        code,
+      })}`
+    );
+    const tokens = await json<{ access_token?: string; expires_in?: number } & GraphError>(response);
+    if (!response.ok || !tokens?.access_token) throw failure(tokens, response.status);
+    const token = tokens.access_token;
+    // The Instagram professional accounts the admin granted in the login dialog
+    const { data: accounts = [] } = await graph<{ data?: { id: string; username?: string }[] }>('/me/assigned_instagram_accounts', {
+      fields: 'id,username',
+      access_token: token,
     });
-    const shortData = await json<{ access_token?: string; data?: { access_token: string }[] } & GraphError>(short);
-    const shortToken = shortData?.access_token ?? shortData?.data?.[0]?.access_token;
-    if (!short.ok || !shortToken) throw failure(shortData, short.status);
-    // A short-lived token lasts an hour: exchange it for a 60-day one right away
-    const long = await request('instagram', `${GRAPH}/access_token?${form({ grant_type: 'ig_exchange_token', client_secret: settings.instagram.appSecret, access_token: shortToken })}`);
-    const longData = await json<{ access_token?: string; expires_in?: number } & GraphError>(long);
-    if (!long.ok || !longData?.access_token) throw failure(longData, long.status);
-    const profile = await instagramProfile(longData.access_token);
+    if (!accounts.length) throw new SocialError('Instagram: при входе не выбран ни один Instagram-аккаунт — подключите заново и отметьте Checkblade', 400);
+    const profile = await instagramProfile(token, accounts[0].id);
     return {
-      accountId: profile.user_id,
+      accountId: profile.id,
       name: profile.username,
       url: `https://www.instagram.com/${profile.username}/`,
       avatar: profile.profile_picture_url ?? null,
-      tokens: { access: longData.access_token },
-      expiresAt: Date.now() + (longData.expires_in ?? 60 * 24 * 3600) * 1000,
+      tokens: { access: token },
+      // No expiry when the configuration's token never expires
+      expiresAt: tokens.expires_in ? Date.now() + tokens.expires_in * 1000 : null,
       extra: {},
     };
   },
-  async refresh(_settings: SocialSettings, account: Account) {
-    const response = await request('instagram', `${GRAPH}/refresh_access_token?${form({ grant_type: 'ig_refresh_token', access_token: account.tokens.access })}`);
-    const data = await json<{ access_token?: string; expires_in?: number } & GraphError>(response);
-    if (!response.ok || !data?.access_token) throw failure(data, response.status);
-    return { tokens: { access: data.access_token }, expiresAt: Date.now() + (data.expires_in ?? 60 * 24 * 3600) * 1000 };
+  async refresh(_settings: SocialSettings, _account: Account): Promise<never> {
+    throw new ReconnectError('instagram', 'срок доступа истёк');
   },
 };
 

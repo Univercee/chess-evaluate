@@ -11,7 +11,7 @@ const KEYS = {
   apps: {
     youtube: { id: 'google-id', secret: 'google-secret' },
     tiktok: { id: 'tiktok-key', secret: 'tiktok-secret' },
-    instagram: { id: 'ig-app', secret: 'ig-secret' },
+    instagram: { id: '4222', secret: 'meta-secret', config: '987654' },
   },
 };
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -101,11 +101,11 @@ describe('social: linking accounts through OAuth', () => {
     }
   });
 
-  it('links Instagram with a long-lived token and TikTok with its username', async () => {
+  it('links Instagram through Unified login (the account granted in the dialog) and TikTok with its username', async () => {
     const fake = fakeFetch((url) => {
-      if (url === 'https://api.instagram.com/oauth/access_token') return { body: { access_token: 'ig-short', user_id: 1789 } };
-      if (url.startsWith('https://graph.instagram.com/access_token?')) return { body: { access_token: 'ig-long', expires_in: 5184000 } };
-      if (url.startsWith('https://graph.instagram.com/v23.0/me?')) return { body: { user_id: '1789', username: 'checkblade', profile_picture_url: 'https://ig.example/a.jpg' } };
+      if (url.startsWith('https://graph.facebook.com/v27.0/oauth/access_token?')) return { body: { access_token: 'ig-system-user', token_type: 'bearer' } };
+      if (url.startsWith('https://graph.facebook.com/v27.0/me/assigned_instagram_accounts?')) return { body: { data: [{ id: '1789', username: 'checkblade' }] } };
+      if (url.startsWith('https://graph.facebook.com/v27.0/1789?')) return { body: { id: '1789', username: 'checkblade', profile_picture_url: 'https://ig.example/a.jpg' } };
       if (url === 'https://open.tiktokapis.com/v2/oauth/token/') {
         return { body: { access_token: 'tt-access', refresh_token: 'tt-refresh', expires_in: 86400, refresh_expires_in: 31536000, open_id: 'open1' } };
       }
@@ -114,11 +114,19 @@ describe('social: linking accounts through OAuth', () => {
     });
     const { db, settings, connect, callback, close } = await setup(fake);
     try {
-      let state = (await connect('instagram')).url!.searchParams.get('state')!;
-      expect((await callback('instagram', { code: 'abc#_', state })).headers.location).toBe('/?connected=instagram#social');
-      const short = new URLSearchParams(String(fake.calls.find((c) => c.url === 'https://api.instagram.com/oauth/access_token')!.init.body));
-      expect(short.get('code')).toBe('abc');
-      expect(getAccount(db, settings, 'instagram')).toMatchObject({ accountId: '1789', name: 'checkblade', tokens: { access: 'ig-long' } });
+      // The Facebook Login for Business dialog with the Meta app and its configuration
+      const login = (await connect('instagram')).url!;
+      expect(login.origin + login.pathname).toBe('https://www.facebook.com/dialog/oauth');
+      expect(login.searchParams.get('client_id')).toBe('4222');
+      expect(login.searchParams.get('config_id')).toBe('987654');
+      expect(login.searchParams.get('redirect_uri')).toBe('https://admin.example.test/api/social/oauth/instagram/callback');
+      let state = login.searchParams.get('state')!;
+      expect((await callback('instagram', { code: 'abc', state })).headers.location).toBe('/?connected=instagram#social');
+      const exchange = new URL(fake.calls.find((c) => c.url.startsWith('https://graph.facebook.com/v27.0/oauth/access_token?'))!.url);
+      expect(exchange.searchParams.get('code')).toBe('abc');
+      expect(exchange.searchParams.get('client_secret')).toBe('meta-secret');
+      // The system user token: no expiry unless the configuration sets one
+      expect(getAccount(db, settings, 'instagram')).toMatchObject({ accountId: '1789', name: 'checkblade', tokens: { access: 'ig-system-user' }, expiresAt: null });
 
       state = (await connect('tiktok')).url!.searchParams.get('state')!;
       expect((await callback('tiktok', { code: 'tt', state })).headers.location).toBe('/?connected=tiktok#social');
@@ -128,6 +136,23 @@ describe('social: linking accounts through OAuth', () => {
       expect((token.headers as Record<string, string>)['Content-Type']).toBe('application/x-www-form-urlencoded');
       expect(typeof token.body).toBe('string');
       expect(new URLSearchParams(token.body as string).get('code')).toBe('tt');
+    } finally {
+      await close();
+    }
+  });
+
+  it('says to pick the Instagram account when the login granted none', async () => {
+    const fake = fakeFetch((url) => {
+      if (url.startsWith('https://graph.facebook.com/v27.0/oauth/access_token?')) return { body: { access_token: 'ig-system-user' } };
+      if (url.startsWith('https://graph.facebook.com/v27.0/me/assigned_instagram_accounts?')) return { body: { data: [] } };
+      return { status: 404 };
+    });
+    const { db, settings, connect, callback, close } = await setup(fake);
+    try {
+      const state = (await connect('instagram')).url!.searchParams.get('state')!;
+      const location = decodeURIComponent((await callback('instagram', { code: 'abc', state })).headers.location as string);
+      expect(location).toContain('не выбран ни один Instagram-аккаунт');
+      expect(getAccount(db, settings, 'instagram')).toBeNull();
     } finally {
       await close();
     }

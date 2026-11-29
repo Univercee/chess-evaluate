@@ -22,6 +22,8 @@ interface AppKeys {
   id: string;
   /** Sealed */
   secret?: string;
+  /** Instagram: the Facebook Login for Business configuration's id (not a secret) */
+  config?: string;
 }
 
 interface Stored {
@@ -57,7 +59,7 @@ export function resolveSettings(db: Db, base: BaseSettings): SocialSettings {
     proxyNetworks: proxy.networks,
     google: { clientId: app('youtube').id, clientSecret: app('youtube').secret },
     tiktok: { clientKey: app('tiktok').id, clientSecret: app('tiktok').secret },
-    instagram: { appId: app('instagram').id, appSecret: app('instagram').secret },
+    instagram: { appId: app('instagram').id, appSecret: app('instagram').secret, configId: apps.instagram?.config ?? '' },
   };
   configureProxy(settings.proxyUrl, settings.proxyNetworks);
   return settings;
@@ -68,7 +70,7 @@ export interface SettingsView {
   canStore: boolean;
   publicUrl: string;
   redirectUris: Record<OAuthNetwork, string>;
-  apps: Record<OAuthNetwork, { id: string; secret: string | null }>;
+  apps: Record<OAuthNetwork, { id: string; secret: string | null; config?: string }>;
   proxy: { set: boolean; name: string | null; networks: Network[] };
   /** What the proxy must let through (its PROXY_HOSTS) */
   proxyHosts: string[];
@@ -91,7 +93,7 @@ export function settingsView(db: Db, base: BaseSettings): SettingsView {
     apps: {
       youtube: { id: settings.google.clientId, secret: hint(settings.google.clientSecret) },
       tiktok: { id: settings.tiktok.clientKey, secret: hint(settings.tiktok.clientSecret) },
-      instagram: { id: settings.instagram.appId, secret: hint(settings.instagram.appSecret) },
+      instagram: { id: settings.instagram.appId, secret: hint(settings.instagram.appSecret), config: settings.instagram.configId },
     },
     proxy: { set: !!settings.proxyUrl, name: settings.proxyUrl ? proxyName(settings.proxyUrl) : null, networks: [...settings.proxyNetworks] },
     proxyHosts: PROXY_HOSTS,
@@ -103,7 +105,9 @@ const PROXY_URL = /^http:\/\/([^@/\s]+@)?[^@/:\s]+:\d+\/?$/;
 
 /** A secret field: absent keeps it, '' clears it, a value replaces it */
 const secretField = z.string().trim().max(500).optional();
-const appInput = z.object({ id: z.string().trim().max(300).optional(), secret: secretField }).optional();
+const appInput = z
+  .object({ id: z.string().trim().max(300).optional(), secret: secretField, config: z.string().trim().regex(/^\d*$/, 'Только цифры').max(40).optional() })
+  .optional();
 
 export const settingsInput = z.object({
   apps: z.object({ youtube: appInput, tiktok: appInput, instagram: appInput }).default({}),
@@ -119,7 +123,7 @@ export const settingsInput = z.object({
     .default({}),
 });
 
-const APP_NAMES: Record<OAuthNetwork, string> = { youtube: 'YouTube (Google)', tiktok: 'TikTok', instagram: 'Instagram' };
+const APP_NAMES: Record<OAuthNetwork, string> = { youtube: 'YouTube (Google)', tiktok: 'TikTok', instagram: 'Instagram (Meta)' };
 
 export function updateSettings(db: Db, base: BaseSettings, raw: unknown) {
   const input = settingsInput.parse(raw);
@@ -135,6 +139,10 @@ export function updateSettings(db: Db, base: BaseSettings, raw: unknown) {
     if (change.id !== undefined && change.id !== app.id) {
       app.id = change.id;
       changes.push(`${APP_NAMES[network]}: id приложения ${change.id ? 'изменён' : 'удалён'}`);
+    }
+    if (change.config !== undefined && network === 'instagram' && change.config !== (app.config ?? '')) {
+      app.config = change.config;
+      changes.push(`${APP_NAMES[network]}: Configuration ID ${change.config ? 'изменён' : 'удалён'}`);
     }
     if (change.secret !== undefined) {
       if (change.secret) {

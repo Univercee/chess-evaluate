@@ -332,7 +332,13 @@ function ConnectionCard({ network, info, reload }: { network: Network; info: Soc
 const APPS: { network: 'youtube' | 'tiktok' | 'instagram'; title: string; idLabel: string; secretLabel: string; where: string }[] = [
   { network: 'youtube', title: 'YouTube', idLabel: 'Client ID', secretLabel: 'Client secret', where: 'Google Cloud → Credentials → OAuth client (Web application)' },
   { network: 'tiktok', title: 'TikTok', idLabel: 'Client key', secretLabel: 'Client secret', where: 'TikTok for Developers → приложение → Credentials' },
-  { network: 'instagram', title: 'Instagram', idLabel: 'Instagram app ID', secretLabel: 'Instagram app secret', where: 'Meta for Developers → Instagram → API setup with Instagram login' },
+  {
+    network: 'instagram',
+    title: 'Instagram',
+    idLabel: 'App ID (приложения Meta)',
+    secretLabel: 'App secret (приложения Meta)',
+    where: 'Meta for Developers → App settings → Basic; Configuration ID — в Facebook Login for Business → Configurations (Instagram API with Unified login)',
+  },
 ];
 
 /** One app's keys: the id is shown, the secret only as "set …abcd" */
@@ -340,9 +346,12 @@ function AppKeysForm({ app, view, onSaved }: { app: (typeof APPS)[number]; view:
   const current = view.apps[app.network];
   const [id, setId] = useState(current.id);
   const [secret, setSecret] = useState('');
+  // Instagram (Unified login): the Facebook Login for Business configuration
+  const [config, setConfig] = useState(current.config ?? '');
+  const hasConfig = app.network === 'instagram';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const save = async (body: { id?: string; secret?: string }) => {
+  const save = async (body: { id?: string; secret?: string; config?: string }) => {
     setBusy(true);
     setError(null);
     try {
@@ -354,7 +363,7 @@ function AppKeysForm({ app, view, onSaved }: { app: (typeof APPS)[number]; view:
       setBusy(false);
     }
   };
-  const changed = id.trim() !== current.id || secret.trim() !== '';
+  const changed = id.trim() !== current.id || secret.trim() !== '' || (hasConfig && config.trim() !== (current.config ?? ''));
   return (
     <div className="bg-gray-900/50 rounded-md p-3 flex flex-col gap-2 text-sm min-w-0">
       <span className="font-semibold text-white">{app.title}</span>
@@ -369,11 +378,17 @@ function AppKeysForm({ app, view, onSaved }: { app: (typeof APPS)[number]; view:
         </span>
         <input className={field} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={current.secret ? 'новый, чтобы заменить' : ''} autoComplete="new-password" />
       </label>
+      {hasConfig && (
+        <label className="flex flex-col gap-1 text-gray-300">
+          Configuration ID
+          <input className={field} value={config} onChange={(e) => setConfig(e.target.value)} inputMode="numeric" autoComplete="off" />
+        </label>
+      )}
       <span className="text-xs text-gray-400 break-all">
         Redirect URI: <code className="text-gray-200">{view.redirectUris[app.network]}</code>
       </span>
       <div className="flex flex-wrap gap-2">
-        <button className={primary} disabled={busy || !changed || !view.canStore} onClick={() => save({ id: id.trim(), ...(secret.trim() ? { secret: secret.trim() } : {}) })}>
+        <button className={primary} disabled={busy || !changed || !view.canStore} onClick={() => save({ id: id.trim(), ...(secret.trim() ? { secret: secret.trim() } : {}), ...(hasConfig ? { config: config.trim() } : {}) })}>
           Сохранить
         </button>
         {current.secret && (

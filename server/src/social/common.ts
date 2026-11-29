@@ -64,7 +64,8 @@ export interface SocialSettings {
   proxyNetworks: readonly Network[];
   google: { clientId: string; clientSecret: string };
   tiktok: { clientKey: string; clientSecret: string };
-  instagram: { appId: string; appSecret: string };
+  /** The Meta app (Instagram API with Unified login) and its Facebook Login for Business configuration */
+  instagram: { appId: string; appSecret: string; configId: string };
 }
 
 /** What an OAuth network still needs before linking, or null when it is all there */
@@ -79,7 +80,7 @@ export function missingKeys(settings: SocialSettings, network: Network): string 
       ? settings.google.clientId && settings.google.clientSecret
       : network === 'tiktok'
         ? settings.tiktok.clientKey && settings.tiktok.clientSecret
-        : settings.instagram.appId && settings.instagram.appSecret;
+        : settings.instagram.appId && settings.instagram.appSecret && settings.instagram.configId;
   return app ? null : 'ключи приложения в разделе «Ключи и прокси»';
 }
 

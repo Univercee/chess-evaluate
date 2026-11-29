@@ -62,7 +62,7 @@ async function followers(db: Db, settings: SocialSettings, network: Network): Pr
     case 'tiktok':
       return (await tiktokUser(account.tokens.access)).follower_count ?? 0;
     case 'instagram':
-      return (await instagramProfile(account.tokens.access)).followers_count ?? 0;
+      return (await instagramProfile(account.tokens.access, account.accountId)).followers_count ?? 0;
   }
 }
 
@@ -142,7 +142,7 @@ export async function getChannelStats(db: Db, settings: SocialSettings, network:
     ];
     numbers = new Map(videos.map((v) => [v.id, v]));
   } else {
-    const [profile, media] = await Promise.all([instagramProfile(token), instagramMediaStats(token, ours.map((p) => p.id))]);
+    const [profile, media] = await Promise.all([instagramProfile(token, account.accountId), instagramMediaStats(token, ours.map((p) => p.id))]);
     count = profile.followers_count ?? 0;
     totals = [
       { label: 'Подписчики', value: count },

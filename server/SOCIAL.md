@@ -53,7 +53,7 @@ SOCIAL_SECRET=<openssl rand -hex 32>
 **1. Хосты на сервере прокси.** В его `.env` (нужна версия с `PROXY_HOSTS`):
 
 ```
-PROXY_HOSTS=api.telegram.org oauth2.googleapis.com www.googleapis.com *.tiktokapis.com api.instagram.com graph.instagram.com
+PROXY_HOSTS=api.telegram.org oauth2.googleapis.com www.googleapis.com *.tiktokapis.com graph.facebook.com
 ```
 
 Затем `docker compose up -d`. В `docker compose logs proxy` должно появиться `tunnels to api.telegram.org, oauth2.googleapis.com, …`. Если тот же прокси уже обслуживает EasyMusic, ему это не мешает.
@@ -145,13 +145,18 @@ http://<PROXY_USER>:<PROXY_PASSWORD>@<адрес прокси>:8888
 
 ## 6. Instagram
 
-Нужен **профессиональный аккаунт** (бизнес или автор). Facebook-страница не нужна.
+Новым приложениям Meta даёт только **Instagram API with Unified login**: вход через Facebook Login for Business, где можно войти и через Instagram, и через Facebook. Нужен **профессиональный аккаунт** Instagram (автор или бизнес); Facebook-страница не нужна. Кабинет разработчика Meta открывается только аккаунтом Facebook — это владелец приложения, а аккаунт Instagram Checkblade подключается как тестировщик.
 
-1. На [Meta for Developers](https://developers.facebook.com/) создайте приложение (тип Business) и добавьте продукт **Instagram → API setup with Instagram login**.
-2. В разделе **Business login settings** укажите redirect URI: `https://admin.checkblade.ru/api/social/oauth/instagram/callback`.
-3. Возьмите оттуда **Instagram app ID** и **Instagram app secret** (не ID приложения Meta) и введите их в панели, «Ключи и прокси» → Instagram.
-4. Пока приложение в режиме разработки, добавьте свой Instagram в **App roles → Roles → Instagram Testers** и примите приглашение в Instagram (Настройки → Приложения и сайты).
-5. В админке: Instagram → «Подключить».
-6. Для постоянной работы отправьте приложение на App Review с правами `instagram_business_basic` и `instagram_business_content_publish`.
+1. На [Meta for Developers](https://developers.facebook.com/) → **Create app** → сценарий **Manage messaging & content on Instagram**. Понадобится бизнес-портфолио (Business portfolio): Meta создаёт его прямо в мастере, проверка бизнеса не нужна.
+2. **Use cases → Instagram API → Customize → Permissions and features**: права `instagram_basic` и `instagram_content_publish` (и при желании `instagram_manage_insights`).
+3. **API setup with Unified login → 1. Configure your app**: создайте конфигурацию Facebook Login for Business:
+   - актив — Instagram-аккаунт Checkblade;
+   - права — `instagram_basic` и `instagram_content_publish`;
+   - срок токена — **Never** (такой токен нельзя продлить, только выдать заново);
+   - redirect URI: `https://admin.checkblade.ru/api/social/oauth/instagram/callback`.
+   Запишите **Configuration ID**.
+4. **2. Generate access tokens**: добавьте Instagram-аккаунт Checkblade в Instagram Testers и примите приглашение (instagram.com → Настройки → Приложения и сайты → Приглашения тестировщиков).
+5. В панели, «Ключи и прокси» → Instagram: **App ID** и **App secret** приложения Meta (App settings → Basic) и **Configuration ID**.
+6. В админке: Instagram → «Подключить» → войти (через Instagram или Facebook) и отметить аккаунт Checkblade. Из России страница входа открывается только через VPN.
 
-Токен Instagram живёт 60 дней. Сервер продлевает его сам за 20 дней до истечения (ежедневная задача).
+Для своего аккаунта-тестировщика хватает стандартного доступа, App Review не нужен; он понадобится, только чтобы подключать аккаунты без роли в приложении. API идёт через `graph.facebook.com`: если с сервера он недоступен, он должен быть в `PROXY_HOSTS` прокси. Если срок токена в конфигурации не «Never», после его истечения админка попросит подключить аккаунт заново.

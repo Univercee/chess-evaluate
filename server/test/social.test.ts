@@ -11,7 +11,7 @@ const TG = 'https://api.telegram.org/bot123:ABC';
 const VK = 'https://api.vk.com/method';
 const YT_UPLOAD = 'https://www.googleapis.com/upload/youtube/v3';
 const TIKTOK = 'https://open.tiktokapis.com/v2';
-const IG = 'https://graph.instagram.com/v23.0';
+const IG = 'https://graph.facebook.com/v27.0';
 const HOUR = 60 * 60 * 1000;
 
 afterEach(() => vi.unstubAllGlobals());

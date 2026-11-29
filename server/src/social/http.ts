@@ -11,7 +11,7 @@ import { Network, NETWORK_NAMES, SocialError, TIMEOUT_MS } from './common.js';
 export const DEFAULT_PROXIED: readonly Network[] = ['youtube', 'tiktok', 'instagram', 'telegram'];
 
 /** The hosts the proxy must let through (its PROXY_HOSTS): what these modules call */
-export const PROXY_HOSTS = ['api.telegram.org', 'oauth2.googleapis.com', 'www.googleapis.com', '*.tiktokapis.com', 'api.instagram.com', 'graph.instagram.com'];
+export const PROXY_HOSTS = ['api.telegram.org', 'oauth2.googleapis.com', 'www.googleapis.com', '*.tiktokapis.com', 'graph.facebook.com'];
 
 /** host:port of a proxy URL, without its password (for messages) */
 export function proxyName(url: string): string {
