@@ -5,6 +5,7 @@ import { Chess, Color } from 'chess.js';
 import { useNavigate } from 'react-router-dom';
 import { EvaluationBar } from '../components/EvaluationBar';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { useTapToMove } from '../board/useTapToMove';
 import { KingBadges } from '../components/KingBadges';
 import { formatClock } from '../importers/clocks';
 import { GameOutcome, outcomeFromResult } from '../outcome';
@@ -212,10 +213,9 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   // A move on the board. Against the bot: only your own, at the latest position. Against yourself:
   // from the shown position, dropping any later moves (that's how moves are taken back), except with
   // a clock, where moves are only made at the latest position
+  const canMove = !result && !(game.mode === 'bot' && (!isAtEnd || full.turn() !== game.playerColor)) && !(game.timeControl && !isAtEnd);
   const onPieceDrop = (from: string, to: string) => {
-    if (result) return false;
-    if (game.mode === 'bot' && (!isAtEnd || full.turn() !== game.playerColor)) return false;
-    if (game.timeControl && !isAtEnd) return false;
+    if (!canMove) return false;
     try {
       const move = replay(game.moves.slice(0, viewIndex)).move({ from, to, promotion: 'q' });
       setGame((g) =>
@@ -226,6 +226,9 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
       return false;
     }
   };
+
+  // Touch screens: a move also in two taps (piece, then square), only when a move can be made now
+  const tapMove = useTapToMove(fen, canMove, onPieceDrop);
 
   // Take back: against the bot, back to your previous turn (your move and its reply)
   const undoCount = game.mode === 'bot' ? (full.turn() === game.playerColor ? 2 : 1) : 1;
@@ -341,6 +344,8 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
                 boardWidth={boardWidth}
                 boardOrientation={boardFlipped ? 'black' : 'white'}
                 onPieceDrop={onPieceDrop}
+                onSquareClick={tapMove.onSquareClick}
+                customSquareStyles={tapMove.squareStyles}
                 arePiecesDraggable={!result}
                 customArrows={customArrows}
                 customBoardStyle={{ borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)' }}

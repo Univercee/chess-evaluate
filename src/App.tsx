@@ -23,6 +23,7 @@ import { ERROR_CLASSES, MOVE_CLASS_META } from './components/MoveClassBadge';
 import { moveFxContext } from './fx/context';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
+import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
 import { MoveFxSwitch } from './components/MoveFxSwitch';
 import { EvalGraph } from './components/EvalGraph';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
@@ -185,6 +186,9 @@ function App({ hidden = false }: AppProps) {
     }
   };
 
+  // Touch screens: a move also in two taps (piece, then square), with its targets marked
+  const tapMove = useTapToMove(fen, !!importedGame, makeVariationMove);
+
   // Analyze position after each move
   useEffect(() => {
     if (!importedGame || isEngineLoading || engineError) return;
@@ -289,6 +293,11 @@ function App({ hidden = false }: AppProps) {
 
   // While the tiles animate (quake), arrows hide: they don't move with the tiles
   const quake = moveFx.tiles;
+  // The move's tint, with the tapped piece's selection and targets over it (stable while neither changes)
+  const squareStyles = useMemo(
+    () => mergeSquareStyles(moveFx.squareStyles, tapMove.squareStyles),
+    [moveFx.squareStyles, tapMove.squareStyles]
+  );
 
   const board = (
     // Where there is room (board at full 600px), right padding mirrors the evaluation bar so the board itself is centered
@@ -311,10 +320,11 @@ function App({ hidden = false }: AppProps) {
               boardWidth={boardWidth}
               boardOrientation={boardFlipped ? 'black' : 'white'}
               onPieceDrop={makeVariationMove}
+              onSquareClick={tapMove.onSquareClick}
               // Nothing to move until a game is imported (playing is on the Play screen)
               arePiecesDraggable={!!importedGame}
               customArrows={quake ? [] : customArrows}
-              customSquareStyles={moveFx.squareStyles}
+              customSquareStyles={squareStyles}
               // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
               customSquare={QuakeSquare as any}
               {...QUAKE_BOARD_PROPS}

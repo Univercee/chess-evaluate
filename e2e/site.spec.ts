@@ -216,3 +216,34 @@ test.describe('play', () => {
     });
   });
 });
+
+test.describe('touch screens', () => {
+  // A phone: touch events and a coarse pointer, where pieces also move in two taps
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('two taps move a piece: select it (its targets marked), then tap the square', async ({ page }) => {
+    await page.goto('/play');
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    // react-chessboard puts a square's custom style on an element inside it
+    const marked = (name: string) => page.locator(`[data-square="${name}"]:visible [style*="radial-gradient"]`);
+    await expect(square('g1').locator('[data-piece="wN"]')).toBeVisible();
+    await square('g1').tap();
+    // The knight's targets get a dot; tapping one moves it
+    await expect(marked('f3')).toHaveCount(1);
+    await expect(marked('h3')).toHaveCount(1);
+    await square('f3').tap();
+    await expect(square('f3').locator('[data-piece="wN"]')).toBeVisible();
+    await expect(marked('h3')).toHaveCount(0);
+
+    // On the analysis board too (a variation from a pasted game)
+    await page.goto('/analysis');
+    await page.getByRole('tab', { name: 'PGN' }).click();
+    await page.getByLabel('Paste a PGN').fill('1. e4 e5 *');
+    await page.getByRole('button', { name: 'Load', exact: true }).click();
+    await page.getByRole('button', { name: 'Last move' }).click();
+    await square('g1').tap();
+    await square('f3').tap();
+    await expect(square('f3').locator('[data-piece="wN"]')).toBeVisible();
+    await expect(page.getByText('Variation', { exact: true })).toBeVisible();
+  });
+});
