@@ -57,7 +57,9 @@ describe('social: status and linking', () => {
   it('lists the networks, the keys OAuth ones still need, and links Telegram and VK with a token', async () => {
     const fake = fakeFetch((url, init) => {
       if (url === `${TG}/getMe`) return tgOk({ id: 99, username: 'checkblade_bot' });
-      if (url === `${TG}/getChat`) return tgOk({ id: -1001, title: 'Checkblade', username: 'checkblade', type: 'channel' });
+      if (url === `${TG}/getChat`) return tgOk({ id: -1001, title: 'Checkblade', username: 'checkblade', type: 'channel', photo: { small_file_id: 'small1', big_file_id: 'big1' } });
+      if (url === `${TG}/getFile`) return tgOk({ file_path: 'photos/file_7.jpg' });
+      if (url === 'https://api.telegram.org/file/bot123:ABC/photos/file_7.jpg') return { body: 'jpeg-bytes' };
       if (url === `${TG}/getChatMember`) return tgOk({ status: 'administrator', can_post_messages: true });
       if (url === `${VK}/groups.getById`) return vkOk({ groups: [{ id: 42, name: 'Checkblade', screen_name: 'checkblade', photo_100: 'https://vk.example/a.jpg' }] });
       if (url === `${VK}/groups.get`) return vkOk({ count: 1, items: [42] });
@@ -79,6 +81,8 @@ describe('social: status and linking', () => {
 
       status = (await app.inject({ method: 'GET', url: '/api/admin/social/status', headers: { cookie } })).json();
       expect(status.networks.telegram.account).toMatchObject({ name: 'Checkblade', url: 'https://t.me/checkblade', extra: { channel: '@checkblade', bot: 'checkblade_bot' } });
+      // The channel's avatar, downloaded through the bot and kept as a picture: no token in it
+      expect(status.networks.telegram.account.avatar).toBe(`data:image/jpeg;base64,${Buffer.from('"jpeg-bytes"').toString('base64')}`);
       expect(status.networks.vk.account).toMatchObject({ name: 'Checkblade', url: 'https://vk.com/checkblade' });
       // No tokens in the panel's answer, and none in plain text in the database
       expect(JSON.stringify(status)).not.toContain('123:ABC');

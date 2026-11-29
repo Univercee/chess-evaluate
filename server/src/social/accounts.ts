@@ -125,6 +125,10 @@ export function updateTokens(db: Db, settings: SocialSettings, network: Network,
   );
 }
 
+export function updateAvatar(db: Db, network: Network, avatar: string | null) {
+  db.prepare('UPDATE social_accounts SET avatar = ? WHERE network = ?').run(avatar, network);
+}
+
 export function updateExtra(db: Db, network: Network, extra: Record<string, string>) {
   db.prepare('UPDATE social_accounts SET extra = ? WHERE network = ?').run(JSON.stringify(extra), network);
 }

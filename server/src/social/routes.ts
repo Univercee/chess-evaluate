@@ -3,14 +3,14 @@ import { createReadStream } from 'node:fs';
 import type { Readable } from 'node:stream';
 import { z } from 'zod';
 import type { Db } from '../db.js';
-import { AccountView, deleteAccount, listAccounts, saveAccount } from './accounts.js';
+import { AccountView, deleteAccount, listAccounts, saveAccount, updateAvatar } from './accounts.js';
 import { isOAuthNetwork, Kind, KIND_NETWORKS, missingKeys, Network, NETWORKS, SocialError, StoredFile } from './common.js';
 import { checkPublicLink, getMedia, MEDIA_TYPES, saveMediaStream, storedFile } from './media.js';
 import { BaseSettings, checkConnections, resolveSettings, settingsView, updateSettings } from './settings.js';
 import { finishLogin, freshAccount, startLogin } from './oauth.js';
 import { createPost, deletePost, listPosts, publishDue, retryPost } from './posts.js';
 import { getChannelStats, getTelegramStats, getVkStats } from './stats.js';
-import { linkTelegram, telegramChannel, telegramProfile, updateTelegramProfile } from './telegram.js';
+import { linkTelegram, telegramAvatar, telegramChannel, telegramProfile, updateTelegramProfile } from './telegram.js';
 import { creatorInfo } from './tiktok.js';
 import { linkVk, updateVkProfile, vkCommunity, vkProfile } from './vk.js';
 
@@ -174,6 +174,8 @@ export async function registerSocialRoutes(admin: FastifyInstance, db: Db, base:
         const photo = body.photoId ? storedFile(db, current().dataDir, body.photoId) : undefined;
         const channel = telegramChannel(account);
         await updateTelegramProfile(channel, { title: body.title, description: body.description, photo });
+        // The card shows the new photo
+        if (photo) updateAvatar(db, 'telegram', await telegramAvatar(channel).catch(() => account.avatar));
         return telegramProfile(channel);
       }
       const body = z

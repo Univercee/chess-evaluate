@@ -58,6 +58,29 @@ interface Chat {
   description?: string;
   username?: string;
   type: string;
+  photo?: { small_file_id: string; big_file_id: string };
+}
+
+/** The largest avatar kept (the small one Telegram gives is 160 × 160, a few KB) */
+const AVATAR_MAX_BYTES = 200 * 1024;
+
+/**
+ * The channel's avatar as a data URL, for the panel's card. Telegram's file links carry the bot's
+ * token, so the server downloads the small photo through the bot and keeps the picture itself; the
+ * token never reaches the browser. Null when the channel has no photo.
+ */
+export async function telegramAvatar(channel: TelegramChannel, chat?: Chat): Promise<string | null> {
+  const info = chat ?? (await call<Chat>(channel, 'getChat', { chat_id: channel.channel }));
+  const fileId = info.photo?.small_file_id;
+  if (!fileId) return null;
+  const file = await call<{ file_path?: string }>(channel, 'getFile', { file_id: fileId });
+  if (!file.file_path) return null;
+  const response = await request('telegram', `${API}/file/bot${channel.token}/${file.file_path}`);
+  if (!response.ok) return null;
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > AVATAR_MAX_BYTES) return null;
+  const type = file.file_path.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+  return `data:${type};base64,${bytes.toString('base64')}`;
 }
 
 /** Checks the bot and its rights in the channel: the account to save */
@@ -74,7 +97,8 @@ export async function linkTelegram(token: string, channel: string): Promise<Link
     accountId: String(chat.id),
     name: chat.title ?? channel,
     url: chat.username ? `https://t.me/${chat.username}` : null,
-    avatar: null,
+    // A missing or unreadable avatar doesn't stop the linking
+    avatar: await telegramAvatar(target, chat).catch(() => null),
     tokens: { access: token },
     expiresAt: null,
     // The @username keeps working if the bot is re-added; the numeric id for private channels
