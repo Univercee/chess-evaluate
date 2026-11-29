@@ -1,6 +1,7 @@
 # The admin server on a VPS that already runs nginx (see deploy/nginx-admin.conf).
-# The deploy workflow copies this file to $DEPLOY_PATH/compose.yml and runs it with ADMIN_IMAGE set
-# to the new build; next to it lives .env with the server settings (from server/.env.example).
+# The deploy workflow copies this file to $DEPLOY_PATH/compose.yml (and social-tunnel.sh next to
+# it) and runs it with ADMIN_IMAGE set to the new build; next to it lives .env with the server
+# settings (from server/.env.example).
 # By hand, in $DEPLOY_PATH: docker compose up -d   (runs the latest pushed image)
 name: chess-admin
 
@@ -15,6 +16,40 @@ services:
     volumes:
       - admin-data:/data
     restart: unless-stopped
+
+  # Optional: the SSH tunnel to the proxy abroad for YouTube, TikTok, Instagram and Telegram
+  # (telegram-api-proxy with PROXY_AUTH=key; server/SOCIAL.md, "Прокси"). Started only with
+  # COMPOSE_PROFILES=tunnel in .env; the proxy address in the panel is then http://social-tunnel:8888.
+  social-tunnel:
+    image: alpine:3.22
+    profiles: [tunnel]
+    entrypoint: ["/bin/sh", "/run/social-tunnel/tunnel.sh"]
+    environment:
+      TUNNEL_HOST: ${SOCIAL_TUNNEL_HOST:-}
+      TUNNEL_PORT: ${SOCIAL_TUNNEL_PORT:-8888}
+      TUNNEL_HOST_KEY: ${SOCIAL_TUNNEL_HOST_KEY:-}
+    volumes:
+      - ./social-tunnel.sh:/run/social-tunnel/tunnel.sh:ro
+      # The private key, on the server, outside this folder
+      - type: bind
+        source: ${SOCIAL_TUNNEL_KEY:-~/.ssh/social-proxy}
+        target: /run/social-tunnel/key
+        read_only: true
+        bind:
+          create_host_path: false
+    # Nothing is published: the admin server reaches it by its name
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8888"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+    restart: unless-stopped
+    cap_drop: [ALL]
+    # Root only to install the SSH client and read the mounted key whoever owns it
+    cap_add: [DAC_OVERRIDE, CHOWN, FOWNER, SETUID, SETGID]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    cpus: 0.10
 
 volumes:
   admin-data:

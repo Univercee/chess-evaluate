@@ -37,11 +37,8 @@ export async function makeApp(overrides: Partial<AppConfig> = {}, { adminPage = 
     GITHUB_REF: 'master',
     GITHUB_WORKFLOW: 'deploy-site.yml',
     YANDEX_METRIKA_TOKEN: '',
-    TELEGRAM_BOT_TOKEN: '',
-    TELEGRAM_CHANNEL: '',
-    VK_TOKEN: '',
-    VK_GROUP_ID: '',
-    POSTIZ_URL: '',
+    ADMIN_PUBLIC_URL: 'https://admin.example.test',
+    SOCIAL_SECRET: 'test-social-secret-0123456789abcdef0123456789',
     SEO_DEFAULTS_FILE: undefined,
     seoDefaultsFile: SEO_DEFAULTS,
     adminDir,
@@ -65,14 +62,15 @@ export async function login(app: FastifyInstance): Promise<string> {
   return `session=${session.value}`;
 }
 
-/** A fetch stand-in answering by URL; records the calls */
-export function fakeFetch(handler: (url: string, init: RequestInit) => { status?: number; body?: unknown }) {
+/** A fetch stand-in answering by URL; records the calls. A body of null sends no body (204, 308) */
+export function fakeFetch(handler: (url: string, init: RequestInit) => { status?: number; body?: unknown; headers?: Record<string, string | undefined> }) {
   const calls: { url: string; init: RequestInit }[] = [];
   const fetch = async (input: string | URL, init: RequestInit = {}) => {
     const url = String(input);
     calls.push({ url, init });
-    const { status = 200, body = {} } = handler(url, init);
-    return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    const { status = 200, body = {}, headers = {} } = handler(url, init);
+    const empty = status === 204 || status === 308 || body === null;
+    return new Response(empty ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...(Object.fromEntries(Object.entries(headers).filter(([, v]) => v !== undefined)) as Record<string, string>) } });
   };
   return { fetch, calls };
 }

@@ -9,6 +9,7 @@ on:
       - server/**
       - seo.defaults.json
       - deploy/compose.admin.yml
+      - deploy/social-tunnel.sh
       - .github/workflows/deploy-admin.yml
       - .github/actions/ssh-setup/**
   workflow_dispatch:
@@ -91,6 +92,7 @@ jobs:
           sparse-checkout: |
             .github/actions
             deploy/compose.admin.yml
+            deploy/social-tunnel.sh
           sparse-checkout-cone-mode: false
 
       - uses: ./.github/actions/ssh-setup
@@ -105,6 +107,8 @@ jobs:
         run: |
           ssh target "mkdir -p '$DEPLOY_PATH'"
           scp deploy/compose.admin.yml "target:$DEPLOY_PATH/compose.yml"
+          # The optional proxy tunnel's script (profile "tunnel" of the compose file)
+          scp deploy/social-tunnel.sh "target:$DEPLOY_PATH/social-tunnel.sh"
 
       # The registry login uses this job's short-lived token and is removed right after the pull,
       # so the server keeps no GitHub credentials. --wait returns once the health check passes.

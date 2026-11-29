@@ -25,19 +25,45 @@ export function openDb(dataDir: string): Db {
       json TEXT NOT NULL,
       fetched_at INTEGER NOT NULL
     );
-    -- Social networks (src/social/): uploaded files (in DATA_DIR/media), posts with a status per
-    -- network, and daily snapshots (subscriber counts)
+    -- Social networks (src/social/): linked accounts (tokens encrypted), OAuth logins in progress,
+    -- uploaded files (in DATA_DIR/media), publications with a status per network, and daily
+    -- snapshots (follower counts)
+    CREATE TABLE IF NOT EXISTS social_accounts (
+      network TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      url TEXT,
+      avatar TEXT,
+      secrets TEXT NOT NULL,
+      expires_at INTEGER,
+      extra TEXT NOT NULL DEFAULT '{}',
+      needs_reconnect INTEGER NOT NULL DEFAULT 0,
+      connected_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS social_oauth_states (
+      state TEXT PRIMARY KEY,
+      network TEXT NOT NULL,
+      verifier TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS social_media (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       type TEXT NOT NULL,
       size INTEGER NOT NULL,
+      width INTEGER,
+      height INTEGER,
+      duration REAL,
       created_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS social_posts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL DEFAULT 'post',
+      title TEXT NOT NULL DEFAULT '',
       text TEXT NOT NULL,
       media_id TEXT REFERENCES social_media(id),
+      cover_id TEXT REFERENCES social_media(id),
+      options TEXT NOT NULL DEFAULT '{}',
       publish_at INTEGER NOT NULL,
       targets TEXT NOT NULL,
       created_at INTEGER NOT NULL
@@ -49,7 +75,22 @@ export function openDb(dataDir: string): Db {
       PRIMARY KEY (network, day)
     );
   `);
+  // Databases created before these columns existed
+  addColumns(db, 'social_media', { width: 'INTEGER', height: 'INTEGER', duration: 'REAL' });
+  addColumns(db, 'social_posts', {
+    kind: "TEXT NOT NULL DEFAULT 'post'",
+    title: "TEXT NOT NULL DEFAULT ''",
+    cover_id: 'TEXT REFERENCES social_media(id)',
+    options: "TEXT NOT NULL DEFAULT '{}'",
+  });
   return db;
+}
+
+function addColumns(db: Db, table: string, columns: Record<string, string>) {
+  const existing = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+  for (const [name, definition] of Object.entries(columns)) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+  }
 }
 
 export function getSetting<T>(db: Db, key: string): { value: T; updatedAt: number } | null {

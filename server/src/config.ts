@@ -26,17 +26,20 @@ const schema = z.object({
   GITHUB_WORKFLOW: z.string().default('deploy-site.yml'),
   /** Yandex OAuth token with Metrica statistics and counter management rights */
   YANDEX_METRIKA_TOKEN: z.string().default(''),
-  /** Telegram channel: a bot (@BotFather) that is an administrator of it, and the channel's @username or id */
-  TELEGRAM_BOT_TOKEN: z.string().default(''),
-  TELEGRAM_CHANNEL: z.string().default(''),
-  /** VK community: an access token of its administrator (wall, photos, video, groups, stats, offline) and its id */
-  VK_TOKEN: z.string().default(''),
-  VK_GROUP_ID: z
+  /**
+   * Social networks (src/social/): the admin server's public address (OAuth redirects, media links
+   * for Instagram) and the key the tokens, app keys and proxy address are encrypted with in the
+   * database. Everything else (accounts, app keys, the proxy) is set in the admin panel.
+   */
+  ADMIN_PUBLIC_URL: z
     .string()
-    .regex(/^\d*$/, 'VK_GROUP_ID: only the digits of the id, without the minus')
-    .default(''),
-  /** Postiz (YouTube, TikTok, Instagram and the posting calendar), linked from the admin panel */
-  POSTIZ_URL: z.string().default(''),
+    .default('')
+    .refine((v) => v === '' || /^https?:\/\/[^/]+$/.test(v.replace(/\/+$/, '')), 'ADMIN_PUBLIC_URL: address like https://admin.example.com, without a path')
+    .transform((v) => v.replace(/\/+$/, '')),
+  SOCIAL_SECRET: z
+    .string()
+    .default('')
+    .refine((v) => v === '' || v.length >= 32, 'SOCIAL_SECRET: at least 32 characters (openssl rand -hex 32)'),
   /** seo.defaults.json of the site (the repository root in development) */
   SEO_DEFAULTS_FILE: z.string().optional(),
 });

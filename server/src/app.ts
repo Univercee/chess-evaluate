@@ -11,18 +11,14 @@ import { getSeo, saveSeo, seoSchema } from './seo.js';
 import { GithubError, listDeploys, startDeploy } from './github.js';
 import { ensureGoals, getStats, MetrikaError } from './metrika.js';
 import { SocialError } from './social/common.js';
-import { registerSocialRoutes } from './social/routes.js';
+import type { BaseSettings } from './social/settings.js';
+import { registerPublicSocialRoutes, registerSocialRoutes } from './social/routes.js';
 
 export type AppConfig = Config & { seoDefaultsFile: string; adminDir: string };
 
-/** The social networks' settings (src/social/) from the server's */
-export function socialConfig(config: AppConfig) {
-  return {
-    telegram: { token: config.TELEGRAM_BOT_TOKEN, channel: config.TELEGRAM_CHANNEL },
-    vk: { token: config.VK_TOKEN, groupId: config.VK_GROUP_ID },
-    dataDir: config.DATA_DIR,
-    postizUrl: config.POSTIZ_URL.replace(/\/+$/, ''),
-  };
+/** The social networks' settings from .env (src/social/settings.ts adds the panel's) */
+export function socialBase(config: AppConfig): BaseSettings {
+  return { dataDir: config.DATA_DIR, publicUrl: config.ADMIN_PUBLIC_URL, secret: config.SOCIAL_SECRET };
 }
 
 /** The HTTP server: public SEO endpoint, admin API and the admin panel's static files */
@@ -31,6 +27,8 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
   const app = Fastify({ logger: { level: logLevel }, trustProxy: true, bodyLimit: 256 * 1024 });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
+
+  const social = socialBase(config);
 
   const github = { token: config.GITHUB_TOKEN, repo: config.GITHUB_REPO, ref: config.GITHUB_REF, workflow: config.GITHUB_WORKFLOW };
 
@@ -55,6 +53,9 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
     reply.header('Cache-Control', 'no-store');
     return getSeo(db, config.seoDefaultsFile).settings;
   });
+
+  // Public social routes: the networks' OAuth callbacks and media links for Instagram
+  await registerPublicSocialRoutes(app, db, social);
 
   // Login: at most 5 attempts per minute per client
   app.post(
@@ -87,7 +88,7 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
       metrikaApi: !!config.YANDEX_METRIKA_TOKEN,
     }));
 
-    await registerSocialRoutes(admin, db, socialConfig(config));
+    await registerSocialRoutes(admin, db, social);
 
     admin.get('/api/admin/seo', async () => getSeo(db, config.seoDefaultsFile));
 

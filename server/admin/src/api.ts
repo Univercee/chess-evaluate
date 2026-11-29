@@ -31,11 +31,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 }
 
 /** Uploads a file for a post or an avatar: the body is the file itself (see src/social/routes.ts) */
-export async function uploadFile<T>(path: string, file: File): Promise<T> {
+export async function uploadFile<T>(path: string, file: File, headers: Record<string, string> = {}): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
+    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), ...headers },
     body: file,
   });
   const data = (await response.json().catch(() => ({}))) as { error?: string };
