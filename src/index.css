@@ -227,8 +227,9 @@
 .mb-flash { animation: mb-flash 1100ms ease-out 120ms both; }
 
 /*
- * Blunder barrier (BlunderCube): its smoky texture drifts in two layers, opposite ways (the walls'
- * geometry is animated in JS)
+ * Blunder barrier (BlunderCube): its smoky texture drifts in two HTML layers, opposite ways, moved
+ * by transforms only, so the compositor moves them without repainting (the walls' geometry is
+ * animated in JS while they rise)
  */
 @keyframes bc-drift-a {
   from { transform: translate(0, 0); }
@@ -238,8 +239,8 @@
   from { transform: translate(0, 0) scale(1.1); }
   to { transform: translate(-30px, 28px) scale(1.1); }
 }
-.bc-drift-a { animation: bc-drift-a 2s linear both; }
-.bc-drift-b { animation: bc-drift-b 2s linear both; }
+.bc-drift-a { animation: bc-drift-a 2s linear both; will-change: transform; }
+.bc-drift-b { animation: bc-drift-b 2s linear both; will-change: transform; }
 
 @media (prefers-reduced-motion: reduce) {
   .mb-intro { animation: none; transform: translate(var(--mb-dx), var(--mb-dy)) scale(var(--mb-k)); }
