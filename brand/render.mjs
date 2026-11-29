@@ -71,6 +71,8 @@ const IMAGES = [
   { file: "vk/avatar.png", w: 400, h: 400, layout: "avatar" },
   { file: "youtube/avatar.png", w: 800, h: 800, layout: "avatar" },
   { file: "tiktok/avatar.png", w: 720, h: 720, layout: "avatar" },
+  // App icon for the TikTok developer app (and other developer portals): 1024 square, full bleed
+  { file: "tiktok/app-icon.png", w: 1024, h: 1024, layout: "avatar" },
   { file: "instagram/avatar.png", w: 1080, h: 1080, layout: "avatar" },
   {
     file: "youtube/banner.png",

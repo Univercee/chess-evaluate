@@ -22,7 +22,8 @@ import { parseSeoText } from "./src/seoText.ts";
  *   (<script id="seo-config">): page texts in every language and the Yandex Metrica counter.
  */
 
-export const PAGES = { home: "", analysis: "analysis", play: "play", profile: "profile" };
+// privacy and terms: the legal pages, their whole content is the page text
+export const PAGES = { home: "", analysis: "analysis", play: "play", profile: "profile", privacy: "privacy", terms: "terms" };
 export const LANGUAGES = ["en", "ru", "zh"];
 const OTHER_LANGUAGES = LANGUAGES.filter((lang) => lang !== "en");
 

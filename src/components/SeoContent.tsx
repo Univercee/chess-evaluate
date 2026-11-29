@@ -8,11 +8,12 @@ import { withLang } from '../routing';
  * The page's text at the bottom (intro + text from the SEO config, in the current language): the
  * same content the static HTML has for crawlers without JS. Edited in the admin panel.
  */
-export function SeoContent({ page }: { page: SeoPage }) {
+export function SeoContent({ page, legal = false }: { page: SeoPage; legal?: boolean }) {
   const texts = getSeoTexts(page, getLanguage());
   if (!texts) return null;
   return (
-    <section className="w-full max-w-3xl mt-8 text-sm leading-relaxed text-gray-400">
+    // On a legal page the text is the page itself: right under the heading and easier to read
+    <section className={`w-full max-w-3xl text-sm leading-relaxed ${legal ? 'text-gray-300' : 'mt-8 text-gray-400'}`}>
       <p>{texts.intro}</p>
       {parseSeoText(texts.text).map((block, i) => {
         if (block.type === 'heading') {
@@ -42,7 +43,7 @@ export function SeoContent({ page }: { page: SeoPage }) {
   );
 }
 
-/** Site footer: name and tagline, links to every page, and "Privacy" when Metrica is on */
+/** Site footer: name and tagline, links to every page (the legal ones too), and the analytics choice when Metrica is on */
 export function SiteFooter({ onPrivacy }: { onPrivacy?: () => void }) {
   const siteName = getSeoConfig()?.siteName || t('app.title');
   const link = 'hover:text-gray-200 transition-colors';
@@ -66,6 +67,12 @@ export function SiteFooter({ onPrivacy }: { onPrivacy?: () => void }) {
         </NavLink>
         <NavLink to={withLang('/profile')} className={link}>
           {t('nav.profile')}
+        </NavLink>
+        <NavLink to={withLang('/privacy')} className={link}>
+          {t('footer.privacyPolicy')}
+        </NavLink>
+        <NavLink to={withLang('/terms')} className={link}>
+          {t('footer.terms')}
         </NavLink>
         {onPrivacy && (
           <button onClick={onPrivacy} className={`${link} underline underline-offset-2`}>

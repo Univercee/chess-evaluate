@@ -6,7 +6,7 @@ import { Db, getSetting, putSetting } from './db.js';
  * SEO settings of the public site: the same shape as seo.defaults.json at the repository root,
  * which the site's build reads (seo-plugin.js) from GET /api/seo. The admin panel edits them.
  */
-export const PAGES = ['home', 'analysis', 'play', 'profile'] as const;
+export const PAGES = ['home', 'analysis', 'play', 'profile', 'privacy', 'terms'] as const;
 export const LANGUAGES = ['en', 'ru', 'zh'] as const;
 /** Lengths search engines show in full; longer texts are allowed but flagged in the admin panel */
 export const TITLE_LIMIT = 60;
@@ -42,7 +42,7 @@ export const seoSchema = z.object({
     yandex: z.string().trim().regex(code, codeMessage).max(100, maxLength(100)),
   }),
   metrika: z.string().trim().regex(/^\d{0,12}$/, 'Только цифры'),
-  pages: z.object({ home: languages, analysis: languages, play: languages, profile: languages }),
+  pages: z.object({ home: languages, analysis: languages, play: languages, profile: languages, privacy: languages, terms: languages }),
 });
 
 export type SeoSettings = z.infer<typeof seoSchema>;

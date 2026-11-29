@@ -8,7 +8,7 @@ import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { CookieBanner } from './components/CookieBanner';
 import { SeoContent, SiteFooter } from './components/SeoContent';
 import { counterId, hit } from './analytics';
-import { getSeoTexts, SeoPage } from './seo';
+import { getSeoTexts, LEGAL_PAGES, pageForPath } from './seo';
 import { getLanguage, setSeoPage, t, useLanguage } from './i18n';
 import { withLang } from './routing';
 
@@ -19,7 +19,8 @@ const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => (
 
 /**
  * Page frame: header with the home link, the screen tabs and the language switcher, then the
- * current page: the home page (/, also for unknown paths) or a screen (/analysis, /play, /profile).
+ * current page: the home page (/, also for unknown paths), a screen (/analysis, /play, /profile), or a
+ * legal page (/privacy, /terms: only its heading and text, from the SEO config).
  * The screens stay mounted on other routes (hidden), so the imported game and its review, the game
  * being played, or the collected profile survive switching tabs. Play and profile mount on their
  * first visit: the bot worker doesn't start for people who never play, and the profile chunk
@@ -28,14 +29,15 @@ const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => (
 export function Root() {
   useLanguage();
   const location = useLocation();
-  const isAnalysis = location.pathname === '/analysis';
-  const isProfile = location.pathname === '/profile';
-  const isPlay = location.pathname === '/play';
-  const isHome = !isAnalysis && !isProfile && !isPlay;
+  const page = pageForPath(location.pathname);
+  const isAnalysis = page === 'analysis';
+  const isProfile = page === 'profile';
+  const isPlay = page === 'play';
+  const isLegal = LEGAL_PAGES.includes(page);
+  const isHome = page === 'home';
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [profileVisited, setProfileVisited] = useState(isProfile);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
-  const page: SeoPage = isAnalysis ? 'analysis' : isPlay ? 'play' : isProfile ? 'profile' : 'home';
   // The first page view is sent when Metrica starts (initAnalytics); later ones on tab changes
   const isFirstPage = useRef(true);
   useEffect(() => {
@@ -86,7 +88,7 @@ export function Root() {
           fold and doesn't jump while a lazy screen loads (layout shift). The analysis and play screens
           are centered vertically; the home page and the profile start at the top */}
       <div
-        className={`w-full flex flex-col items-center gap-4 min-h-[calc(100svh-6rem)] ${
+        className={`w-full flex flex-col items-center gap-4 ${isLegal ? '' : 'min-h-[calc(100svh-6rem)]'} ${
           isProfile || isHome ? 'justify-start' : 'justify-center'
         }`}
       >
@@ -109,7 +111,7 @@ export function Root() {
           <Route path="*" element={null} />
         </Routes>
       </div>
-      <SeoContent page={page} />
+      <SeoContent page={page} legal={isLegal} />
       <SiteFooter onPrivacy={counterId() === null ? undefined : () => setIsPrivacyOpen(true)} />
       <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} />
     </div>

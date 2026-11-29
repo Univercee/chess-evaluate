@@ -20,6 +20,8 @@ test.describe('pages', () => {
     ['/analysis', 'analysis'],
     ['/play', 'play'],
     ['/profile', 'profile'],
+    ['/privacy', 'privacy'],
+    ['/terms', 'terms'],
   ] as const) {
     test(`${path}: its own title, h1 and text, also without JavaScript`, async ({ page: tab, browser }) => {
       const texts = seo.pages[page].en;
@@ -42,6 +44,7 @@ test.describe('pages', () => {
   for (const [path, page, lang, image] of [
     ['/?lang=ru', 'home', 'ru', 'og-image.ru.png'],
     ['/play?lang=zh', 'play', 'zh', 'og-image.zh.png'],
+    ['/privacy?lang=ru', 'privacy', 'ru', 'og-image.ru.png'],
   ] as const) {
     test(`${path}: the static HTML is in that language (crawlers without JavaScript, link previews)`, async ({ request }) => {
       const response = await request.get(path);
@@ -67,6 +70,15 @@ test.describe('pages', () => {
     await expect(page).toHaveURL(/\/play\?lang=ru$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.play.ru.heading);
     await expect(page).toHaveTitle(seo.pages.play.ru.title);
+
+    // The legal pages: in the footer, the whole policy right under the heading
+    await page.getByRole('navigation', { name: 'Разделы сайта' }).getByRole('link', { name: 'Политика конфиденциальности' }).click();
+    await expect(page).toHaveURL(/\/privacy\?lang=ru$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.privacy.ru.heading);
+    await expect(page.getByRole('heading', { level: 2, name: 'Публикации в соцсетях' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Разделы сайта' }).getByRole('link', { name: 'Условия использования' }).click();
+    await expect(page).toHaveURL(/\/terms\?lang=ru$/);
+    await expect(page).toHaveTitle(seo.pages.terms.ru.title);
   });
 
   test('an unknown path answers 404 and still opens the app', async ({ page }) => {

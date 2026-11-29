@@ -28,6 +28,9 @@ describe("loadSeoConfig", () => {
     // Fields the server didn't send, e.g. added since it was last saved
     expect(config.pages.play.ru.heading).toBe(defaults.pages.play.ru.heading);
     expect(config.pages.home.en).toEqual(defaults.pages.home.en);
+    // Pages the server doesn't know yet (an older admin server): the defaults
+    expect(config.pages.privacy.ru).toEqual(defaults.pages.privacy.ru);
+    expect(config.pages.terms.zh).toEqual(defaults.pages.terms.zh);
   });
 
   it("an older server without the analysis page: its home texts become the analysis page's", async () => {
@@ -44,7 +47,7 @@ describe("loadSeoConfig", () => {
     const current = { home: { en: {} }, analysis: { en: {} } };
     expect(migratePages(current)).toBe(current);
     expect(migratePages(undefined)).toBeUndefined();
-    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile"]);
+    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile", "privacy", "terms"]);
   });
 
   it("an og:image alt saved as one string stays the English one; the other languages take the defaults", () => {
@@ -79,6 +82,16 @@ describe("renderPage", () => {
     const html = renderPage(TEMPLATE, "analysis", config, "https://chess.example.test");
     expect(html).toContain('<link rel="canonical" href="https://chess.example.test/analysis" />');
     expect(html).toContain(`<h1>${defaults.pages.analysis.en.heading}</h1>`);
+  });
+
+  it("the legal pages: their own addresses, files and the whole text for crawlers", () => {
+    const html = renderPage(TEMPLATE, "privacy", config, "https://chess.example.test", { lang: "ru" });
+    expect(html).toContain('<link rel="canonical" href="https://chess.example.test/privacy?lang=ru" />');
+    expect(html).toContain(`<h1>${defaults.pages.privacy.ru.heading}</h1>`);
+    expect(html).toContain("<h2>Публикации в соцсетях</h2>");
+    expect(html).toContain("info@checkblade.ru");
+    expect(pageFile("privacy", "ru")).toBe("privacy.ru.html");
+    expect(pageFile("terms", "en")).toBe("terms.html");
   });
 
   it("a page in another language: its texts, lang, canonical, locale, og:image and noscript", () => {
