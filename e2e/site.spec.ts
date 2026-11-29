@@ -56,6 +56,11 @@ test.describe('pages', () => {
       expect(html).toContain(`<link rel="canonical" href="https://chess.example.test${path}" />`);
       expect(html).toContain(`content="https://chess.example.test/${image}"`);
       expect((await request.get(`/${image}`)).status()).toBe(200);
+      // Every page has the files' real addresses (the font preload), not Vite's placeholders
+      expect(html).not.toContain('__VITE_ASSET__');
+      const font = html.match(/<link rel="preload" href="([^"]+)" as="font"/)?.[1];
+      expect(font).toMatch(/^\/assets\/manrope-[\w-]+\.woff2$/);
+      expect((await request.get(font!)).status()).toBe(200);
     });
   }
 

@@ -229,8 +229,12 @@ function sitemap(siteUrl) {
 export function seo(config, siteUrl) {
   // index.html after Vite's own transforms (scripts and styles injected), for the other pages
   let template = "";
+  let base = "/";
   return {
     name: "seo",
+    configResolved(resolved) {
+      base = resolved.base;
+    },
     transformIndexHtml: {
       order: "post",
       handler(html) {
@@ -248,6 +252,9 @@ export function seo(config, siteUrl) {
     },
     writeBundle(options) {
       const dir = options.dir ?? "dist";
+      // The template was taken before Vite put the files' final addresses into it (the font preload
+      // of index.html): resolve its asset placeholders the way Vite does for index.html itself
+      template = template.replace(/__VITE_ASSET__([\w$]+)__(?:\$_(.*?)__)?/g, (_, id, postfix = "") => `${base}${this.getFileName(id)}${postfix}`);
       for (const page of Object.keys(PAGES)) {
         for (const lang of LANGUAGES) {
           // index.html (home, English) is Vite's own output (transformIndexHtml)
