@@ -12,3 +12,8 @@ build/
 # Test output
 test-results/
 playwright-report/
+
+# Screencast frames of the animated posts (brand/render.mjs gif), and the ready posts
+# (GIF, MP4; brand/tools/make_gif.py)
+brand/social/_gif/
+posts/

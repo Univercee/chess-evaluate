@@ -3,11 +3,13 @@
 //
 //   npm run build && node brand/render.mjs           # frames, images and videos
 //   node brand/render.mjs images                     # frames and images only
+//   node brand/render.mjs gif && python brand/tools/make_gif.py   # animated posts (GIF, and MP4 with ffmpeg)
+//   node brand/render.mjs posts                      # post images into posts/ (promo.png)
 //
 // Output: brand/social/_frames (board captures), brand/social/{telegram,vk,video,og}/*.png and
 // brand/social/video/*.webm. Runs its own static server on PORT and stops it.
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
@@ -15,6 +17,8 @@ import { chromium } from "playwright-core";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
 const OUT = join(HERE, "social");
+/** Ready posts, at the repository root and not in git (brand/tools/make_gif.py writes there too) */
+const POSTS = join(ROOT, "posts");
 const PORT = 4331;
 const SITE = `http://127.0.0.1:${PORT}`;
 const URL_TEXT = "checkblade.ru";
@@ -84,6 +88,16 @@ const IMAGES = [
     title: "Анимированный разбор шахматных партий",
     text: "Импорт с Chess.com и Lichess, Stockfish в браузере, каждый ход с оценкой",
   },
+  // The banner as a square post, into posts/ with the animated ones
+  {
+    file: "promo.png",
+    out: POSTS,
+    w: 1080,
+    h: 1080,
+    layout: "promo",
+    frame: "only",
+    title: "Анимированный разбор шахматных партий",
+  },
   // Instagram highlights: move of the day, brilliant moves, blunders
   { file: "instagram/highlight-day.png", w: 1080, h: 1920, layout: "highlight" },
   { file: "instagram/highlight-brilliant.png", w: 1080, h: 1920, layout: "highlight", kind: "brilliant", symbol: "!!" },
@@ -127,13 +141,13 @@ const IMAGES = [
 
 async function renderImages(browser) {
   const template = pathToFileURL(join(HERE, "templates", "social.html")).href;
-  for (const { file, w, h, ...params } of IMAGES) {
-    mkdir(join(OUT, dirname(file)));
+  for (const { file, w, h, out = OUT, ...params } of IMAGES.filter((image) => only !== "posts" || image.out === POSTS)) {
+    mkdir(join(out, dirname(file)));
     const page = await browser.newPage({ viewport: { width: w, height: h } });
     const query = new URLSearchParams({ ...params, w: String(w), h: String(h), url: URL_TEXT });
     await page.goto(`${template}?${query}`);
     await page.waitForSelector("body[data-ready='1']");
-    await page.screenshot({ path: join(OUT, file) });
+    await page.screenshot({ path: join(out, file) });
     await page.close();
     console.log("image", file, `${w}×${h}`);
   }
@@ -224,14 +238,110 @@ async function renderVideos(browser) {
 
 }
 
+/**
+ * Square post layout for the animated posts: 540 × 540 CSS px, zoomed 2× into 1080 × 1080. The
+ * logo and the move's class on top, the board in the middle, the site's caption of the move under
+ * it, the address at the bottom.
+ */
+function postCss(fontsCss, color) {
+  return `${fontsCss}
+    html { zoom: 2; background: #0B0F17; }
+    body { background: #0B0F17 !important; overflow: hidden !important; }
+    body * { visibility: hidden; }
+    #cb-card, #cb-card *, #cb-top, #cb-top *, #cb-bottom { visibility: visible; }
+    #cb-card { position: fixed !important; left: 50%; top: 84px; transform: translateX(-50%); width: 372px; margin: 0 !important;
+      background: transparent !important; border: 0 !important; padding: 0 !important; z-index: 40; }
+    #cb-card button, #cb-card button *, #cb-card p.text-xs { visibility: hidden !important; }
+    #cb-card p[aria-live] { font: 600 14px 'Manrope'; }
+    #cb-top { position: fixed; top: 22px; left: 28px; right: 28px; display: flex; align-items: center; justify-content: space-between; z-index: 50; }
+    #cb-top img { height: 24px; }
+    #cb-top .e { font: 700 15px 'Tektur'; color: ${color}; }
+    #cb-bottom { position: fixed; bottom: 16px; left: 0; right: 0; text-align: center; font: 600 13px 'Tektur'; letter-spacing: .08em; color: #9AA3B2; z-index: 50; }`;
+}
+
+/**
+ * Frames of an animated post, for brand/tools/make_gif.py: the moves played at a normal pace on the
+ * home page's showcase (the real effects), captured by Chromium's screencast with their times, into
+ * brand/social/_gif/<name>/ (frame PNGs and frames.json).
+ */
+async function recordGifFrames(browser, logo, fontsCss, { name, from, steps, holdMs, label, color }) {
+  const dir = join(OUT, "_gif", name);
+  rmSync(dir, { recursive: true, force: true });
+  mkdir(dir);
+  const page = await browser.newPage({ viewport: { width: 1080, height: 1080 } });
+  await page.goto(`${SITE}/?lang=ru`);
+  await page.waitForSelector('[data-boardid="showcase"]');
+  await page.addStyleTag({ content: postCss(fontsCss, color) });
+  await page.evaluate(
+    ({ logo, label, url }) => {
+      const board = document.querySelector('[data-boardid="showcase"]');
+      board.closest(".rounded-xl").id = "cb-card";
+      const top = Object.assign(document.createElement("div"), { id: "cb-top" });
+      top.innerHTML = `<img src="${logo}"><div class="e">${label}</div>`;
+      const bottom = Object.assign(document.createElement("div"), { id: "cb-bottom", textContent: url });
+      document.body.append(top, bottom);
+    },
+    { logo, label, url: URL_TEXT }
+  );
+  const press = (label) => page.getByRole("button", { name: label, includeHidden: true }).dispatchEvent("click");
+  await press("Сначала");
+  await page.waitForTimeout(100);
+  await press("Пауза");
+  for (let i = 0; i < from; i++) await press("Следующий ход");
+  await page.waitForTimeout(1500);
+
+  const cdp = await page.context().newCDPSession(page);
+  const frames = [];
+  cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+    frames.push({ data, t: metadata.timestamp });
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await cdp.send("Page.startScreencast", { format: "png", maxWidth: 1080, maxHeight: 1080, everyNthFrame: 1 });
+  await page.waitForTimeout(700);
+  for (const wait of steps) {
+    await press("Следующий ход");
+    await page.waitForTimeout(wait);
+  }
+  await page.waitForTimeout(holdMs);
+  await cdp.send("Page.stopScreencast");
+  await page.close();
+
+  const start = frames[0].t;
+  const index = frames.map((frame, i) => {
+    const file = `f${String(i).padStart(4, "0")}.png`;
+    writeFileSync(join(dir, file), Buffer.from(frame.data, "base64"));
+    return { file, ms: Math.round((frame.t - start) * 1000) };
+  });
+  const lengthMs = index.at(-1).ms + holdMs;
+  writeFileSync(join(dir, "frames.json"), JSON.stringify({ lengthMs, frames: index }, null, 1));
+  console.log("gif frames", `_gif/${name}`, `${index.length} frames, ${lengthMs} ms`);
+}
+
+async function renderGifFrames(browser) {
+  const font = (file, family) =>
+    `@font-face { font-family: '${family}'; src: url(data:font/ttf;base64,${readFileSync(join(HERE, "fonts", file)).toString("base64")}); font-weight: 100 900; }`;
+  const fontsCss = font("Tektur.ttf", "Tektur") + font("Manrope.ttf", "Manrope");
+  const logo = `data:image/svg+xml;base64,${readFileSync(join(HERE, "logo", "lockup-dark.svg")).toString("base64")}`;
+  // The end of the Opera Game: 16.Qb8+! (brilliant, the board shakes), 16...Nxb8, 17.Rd8# (the only
+  // move, the iaido cut)
+  await recordGifFrames(browser, logo, fontsCss, { name: "only", from: 30, steps: [1900, 1100, 3600], holdMs: 1200, label: "«Оперная партия»", color: "#5CC8FF" });
+}
+
 const server = spawn(process.execPath, [join(ROOT, "e2e", "static-server.mjs"), join(ROOT, "dist"), String(PORT)], { stdio: "ignore" });
 try {
   await new Promise((resolve) => setTimeout(resolve, 800));
   // File templates load the brand fonts from disk
   const browser = await chromium.launch({ args: ["--allow-file-access-from-files"] });
-  await captureFrames(browser);
-  await renderImages(browser);
-  if (only !== "images") await renderVideos(browser);
+  if (only === "gif") {
+    await renderGifFrames(browser);
+  } else if (only === "posts") {
+    // The post images only, from the board captures already in social/_frames
+    await renderImages(browser);
+  } else {
+    await captureFrames(browser);
+    await renderImages(browser);
+    if (only !== "images") await renderVideos(browser);
+  }
   await browser.close();
 } finally {
   server.kill();
