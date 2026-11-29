@@ -149,6 +149,10 @@ function validate(db: Db, settings: SocialSettings, input: z.output<typeof postI
     const account = getAccount(db, settings, network);
     if (!account) throw fail(`${NETWORK_NAMES[network]} не подключён`, 409);
     if (account.needsReconnect) throw fail(`${NETWORK_NAMES[network]}: подключите аккаунт заново`, 409);
+    // The community's key can't upload a video (src/social/vk.ts)
+    if (network === 'vk' && account.extra.mode === 'group' && kind !== 'post') {
+      throw fail('ВКонтакте подключён ключом сообщества: видео публикуется только с токеном администратора');
+    }
   }
   if (kind === 'post') {
     if (media && isVideo(media.type)) throw fail('К посту прикрепляется фото; видео публикуйте как «Видео» или «Короткое видео»');

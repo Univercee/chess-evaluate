@@ -113,6 +113,56 @@ describe('social: status and linking', () => {
   });
 });
 
+describe("social: VK with the community's own key", () => {
+  it('links with it, posts text only (a photo left out, videos refused) and keeps the statistics it can', async () => {
+    const group = { id: 42, name: 'Checkblade', screen_name: 'club42', members_count: 17 };
+    const fake = fakeFetch((url, init) => {
+      const body = new URLSearchParams(String(init.body));
+      if (url === `${VK}/groups.getById`) return vkOk({ groups: [group] });
+      // A user-only method: VK answers a community key with error 27
+      if (url === `${VK}/groups.get` || url.startsWith(`${VK}/photos.`) || url === `${VK}/stats.get`) {
+        return { body: { error: { error_code: 27, error_msg: 'Group authorization failed: method is unavailable with group auth.' } } };
+      }
+      if (url === `${VK}/wall.post`) return vkOk({ post_id: 11, message: body.get('message') });
+      if (url === `${VK}/wall.get`) return vkOk({ items: [{ id: 11, date: 1, text: 'Пост', views: { count: 5 }, likes: { count: 1 } }] });
+      return { status: 404 };
+    });
+    const { app, cookie, upload, post, posts, close } = await setup(fake, ['instagram']);
+    try {
+      const linked = await app.inject({ method: 'POST', url: '/api/admin/social/accounts/vk', headers: { cookie }, payload: { token: 'vk1.a.community-key-long-enough', groupId: '42' } });
+      expect(linked.statusCode).toBe(200);
+      const status = (await app.inject({ method: 'GET', url: '/api/admin/social/status', headers: { cookie } })).json();
+      expect(status.networks.vk.account.extra).toEqual({ groupId: '42', mode: 'group' });
+      // Without group_id VK answers with the key's own community: it was checked
+      expect(fake.calls.some((c) => c.url === `${VK}/groups.getById` && !new URLSearchParams(String(c.init.body)).has('group_id'))).toBe(true);
+
+      const photo = (await upload('image/jpeg', Buffer.from('jpeg'), 'a.jpg')).json();
+      expect((await post({ kind: 'post', text: 'Ход дня', mediaId: photo.id, networks: ['vk'] })).statusCode).toBe(200);
+      const [result] = await posts();
+      expect(result.targets.vk).toMatchObject({ status: 'published', url: 'https://vk.com/wall-42_11' });
+      expect(result.targets.vk.warning).toContain('только текст');
+      const wall = new URLSearchParams(String(fake.calls.find((c) => c.url === `${VK}/wall.post`)!.init.body));
+      expect(wall.get('message')).toBe('Ход дня');
+      expect(wall.has('attachments')).toBe(false);
+
+      const video = (await upload('video/mp4', Buffer.alloc(10), 'v.mp4')).json();
+      const refused = await post({ kind: 'video', title: 'T', mediaId: video.id, networks: ['vk'] });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().error).toContain('ключом сообщества');
+
+      const stats = (await app.inject({ method: 'GET', url: '/api/admin/social/stats/vk', headers: { cookie } })).json();
+      expect(stats).toMatchObject({ members: 17, limited: true, byDay: [] });
+      expect(stats.posts[0]).toMatchObject({ views: 5, likes: 1 });
+      expect(fake.calls.some((c) => c.url === `${VK}/stats.get`)).toBe(false);
+
+      const profile = await app.inject({ method: 'PUT', url: '/api/admin/social/profile/vk', headers: { cookie }, payload: { title: 'X' } });
+      expect(profile.statusCode).toBe(409);
+    } finally {
+      await close();
+    }
+  });
+});
+
 describe('social: uploads', () => {
   it('streams a file to disk with what the panel measured, and refuses other types and oversized files', async () => {
     const { upload, app, cookie, close } = await setup(fakeFetch(() => ({ status: 404 })));

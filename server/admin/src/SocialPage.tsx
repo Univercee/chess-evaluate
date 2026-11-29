@@ -228,7 +228,7 @@ function TokenForm({ network, onLinked }: { network: 'telegram' | 'vk'; onLinked
   };
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <input className={field} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder={network === 'telegram' ? 'Токен бота от @BotFather' : 'Токен администратора сообщества'} />
+      <input className={field} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder={network === 'telegram' ? 'Токен бота от @BotFather' : 'Токен администратора или ключ сообщества (право «стена»)'} />
       <input className={field} value={target} onChange={(e) => setTarget(e.target.value)} placeholder={network === 'telegram' ? '@канал или -100…' : 'id сообщества (цифры)'} />
       <button className={primary} disabled={busy || !token || !target} onClick={submit}>
         {busy ? 'Проверка…' : 'Подключить'}
@@ -282,6 +282,9 @@ function ConnectionCard({ network, info, reload }: { network: Network; info: Soc
             <span className="text-sm text-amber-300">Доступ скоро истечёт</span>
           ) : (
             <span className="text-sm text-emerald-400">Подключён</span>
+          )}
+          {network === 'vk' && account.extra.mode === 'group' && (
+            <span className="text-xs text-gray-400">Ключ сообщества: посты только текстом, без видео и охвата</span>
           )}
           <div className="flex flex-wrap gap-2 mt-auto">
             {info.oauth ? (
@@ -573,6 +576,12 @@ const inAnHour = () => {
 
 const usable = (status: SocialStatus, network: Network) => !!status.networks[network].account && !status.networks[network].account!.needsReconnect;
 
+/** VK linked with the community's own key (src/social/vk.ts): text posts only */
+const vkGroupKey = (status: SocialStatus) => status.networks.vk.account?.extra.mode === 'group';
+
+/** Whether a network can take this kind now */
+const canTake = (status: SocialStatus, network: Network, kind: Kind) => usable(status, network) && !(network === 'vk' && kind !== 'post' && vkGroupKey(status));
+
 /** What the networks will think of this video, before it is sent */
 function videoWarnings(kind: Kind, media: MediaRecord, networks: Network[], creator: CreatorInfo | null): string[] {
   const warnings: string[] = [];
@@ -690,11 +699,11 @@ function TikTokOptions({
 
 function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () => void }) {
   const [kind, setKind] = useState<Kind>('post');
-  const available = status.kinds[kind].filter((n) => usable(status, n));
+  const available = status.kinds[kind].filter((n) => canTake(status, n, kind));
   const [chosen, setChosen] = useState<Record<Kind, Network[]>>(() => ({
-    video: status.kinds.video.filter((n) => usable(status, n)),
-    short: status.kinds.short.filter((n) => usable(status, n)),
-    post: status.kinds.post.filter((n) => usable(status, n)),
+    video: status.kinds.video.filter((n) => canTake(status, n, 'video')),
+    short: status.kinds.short.filter((n) => canTake(status, n, 'short')),
+    post: status.kinds.post.filter((n) => canTake(status, n, 'post')),
   }));
   const networks = chosen[kind].filter((n) => available.includes(n));
   const [title, setTitle] = useState('');
@@ -781,9 +790,10 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
 
       <div className="flex flex-wrap items-center gap-4 text-sm">
         {status.kinds[kind].map((network) => {
-          const ok = usable(status, network);
+          const ok = canTake(status, network, kind);
+          const why = !usable(status, network) ? 'Не подключён' : 'Ключ сообщества не умеет загружать видео';
           return (
-            <label key={network} className={`flex items-center gap-2 ${ok ? '' : 'opacity-40'}`} title={ok ? undefined : 'Не подключён'}>
+            <label key={network} className={`flex items-center gap-2 ${ok ? '' : 'opacity-40'}`} title={ok ? undefined : why}>
               <input type="checkbox" disabled={!ok} checked={networks.includes(network)} onChange={() => toggle(network)} />
               {NETWORK_LABELS[network]}
             </label>
@@ -820,6 +830,9 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
       {media && <MediaPreview media={media} />}
       {kind === 'video' && (
         <FilePicker label="Обложка (YouTube, Telegram)" accept="image/jpeg,image/png" media={cover} onUploaded={setCover} onClear={() => setCover(null)} />
+      )}
+      {kind === 'post' && media && networks.includes('vk') && vkGroupKey(status) && (
+        <p className="text-xs text-amber-300">ВКонтакте: уйдёт только текст — ключ сообщества не умеет загружать фото</p>
       )}
       {warnings.map((w) => (
         <p key={w} className="text-xs text-amber-300">
@@ -1164,19 +1177,29 @@ function VkStatsCard() {
       {stats && (
         <>
           <Totals
-            items={[
-              { label: 'Участники', value: stats.members },
-              { label: 'Вступили', value: sum('subscribed') },
-              { label: 'Вышли', value: sum('unsubscribed') },
-            ]}
+            items={
+              stats.limited
+                ? [{ label: 'Участники', value: stats.members }]
+                : [
+                    { label: 'Участники', value: stats.members },
+                    { label: 'Вступили', value: sum('subscribed') },
+                    { label: 'Вышли', value: sum('unsubscribed') },
+                  ]
+            }
           />
-          <Chart
-            data={stats.byDay}
-            series={[
-              { key: 'reach', label: 'Охват', color: '#60a5fa' },
-              { key: 'visitors', label: 'Посетители', color: '#f59e0b' },
-            ]}
-          />
+          {stats.limited ? (
+            <p className="text-xs text-gray-500">
+              Охват, посетители, вступления и выходы доступны только с токеном администратора: ключ сообщества их не отдаёт. Число участников записывается раз в сутки.
+            </p>
+          ) : (
+            <Chart
+              data={stats.byDay}
+              series={[
+                { key: 'reach', label: 'Охват', color: '#60a5fa' },
+                { key: 'visitors', label: 'Посетители', color: '#f59e0b' },
+              ]}
+            />
+          )}
           <table className="w-full text-sm">
             <thead className="text-xs text-gray-400 text-left">
               <tr>
@@ -1335,7 +1358,7 @@ export function SocialPage() {
       <Posts posts={posts} reload={loadPosts} />
       <div className="grid lg:grid-cols-2 gap-4">
         {linked('telegram') && <TelegramProfileCard />}
-        {linked('vk') && <VkProfileCard />}
+        {linked('vk') && !vkGroupKey(status) && <VkProfileCard />}
         {linked('youtube') && <ChannelStatsCard network="youtube" />}
         {linked('tiktok') && <ChannelStatsCard network="tiktok" />}
         {linked('instagram') && <ChannelStatsCard network="instagram" />}

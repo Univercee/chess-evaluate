@@ -6,22 +6,48 @@ import { fileBlob } from './media.js';
 import { formData, request } from './http.js';
 
 /**
- * VK community through the VK API, with an access token of a community administrator (a user
- * token with wall, photos, video, groups, stats and offline: a community's own token can't upload
- * photos to the wall or read stats.get), typed into the panel with the community's id. Posts go to
- * the wall from the community; photos and videos are uploaded first, then attached. VK's clips
- * have no documented upload for apps, so a short video is posted as a regular video.
+ * VK community through the VK API, linked in the panel with the community's id and one of two keys:
+ * - a community administrator's user token (wall, photos, video, groups, stats, offline): all of it,
+ *   photos and videos uploaded first and attached, statistics, profile editing;
+ * - the community's own key ("Работа с API → Ключи доступа", right "стена"): VK lets it post to the
+ *   wall and read the community, nothing more (photo and video uploads, stats.get and groups.edit
+ *   answer "method is unavailable with group auth"). Posts then go as text (a photo is left out,
+ *   with a warning), videos aren't offered, and the statistics are the member count and the posts.
+ * VK ID can't give a user token these rights (they are "extended access", granted on request), so
+ * which key it is depends on what the admin could get. VK's clips have no documented upload for
+ * apps, so a short video is posted as a regular video.
  */
 const API = 'https://api.vk.com/method';
 const VERSION = '5.199';
+
+export type VkKeyMode = 'user' | 'group';
 
 export interface VkCommunity {
   token: string;
   /** The community's id, without the minus */
   groupId: string;
+  /** Whose key: an administrator's user token, or the community's own key (fewer methods) */
+  mode?: VkKeyMode;
 }
 
-export const vkCommunity = (account: Account): VkCommunity => ({ token: account.tokens.access, groupId: account.extra.groupId ?? account.accountId });
+export const vkCommunity = (account: Account): VkCommunity => ({
+  token: account.tokens.access,
+  groupId: account.extra.groupId ?? account.accountId,
+  mode: account.extra.mode === 'group' ? 'group' : 'user',
+});
+
+/** VK's own error, with its code */
+export class VkError extends SocialError {
+  constructor(
+    message: string,
+    readonly code: number | undefined
+  ) {
+    super(message, 502);
+  }
+}
+
+/** Methods that answer only to a user token */
+const GROUP_AUTH = 27;
 
 type Params = Record<string, string | number | undefined>;
 
@@ -34,10 +60,12 @@ async function call<T>({ token }: VkCommunity, method: string, params: Params = 
     const code = data?.error?.error_code;
     if (code === 5) throw new ReconnectError('vk', 'токен недействителен');
     const reason =
-      code === 15 || code === 27 || code === 7
-        ? 'у токена нет прав на это действие (нужен токен администратора сообщества)'
-        : data?.error?.error_msg ?? `HTTP ${response.status}`;
-    throw new SocialError(`ВКонтакте: ${reason}`, 502);
+      code === GROUP_AUTH
+        ? 'ключ сообщества не умеет этого (нужен токен администратора)'
+        : code === 15 || code === 7
+          ? 'у токена нет прав на это действие'
+          : data?.error?.error_msg ?? `HTTP ${response.status}`;
+    throw new VkError(`ВКонтакте: ${reason}`, code);
   }
   return data.response;
 }
@@ -81,13 +109,23 @@ async function vkGroup(community: VkCommunity): Promise<VkGroup> {
   return group;
 }
 
-/** Checks the token on the community: the account to save */
+/** Checks the key on the community and tells which kind it is: the account to save */
 export async function linkVk(token: string, groupId: string): Promise<LinkedAccount> {
   const community = { token, groupId };
   const group = await vkGroup(community);
-  // Only an administrator can post from the community and read its statistics
-  const admin = await call<{ items: number[] }>(community, 'groups.get', { filter: 'admin', count: 1000 });
-  if (!admin.items.includes(group.id)) throw new SocialError('ВКонтакте: владелец токена не администратор этого сообщества', 400);
+  let mode: VkKeyMode = 'user';
+  try {
+    // A user token: only an administrator can post from the community and read its statistics
+    const admin = await call<{ items: number[] }>(community, 'groups.get', { filter: 'admin', count: 1000 });
+    if (!admin.items.includes(group.id)) throw new SocialError('ВКонтакте: владелец токена не администратор этого сообщества', 400);
+  } catch (err) {
+    if (!(err instanceof VkError && err.code === GROUP_AUTH)) throw err;
+    // The community's own key: it must be this community's (without group_id VK answers with the key's own)
+    mode = 'group';
+    const own = await call<{ groups: VkGroup[] } | VkGroup[]>(community, 'groups.getById', {});
+    const ownGroup = Array.isArray(own) ? own[0] : own.groups[0];
+    if (ownGroup?.id !== group.id) throw new SocialError('ВКонтакте: это ключ другого сообщества', 400);
+  }
   return {
     accountId: String(group.id),
     name: group.name,
@@ -95,7 +133,7 @@ export async function linkVk(token: string, groupId: string): Promise<LinkedAcco
     avatar: group.photo_100 ?? null,
     tokens: { access: token },
     expiresAt: null,
-    extra: { groupId: String(group.id) },
+    extra: { groupId: String(group.id), mode },
   };
 }
 
@@ -111,6 +149,7 @@ export async function vkProfile(community: VkCommunity): Promise<VkProfile> {
 }
 
 export async function updateVkProfile(community: VkCommunity, update: { title?: string; description?: string; website?: string; photo?: StoredFile }) {
+  if (community.mode === 'group') throw new SocialError('ВКонтакте: профиль меняется только с токеном администратора, ключ сообщества этого не умеет', 409);
   if (update.title !== undefined || update.description !== undefined || update.website !== undefined) {
     await call(community, 'groups.edit', {
       group_id: community.groupId,
@@ -154,7 +193,12 @@ export const vkAdapter: Adapter = {
   async publish({ account, publication }: PublishContext): Promise<PublishResult> {
     const community = vkCommunity(account);
     const { kind, title, text, media } = publication;
-    const attachments = media ? await attachment(community, media, title, text) : undefined;
+    if (community.mode === 'group' && kind !== 'post') {
+      throw new SocialError('ВКонтакте: видео публикуется только с токеном администратора, ключ сообщества загружать его не умеет', 409);
+    }
+    // The community's key can't upload a photo: the post goes as text
+    const dropPhoto = community.mode === 'group' && !!media;
+    const attachments = media && !dropPhoto ? await attachment(community, media, title, text) : undefined;
     const { post_id } = await call<{ post_id: number }>(community, 'wall.post', {
       owner_id: `-${community.groupId}`,
       from_group: 1,
@@ -165,13 +209,19 @@ export const vkAdapter: Adapter = {
       status: 'published',
       url: `https://vk.com/wall-${community.groupId}_${post_id}`,
       externalId: String(post_id),
-      warning: kind === 'short' ? 'опубликовано как обычное видео: загрузку клипов API ВКонтакте не поддерживает' : undefined,
+      warning: dropPhoto
+        ? 'опубликован только текст: ключ сообщества не умеет загружать фото'
+        : kind === 'short'
+          ? 'опубликовано как обычное видео: загрузку клипов API ВКонтакте не поддерживает'
+          : undefined,
     };
   },
 };
 
 export interface VkStats {
   members: number;
+  /** The community's key: no reach or visitors (stats.get), only members and posts */
+  limited?: boolean;
   byDay: { date: string; visitors: number; views: number; reach: number; subscribed: number; unsubscribed: number }[];
   posts: { url: string; date: number; text: string; views: number; likes: number; reposts: number; comments: number }[];
 }
@@ -196,13 +246,21 @@ interface VkWallPost {
 /** The community's statistics for the last `days` days and its latest posts */
 export async function vkStats(community: VkCommunity, days: number): Promise<VkStats> {
   const from = Math.floor(Date.now() / 1000) - days * 24 * 60 * 60;
+  const group = community.mode === 'group';
   const [profile, periods, wall] = await Promise.all([
     vkProfile(community),
-    call<VkPeriod[]>(community, 'stats.get', { group_id: community.groupId, timestamp_from: from, interval: 'day', intervals_count: days }),
-    call<{ items: VkWallPost[] }>(community, 'wall.get', { owner_id: `-${community.groupId}`, count: 20 }),
+    // Reach and visitors only with a user token; the community's key gets the members' history
+    group
+      ? Promise.resolve([] as VkPeriod[])
+      : call<VkPeriod[]>(community, 'stats.get', { group_id: community.groupId, timestamp_from: from, interval: 'day', intervals_count: days }),
+    call<{ items: VkWallPost[] }>(community, 'wall.get', { owner_id: `-${community.groupId}`, count: 20 }).catch((err) => {
+      if (group) return { items: [] as VkWallPost[] };
+      throw err;
+    }),
   ]);
   return {
     members: profile.members,
+    limited: group,
     byDay: periods
       .map((p) => ({
         date: new Date(p.period_from * 1000).toISOString().slice(0, 10),

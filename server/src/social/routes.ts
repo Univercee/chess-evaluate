@@ -121,7 +121,7 @@ export async function registerSocialRoutes(admin: FastifyInstance, db: Db, base:
 
     social.post('/api/admin/social/accounts/vk', async (request) => {
       const body = z
-        .object({ token: z.string().trim().min(20, 'Слишком короткий токен'), groupId: z.string().trim().regex(/^\d+$/, 'Только цифры id сообщества, без минуса') })
+        .object({ token: z.string().trim().min(20, 'Слишком короткий ключ'), groupId: z.string().trim().regex(/^\d+$/, 'Только цифры id сообщества, без минуса') })
         .parse(request.body);
       saveAccount(db, current(), { network: 'vk', ...(await linkVk(body.token, body.groupId)) });
       return { ok: true };
