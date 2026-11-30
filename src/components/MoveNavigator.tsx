@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, Ref, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X } from 'lucide-react';
-import { t } from '../i18n';
+import { t, useLanguage } from '../i18n';
 import { MoveClass } from '../review/classify';
 import { MoveClassBadge } from './MoveClassBadge';
+import { useStableCallback } from '../hooks/useStableCallback';
 import { startInfo } from '../startPosition';
 
 interface MoveNavigatorProps {
@@ -21,6 +22,41 @@ interface MoveNavigatorProps {
   className?: string;
 }
 
+interface MoveCellProps {
+  index: number;
+  move: string;
+  isCurrent: boolean;
+  /** The variation starts from this (current) move */
+  hasVariation: boolean;
+  isLocked: boolean;
+  moveClass: MoveClass | null;
+  buttonRef?: Ref<HTMLButtonElement>;
+  onSelect: (index: number) => void;
+  /** Re-renders the badge's name in another language */
+  language: string;
+}
+
+/** A game move in the list. Memoized: a step changes two of them, not the whole game's */
+const MoveCell = memo(function MoveCell({ index, move, isCurrent, hasVariation, isLocked, moveClass, buttonRef, onSelect }: MoveCellProps) {
+  return (
+    <button
+      ref={buttonRef}
+      onClick={() => onSelect(index)}
+      disabled={isLocked}
+      className={`flex items-center justify-between gap-1 text-left px-2 py-0.5 rounded font-medium transition-colors disabled:text-gray-600 disabled:cursor-not-allowed ${
+        isCurrent
+          ? hasVariation
+            ? 'bg-steel-blue/30 text-gray-100'
+            : 'bg-steel-blue text-white'
+          : 'text-gray-200 enabled:hover:bg-gray-700'
+      }`}
+    >
+      <span className="truncate">{move}</span>
+      {moveClass && <MoveClassBadge moveClass={moveClass} size={14} className={isLocked ? 'opacity-40' : ''} />}
+    </button>
+  );
+});
+
 /**
  * Component for navigating through moves of an imported game.
  * Supports keyboard: ←/→ previous/next, Home/End first/last.
@@ -29,7 +65,7 @@ interface MoveNavigatorProps {
  * "previous" takes back the last variation move, and "first", clicking an
  * earlier game move or the close button leave the variation.
  */
-export function MoveNavigator({
+export const MoveNavigator = memo(function MoveNavigator({
   moves,
   currentMoveIndex,
   onMoveChange,
@@ -40,6 +76,8 @@ export function MoveNavigator({
   startFen,
   className = '',
 }: MoveNavigatorProps) {
+  // Memoized, so it follows the language itself
+  const language = useLanguage();
   // When Black moves first, the first row's White cell stays empty
   const { offset, firstMoveNumber } = startInfo(startFen);
   const listRef = useRef<HTMLDivElement>(null);
@@ -115,29 +153,24 @@ export function MoveNavigator({
     2 * i + 1 - offset,
   ]);
 
+  const onCell = useStableCallback((index: number) => goTo(index + 1));
   const renderMove = (index: number) => {
     const move = index >= 0 ? moves[index] : undefined;
     if (!move) return <span className="px-2 text-gray-600">{index < 0 ? '…' : ''}</span>;
     const isCurrent = index + 1 === currentMoveIndex;
-    // With a variation, later game moves are unreachable until the variation is left
-    const isLocked = hasVariation && index + 1 > currentMoveIndex;
-    const moveClass = moveClasses[index];
     return (
-      <button
-        ref={isCurrent && !hasVariation ? activeRef : undefined}
-        onClick={() => goTo(index + 1)}
-        disabled={isLocked}
-        className={`flex items-center justify-between gap-1 text-left px-2 py-0.5 rounded font-medium transition-colors disabled:text-gray-600 disabled:cursor-not-allowed ${
-          isCurrent
-            ? hasVariation
-              ? 'bg-steel-blue/30 text-gray-100'
-              : 'bg-steel-blue text-white'
-            : 'text-gray-200 enabled:hover:bg-gray-700'
-        }`}
-      >
-        <span className="truncate">{move}</span>
-        {moveClass && <MoveClassBadge moveClass={moveClass} size={14} className={isLocked ? 'opacity-40' : ''} />}
-      </button>
+      <MoveCell
+        index={index}
+        move={move}
+        isCurrent={isCurrent}
+        hasVariation={hasVariation && isCurrent}
+        // With a variation, later game moves are unreachable until the variation is left
+        isLocked={hasVariation && index + 1 > currentMoveIndex}
+        moveClass={moveClasses[index] ?? null}
+        buttonRef={isCurrent && !hasVariation ? activeRef : undefined}
+        onSelect={onCell}
+        language={language}
+      />
     );
   };
 
@@ -220,8 +253,9 @@ export function MoveNavigator({
         {moves.length === 0 && !hasVariation && emptyText && (
           <p className="px-3 py-2 text-gray-500">{emptyText}</p>
         )}
-        {variationRow === -1 && renderVariation()}
-        {rows.map(([white, black], i) => (
+        {!isCollapsed && variationRow === -1 && renderVariation()}
+        {/* Nothing while collapsed (the default): hundreds of buttons and icons nobody sees */}
+        {!isCollapsed && rows.map(([white, black], i) => (
           <div key={i}>
             <div className={`grid grid-cols-[2.5rem_1fr_1fr] items-center gap-1 px-1 ${i % 2 ? 'bg-gray-800/40' : ''}`}>
               <span className="text-gray-500 text-right pr-1 font-mono">{firstMoveNumber + i}.</span>
@@ -241,4 +275,4 @@ export function MoveNavigator({
       </div>
     </div>
   );
-}
+});

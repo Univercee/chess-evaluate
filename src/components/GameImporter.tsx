@@ -1,7 +1,7 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { memo, FormEvent, useEffect, useRef, useState } from 'react';
 import { Chess, validateFen } from 'chess.js';
 import { ChevronDown, ChevronLeft, Download, UserRound } from 'lucide-react';
-import { getLocale, t } from '../i18n';
+import { getLocale, t, useLanguage } from '../i18n';
 import { chessComSource } from '../importers/chesscom';
 import { lichessSource } from '../importers/lichess';
 import { PreparedGame, prepareImportedGame } from '../importers/prepareGame';
@@ -84,7 +84,9 @@ function fenGameData(text: string): ImportedGameData | null {
  * Each platform keeps its own username, archives and games (cached per month) after a game is
  * loaded: the panel collapses to a summary and can be reopened to pick another game.
  */
-export function GameImporter({ onGameLoad, external, className = '' }: GameImporterProps) {
+export const GameImporter = memo(function GameImporter({ onGameLoad, external, className = '' }: GameImporterProps) {
+  // Memoized, so it follows the language itself
+  useLanguage();
   const [platform, setPlatform] = useState<ImportTab>('chesscom');
   const [isOpen, setIsOpen] = useState(true);
   const [loadedGame, setLoadedGame] = useState<ImportedGameData | null>(null);
@@ -163,7 +165,7 @@ export function GameImporter({ onGameLoad, external, className = '' }: GameImpor
       </div>
     </div>
   );
-}
+});
 
 interface PasteImportProps {
   kind: 'pgn' | 'fen';

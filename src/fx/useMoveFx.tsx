@@ -1,15 +1,21 @@
 import { CSSProperties, ReactNode, useEffect, useMemo, useState } from 'react';
+import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import type { TileFx } from '../components/QuakeBoard';
 import { DEFAULT_PACK, useFxSettings, usePrefersReducedMotion } from './prefs';
 import { EFFECTS, PACKS } from './registry';
 import { resolveEffects } from './resolve';
 import type { MoveFxContext } from './types';
 
+/** Animations start a frame or two late on slow phones: don't cut their ends off */
+const TILES_SLACK_MS = 60;
+
 export interface MoveFx {
   /** For react-chessboard's customSquareStyles */
   squareStyles: Record<string, CSSProperties>;
   /** For QuakeContext (the tiles), while a tile animation runs */
   tiles: TileFx | null;
+  /** A tile animation runs or is about to (from the move, before the piece lands): arrows hide */
+  tilesBusy: boolean;
   /** Drawn over the board (in its relatively positioned box); remounted for every showing */
   overlay: ReactNode;
   /** When the longest effect is over (ms after the move) */
@@ -27,19 +33,25 @@ export function useMoveFx(ctx: MoveFxContext | null): MoveFx {
   const effects = ctx ? resolveEffects(pack, ctx, { ...settings, reducedMotion }, EFFECTS) : [];
   const animate = settings.level !== 'off' && !reducedMotion;
 
-  // A tile animation runs from the move for its duration, then the tiles go quiet (and arrows return)
+  // A tile animation starts when the piece has landed (promoting 64 tiles to layers during its slide
+  // made the slide stutter), runs for its duration, then the tiles go quiet (and arrows return)
   const tileEffect = effects.find((effect) => effect.tiles);
   const tileKey = ctx && tileEffect ? `${ctx.runKey}|${tileEffect.id}` : null;
   const [tiles, setTiles] = useState<TileFx | null>(null);
+  const [doneKey, setDoneKey] = useState<string | null>(null);
   useEffect(() => {
-    if (!ctx || !tileEffect?.tiles) {
-      setTiles(null);
-      return;
-    }
-    const started = { id: Date.now(), ...tileEffect.tiles(ctx) } as TileFx;
-    setTiles(started);
-    const timer = setTimeout(() => setTiles((current) => (current === started ? null : current)), tileEffect.durationMs ?? 0);
-    return () => clearTimeout(timer);
+    setTiles(null);
+    setDoneKey(null);
+    if (!ctx || !tileEffect?.tiles) return;
+    const spec = tileEffect.tiles(ctx);
+    const timers = [
+      setTimeout(() => setTiles({ id: Date.now(), ...spec } as TileFx), BOARD_ANIMATION_MS),
+      setTimeout(() => {
+        setTiles(null);
+        setDoneKey(tileKey);
+      }, (tileEffect.durationMs ?? 0) + TILES_SLACK_MS),
+    ];
+    return () => timers.forEach(clearTimeout);
     // Restart only for a new showing or another tile effect, not on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tileKey]);
@@ -59,5 +71,5 @@ export function useMoveFx(ctx: MoveFxContext | null): MoveFx {
     </div>
   ) : null;
 
-  return { squareStyles, tiles, overlay, durationMs: Math.max(0, ...effects.map((effect) => effect.durationMs ?? 0)) };
+  return { squareStyles, tiles, tilesBusy: tileKey !== null && doneKey !== tileKey, overlay, durationMs: Math.max(0, ...effects.map((effect) => effect.durationMs ?? 0)) };
 }

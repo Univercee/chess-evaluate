@@ -36,6 +36,12 @@ interface UCIInfo {
   pv?: string[];
 }
 
+/**
+ * A search prints dozens of lines in its first moments (the shallow depths), right when a move's
+ * effects play: publish them together this often instead of rendering the screen for each
+ */
+const PUBLISH_MS = 120;
+
 /** Number of principal variations the engine reports */
 const MULTI_PV = 3;
 
@@ -70,12 +76,31 @@ export function useStockfish(engineUrl: string | null) {
   const isStoppingRef = useRef(false);
   const queuedSearchRef = useRef<{ fen: string; depth: number; movetime: number } | null>(null);
 
+  // Results not published yet (PUBLISH_MS), and the timer that will
+  const unpublishedRef = useRef<Partial<StockfishAnalysis>>({});
+  const publishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dropUnpublished = () => {
+    if (publishTimerRef.current) clearTimeout(publishTimerRef.current);
+    publishTimerRef.current = null;
+    unpublishedRef.current = {};
+  };
+  const publishNow = () => {
+    const update = unpublishedRef.current;
+    dropUnpublished();
+    setAnalysis((prev) => ({ ...prev, ...update }));
+  };
+  const publishSoon = (update: Partial<StockfishAnalysis>) => {
+    Object.assign(unpublishedRef.current, update);
+    publishTimerRef.current ??= setTimeout(publishNow, PUBLISH_MS);
+  };
+
   // Start the engine worker; switching engines replaces it and resets all search state
   useEffect(() => {
     isSearchingRef.current = false;
     isStoppingRef.current = false;
     queuedSearchRef.current = null;
     pendingLinesRef.current = [];
+    dropUnpublished();
     currentAnalysisRef.current.resolve = null;
     setIsLoading(true);
     setError(null);
@@ -133,7 +158,7 @@ export function useStockfish(engineUrl: string | null) {
 
             // Only the best line drives the overall score/depth
             if (line.multipv === 1) {
-              setAnalysis((prev) => ({ ...prev, depth: line.depth, score: line.score }));
+              publishSoon({ depth: line.depth, score: line.score });
             }
           }
         }
@@ -144,6 +169,7 @@ export function useStockfish(engineUrl: string | null) {
 
           // Publish a final batch that has fewer lines than MULTI_PV
           publishPendingLines();
+          publishNow();
 
           const parts = line.split(' ');
           const bestMove = parts[1] !== '(none)' ? parts[1] : null;
@@ -191,6 +217,7 @@ export function useStockfish(engineUrl: string | null) {
 
     // Cleanup
     return () => {
+      dropUnpublished();
       if (workerRef.current) {
         workerRef.current.terminate();
       }
@@ -217,7 +244,7 @@ export function useStockfish(engineUrl: string | null) {
     // stale previous-depth scores and is out of order; keep the last complete batch instead
     const isConsistent = lines.every((line) => line.depth === lines[0].depth);
     if (lines.length > 0 && isConsistent) {
-      setAnalysis((prev) => ({ ...prev, lines }));
+      publishSoon({ lines });
     }
   }
 
@@ -274,6 +301,7 @@ export function useStockfish(engineUrl: string | null) {
 
       // Reset analysis state
       pendingLinesRef.current = [];
+      dropUnpublished();
       setAnalysis({
         fen,
         bestMove: null,
@@ -315,6 +343,7 @@ export function useStockfish(engineUrl: string | null) {
       workerRef.current.postMessage('stop');
     }
     pendingLinesRef.current = [];
+    dropUnpublished();
     setAnalysis({ fen, bestMove: null, score: null, depth: 0, lines: [], isThinking: false });
   }, []);
 

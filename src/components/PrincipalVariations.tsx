@@ -1,9 +1,9 @@
-import { CSSProperties, useState } from 'react';
+import { memo, CSSProperties, useState } from 'react';
 import { Chess } from 'chess.js';
 import { ChevronDown, Cpu, MoveUpRight } from 'lucide-react';
 import { ENGINES } from '../engines';
 import { StockfishAnalysis, StockfishScore } from '../hooks/useStockfish';
-import { t } from '../i18n';
+import { t, useLanguage } from '../i18n';
 import { usePersistentState } from '../hooks/usePersistentState';
 
 interface PrincipalVariationsProps {
@@ -52,6 +52,11 @@ function formatLine(fen: string, uciMoves: string[]): string {
   return parts.join(' ');
 }
 
+/** A line's moves as text. Worked out once per line: playing 12 moves in chess.js is slow on phones */
+const LineMoves = memo(function LineMoves({ fen, moves }: { fen: string; moves: string[] }) {
+  return <>{formatLine(fen, moves)}</>;
+});
+
 /**
  * Format a score from White's perspective: "+0.35", "-1.20", "M3", "-M2"
  */
@@ -65,7 +70,7 @@ function formatScore(score: StockfishScore, sideToMove: string): string {
 /**
  * List of the engine's top lines (principal variations)
  */
-export function PrincipalVariations({
+export const PrincipalVariations = memo(function PrincipalVariations({
   analysis,
   fen,
   count = 3,
@@ -78,6 +83,8 @@ export function PrincipalVariations({
   className = '',
   style,
 }: PrincipalVariationsProps) {
+  // Memoized, so it follows the language itself
+  useLanguage();
   // Lines from a previous position are meaningless for the current board
   const isCurrent = analysis.fen === fen;
   const lines = isCurrent ? analysis.lines : [];
@@ -146,7 +153,7 @@ export function PrincipalVariations({
       )}
 
       <div className={isCollapsed || gameOver ? 'hidden' : 'space-y-1.5'}>
-        {Array.from({ length: count }, (_, i) => {
+        {!isCollapsed && !gameOver && Array.from({ length: count }, (_, i) => {
           const line = lines[i];
           const whiteScore = line && (sideToMove === 'w' ? line.score.value : -line.score.value);
 
@@ -174,7 +181,7 @@ export function PrincipalVariations({
                       isExpanded ? 'break-words' : 'truncate'
                     }`}
                   >
-                    {formatLine(fen, line.moves)}
+                    <LineMoves fen={fen} moves={line.moves} />
                   </span>
                   <button
                     onClick={() => toggle(i)}
@@ -221,4 +228,4 @@ export function PrincipalVariations({
       )}
     </div>
   );
-}
+});

@@ -1,7 +1,10 @@
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown, Flag, RotateCcw, Search } from 'lucide-react';
-import { Chess, Color } from 'chess.js';
+import { Chess, Color, Square } from 'chess.js';
+import { BoardArrows } from '../components/BoardArrows';
+import { buildLine, GameLine, isThreefold } from '../gameLine';
+import { useStableCallback } from '../hooks/useStableCallback';
 import { useNavigate } from 'react-router-dom';
 import { EvaluationBar } from '../components/EvaluationBar';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
@@ -32,7 +35,6 @@ import {
   opponent,
   pgnClock,
   PlayGame,
-  replay,
   sideToMoveAfter,
   TIME_CONTROLS,
   timeControlLabel,
@@ -41,6 +43,32 @@ import { goal } from '../analytics';
 
 /** The bot never answers faster than this, so its move is visible as a reply */
 const MIN_BOT_DELAY_MS = 400;
+
+const BOARD_STYLE = { borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)' };
+
+/** Time left (ms) right now, for a clock that had `left` when it started running at `since` */
+const timeLeft = (left: number, since: number | null) => Math.max(0, left - (since === null ? 0 : Date.now() - since));
+
+interface TickingPlayerBarProps {
+  player: PlayerInfo;
+  /** Time left (ms) when the turn started; null without a clock */
+  left: number | null;
+  since: number | null;
+  isActive: boolean;
+}
+
+/** A player's row with their clock. It ticks by itself: the screen used to re-render 10 times a second */
+function TickingPlayerBar({ player, left, since, isActive }: TickingPlayerBarProps) {
+  const text = left === null ? null : formatClock(timeLeft(left, since) / 1000);
+  const [, setShown] = useState(text);
+  useEffect(() => {
+    if (left === null || since === null) return;
+    // Re-renders only when the text changes
+    const timer = setInterval(() => setShown(formatClock(timeLeft(left, since) / 1000)), 100);
+    return () => clearInterval(timer);
+  }, [left, since]);
+  return <PlayerBar player={player} clock={text} isActive={isActive} />;
+}
 
 const botLabel = (level: BotLevel) => `${level.approximate ? '~' : ''}${level.elo}`;
 
@@ -72,9 +100,16 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const bot = useBot(getEngine(DEFAULT_ENGINE_ID).url);
   const levelConfig = BOT_LEVELS[game.level] ?? BOT_LEVELS[DEFAULT_BOT_LEVEL];
 
-  const full = useMemo(() => replay(game.moves), [game.moves]);
-  const position = useMemo(() => replay(game.moves.slice(0, viewIndex)), [game.moves, viewIndex]);
-  const fen = position.fen();
+  // The game's positions; a new move plays only itself (src/gameLine.ts)
+  const lastLine = useRef<GameLine>();
+  const line = useMemo(() => buildLine(game.moves, undefined, lastLine.current), [game.moves]);
+  useEffect(() => {
+    lastLine.current = line;
+  }, [line]);
+  const shownPly = Math.min(viewIndex, game.moves.length);
+  const full = useMemo(() => new Chess(line.fens[line.fens.length - 1]), [line]);
+  const fen = line.fens[shownPly];
+  const position = useMemo(() => new Chess(fen), [fen]);
   const isAtEnd = viewIndex === game.moves.length;
 
   const result: GameResult | null = useMemo(() => {
@@ -92,10 +127,11 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
         message: game.flagged === 'w' ? 'play.whiteTimeout' : 'play.blackTimeout',
       };
     }
-    return getGameResult(full);
-  }, [full, game.resigned, game.flagged]);
+    return getGameResult(full, isThreefold(line, line.moves.length));
+  }, [full, line, game.resigned, game.flagged]);
   // Result shown on the board only at the final position
-  const shownResult = isAtEnd ? result : getGameResult(position);
+  const pastResult = useMemo(() => getGameResult(position, isThreefold(line, shownPly)), [position, line, shownPly]);
+  const shownResult = isAtEnd ? result : pastResult;
 
   // How the game ended, for the badges on the kings
   const outcome: GameOutcome | undefined = useMemo(() => {
@@ -109,28 +145,24 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   }, [game.resigned, game.flagged, result]);
   const shownOutcome = isAtEnd ? outcome : shownResult ? outcomeFromResult(shownResult) : undefined;
 
-  // Clocks: tick while the side to move's time runs; flag it when it reaches zero
-  const [now, setNow] = useState(() => Date.now());
+  // Flags the side to move when its time runs out (the clocks tick in their own component)
   const isClockRunning = !!game.timeControl && game.turnStart !== null && !result;
   useEffect(() => {
-    if (!isClockRunning) return;
-    const timer = setInterval(() => {
-      const time = Date.now();
-      setNow(time);
+    if (!isClockRunning || game.turnStart === null) return;
+    const side = sideToMoveAfter(game.moves);
+    const { turnStart, moves } = game;
+    const left = game.clocks[side] - (Date.now() - turnStart);
+    const timer = setTimeout(() => {
       setGame((g) => {
-        if (!g.timeControl || g.turnStart === null || g.flagged || g.resigned) return g;
-        const side = sideToMoveAfter(g.moves);
-        if (g.clocks[side] - (time - g.turnStart) > 0) return g;
+        // The turn this timer was set for, still running
+        if (g.turnStart !== turnStart || g.moves !== moves || g.flagged || g.resigned) return g;
         return { ...g, flagged: side, clocks: { ...g.clocks, [side]: 0 }, turnStart: null };
       });
-    }, 100);
-    return () => clearInterval(timer);
-  }, [isClockRunning]);
-  /** Time left (ms) for a side right now */
-  const timeLeft = (color: Color) => {
-    const running = isClockRunning && game.turnStart !== null && sideToMoveAfter(game.moves) === color;
-    return Math.max(0, game.clocks[color] - (running ? now - game.turnStart! : 0));
-  };
+    }, Math.max(0, left) + 5); // timers may fire a little early
+    return () => clearTimeout(timer);
+  }, [isClockRunning, game.turnStart, game.moves, game.clocks]);
+  /** When a side's clock started running, null while it doesn't */
+  const runningSince = (color: Color) => (isClockRunning && sideToMoveAfter(game.moves) === color ? game.turnStart : null);
 
   const isBotTurn = game.mode === 'bot' && !result && full.turn() !== game.playerColor;
 
@@ -157,11 +189,11 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     if (!isBotTurn || !bot.isReady) return;
     let cancelled = false;
     const { id } = game;
-    const uciMoves = full.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion ?? ''));
+    const uciMoves = line.moves.map((m) => m.from + m.to + (m.promotion ?? ''));
     const started = Date.now();
     // With a clock, the bot spends at most a fortieth of its remaining time
     const movetime = game.timeControl
-      ? Math.min(levelConfig.movetime, Math.max(100, timeLeft(opponent(game.playerColor)) / 40))
+      ? Math.min(levelConfig.movetime, Math.max(100, timeLeft(game.clocks[opponent(game.playerColor)], game.turnStart) / 40))
       : levelConfig.movetime;
     bot.think(uciMoves, { ...levelConfig, movetime }).then(async (uci) => {
       if (cancelled || !uci) return;
@@ -200,8 +232,8 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     showHints && showArrow && hints.analysis.fen === fen
       ? hints.analysis.lines[0]?.moves[0] ?? hints.analysis.bestMove
       : null;
-  const customArrows = useMemo(
-    () => (bestMove ? [[bestMove.slice(0, 2), bestMove.slice(2, 4), '#22c55e']] : []) as any,
+  const arrows = useMemo(
+    () => (bestMove ? [{ from: bestMove.slice(0, 2), to: bestMove.slice(2, 4), color: '#22c55e' }] : []),
     [bestMove]
   );
 
@@ -217,7 +249,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const onPieceDrop = (from: string, to: string) => {
     if (!canMove) return false;
     try {
-      const move = replay(game.moves.slice(0, viewIndex)).move({ from, to, promotion: 'q' });
+      const move = new Chess(fen).move({ from, to, promotion: 'q' });
       setGame((g) =>
         g.timeControl ? addMove(g, move.san) : { ...g, moves: [...g.moves.slice(0, viewIndex), move.san] }
       );
@@ -229,6 +261,11 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
 
   // Touch screens: a move also in two taps (piece, then square), only when a move can be made now
   const tapMove = useTapToMove(fen, canMove, onPieceDrop);
+
+  // The board re-renders only when something on it changes (not with hints or settings): its
+  // handlers are stable and the arrow is drawn apart
+  const onDrop = useStableCallback(onPieceDrop);
+  const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick?.(square));
 
   // Take back: against the bot, back to your previous turn (your move and its reply)
   const undoCount = game.mode === 'bot' ? (full.turn() === game.playerColor ? 2 : 1) : 1;
@@ -310,11 +347,31 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
       active ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
     }`;
 
+  const isOver = !!result;
+  const chessboard = useMemo(
+    () => (
+      <Chessboard
+        position={fen}
+        animationDuration={BOARD_ANIMATION_MS}
+        boardWidth={boardWidth}
+        boardOrientation={boardFlipped ? 'black' : 'white'}
+        // Declared parameters: the board checks onPieceDrop.length and moves the piece by itself when it's 0
+        onPieceDrop={(from, to) => onDrop(from, to)}
+        onSquareClick={onSquareClick}
+        customSquareStyles={tapMove.squareStyles}
+        arePiecesDraggable={!isOver}
+        customBoardStyle={BOARD_STYLE}
+      />
+    ),
+    [fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick]
+  );
+
   const renderPlayer = (player: PlayerInfo) => (
     <div className="pl-12" style={{ width: `${boardWidth + 48}px` }}>
-      <PlayerBar
+      <TickingPlayerBar
         player={player}
-        clock={game.timeControl ? formatClock(timeLeft(player.color) / 1000) : null}
+        left={game.timeControl ? game.clocks[player.color] : null}
+        since={runningSince(player.color)}
         isActive={!result && sideToMoveAfter(game.moves) === player.color}
       />
     </div>
@@ -338,18 +395,8 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
               />
             </div>
             <div className="relative" style={{ width: `${boardWidth}px`, height: `${boardWidth}px` }}>
-              <Chessboard
-                position={fen}
-                animationDuration={BOARD_ANIMATION_MS}
-                boardWidth={boardWidth}
-                boardOrientation={boardFlipped ? 'black' : 'white'}
-                onPieceDrop={onPieceDrop}
-                onSquareClick={tapMove.onSquareClick}
-                customSquareStyles={tapMove.squareStyles}
-                arePiecesDraggable={!result}
-                customArrows={customArrows}
-                customBoardStyle={{ borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)' }}
-              />
+              {chessboard}
+              {arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
               {shownOutcome && (
                 <KingBadges board={position} outcome={shownOutcome} boardWidth={boardWidth} flipped={boardFlipped} />
               )}
