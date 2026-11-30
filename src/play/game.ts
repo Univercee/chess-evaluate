@@ -50,13 +50,6 @@ export interface PlayGame {
   flagged: Color | null;
 }
 
-export function replay(moves: string[]) {
-  // Replayed (not built from a FEN) to keep the history for threefold repetition
-  const chess = new Chess();
-  for (const move of moves) chess.move(move);
-  return chess;
-}
-
 export function newGame(id: number, mode: Mode, color: ColorChoice, level: number, timeControl: TimeControl | null): PlayGame {
   const playerColor = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
   const base = (timeControl?.base ?? 0) * 1000;

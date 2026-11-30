@@ -177,7 +177,7 @@ test.describe('move effects', () => {
     await paste(page, 'PGN', OPERA_PGN);
     await page.getByRole('button', { name: 'Start game review' }).click();
     await expect(page.getByText('Accuracy', { exact: true })).toBeVisible({ timeout: 200_000 });
-    const quaking = page.locator('.qk-quaking');
+    const quaking = page.locator('[data-fx="quake"]');
 
     // Quick steps to move 18 (light): then a single step forward onto 10.Nxb5 (brilliant) shakes the board
     for (let i = 0; i < 18; i++) await page.getByRole('button', { name: 'Next move' }).click();
@@ -205,6 +205,35 @@ test.describe('move effects', () => {
     await expect(page.getByRole('img', { name: 'Brilliant', exact: true }).first()).toBeVisible();
     // The setting is kept for the next visit
     expect(await page.evaluate(() => localStorage.getItem('fxLevel'))).toBe('"off"');
+  });
+});
+
+test.describe('analysis board', () => {
+  test('a dragged move starts a variation, an illegal one is refused', async ({ page }) => {
+    await page.goto('/analysis');
+    await page.getByRole('tab', { name: 'PGN' }).click();
+    await page.getByLabel('Paste a PGN').fill('1. e4 e5 2. Nf3 Nc6');
+    await page.getByRole('button', { name: 'Load', exact: true }).click();
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    const drag = async (from: string, to: string) => {
+      await square(from).scrollIntoViewIfNeeded();
+      const a = (await square(from).boundingBox())!;
+      const b = (await square(to).boundingBox())!;
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 - 10, { steps: 5 });
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 });
+      await page.mouse.up();
+    };
+    await expect(square('d2').locator('[data-piece="wP"]')).toBeVisible();
+    await drag('d2', 'd5');
+    await expect(square('d2').locator('[data-piece="wP"]')).toBeVisible();
+    await drag('d2', 'd4');
+    await expect(square('d4').locator('[data-piece="wP"]')).toBeVisible();
+    await expect(page.getByText('Variation', { exact: true }).first()).toBeVisible();
+    // Taking it back returns to the game
+    await page.keyboard.press('ArrowLeft');
+    await expect(square('d2').locator('[data-piece="wP"]')).toBeVisible();
   });
 });
 

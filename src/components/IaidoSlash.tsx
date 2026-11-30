@@ -1,4 +1,4 @@
-import { CSSProperties, useId } from 'react';
+import { CSSProperties } from 'react';
 import { displayCell, sliceLine, sliceSegment } from '../fx/slice';
 import { SLICE_STRIKE_AT } from './QuakeBoard';
 
@@ -20,49 +20,65 @@ const OVERSHOOT = 0.6;
 const PIECE_RX = 0.36;
 const PIECE_RY = 0.42;
 
+/** Thickness of the strip the blade is drawn in (px): the glow fades out within it */
+const STRIP = 28;
+
 /**
  * The blade of the iaido effect (only move): after a beat of stillness a bright stroke crosses the
  * whole board along the move's line (from behind the start square, through the end square, past the
  * edges), a glint racing at its tip; the seam glows while the two sides are apart (the tiles' slice,
  * QuakeSquare), then everything fades. Keyframes `ia-*` in index.css; reduced motion hides it.
+ *
+ * Drawn as a thin strip along the line, its parts moved by transform and opacity only, the glow being
+ * gradients: an animated SVG stroke under drop-shadow filters is repainted and blurred over the whole
+ * board on every frame, the heaviest thing there was for an iPhone.
  */
 export function IaidoSlash({ boardWidth, from, to, flipped, color, keep }: IaidoSlashProps) {
-  const maskId = `ia-${useId().replace(/:/g, '')}`;
   const cell = boardWidth / 8;
-  // The drawing area: the board plus one square of margin on every side, for the overshoot
-  const size = boardWidth + 2 * cell;
-  const [a, b] = sliceSegment(sliceLine(from, to, flipped), OVERSHOOT);
-  const px = (v: number) => (v + 1) * cell;
-  const ends = { x1: px(a.x), y1: px(a.y), x2: px(b.x), y2: px(b.y) };
+  const line = sliceLine(from, to, flipped);
+  const [a, b] = sliceSegment(line, OVERSHOOT);
+  const length = Math.hypot(b.x - a.x, b.y - a.y) * cell;
+
+  // Holes over the moved pieces (not their whole squares, which are cut): the blade passes behind
+  // them. A piece's ellipse as the stretch of the strip it covers.
+  const half = 1 / Math.hypot(line.along.x / PIECE_RX, line.along.y / PIECE_RY);
+  const stops = keep
+    .map((square) => {
+      const { col, row } = displayCell(square, flipped);
+      return (col + 0.5 - a.x) * line.along.x + (row + 0.5 - a.y) * line.along.y;
+    })
+    .sort((p, q) => p - q)
+    .map((center) => {
+      const [start, end] = [((center - half) * cell).toFixed(1), ((center + half) * cell).toFixed(1)];
+      return `#000 ${start}px, transparent ${start}px, transparent ${end}px, #000 ${end}px`;
+    });
+  const mask = `linear-gradient(90deg, ${stops.join(', ')})`;
+
   const style = {
-    left: -cell,
-    top: -cell,
+    left: a.x * cell,
+    top: a.y * cell - STRIP / 2,
+    width: length,
+    height: STRIP,
+    transformOrigin: '0 50%',
+    transform: `rotate(${Math.atan2(line.along.y, line.along.x)}rad)`,
+    maskImage: mask,
+    WebkitMaskImage: mask,
+    overflow: 'hidden',
     '--ia-delay': `${SLICE_STRIKE_AT}ms`,
-    filter: `drop-shadow(0 0 4px ${color}) drop-shadow(0 0 10px ${color})`,
+    '--ia-travel': `${length.toFixed(1)}px`,
   } as CSSProperties;
+  // Across the strip: a bright core fading into the class color's glow
+  const beam = (core: string, width: number) =>
+    `linear-gradient(${color}00, ${color}40 30%, ${color}b0 calc(50% - ${width / 2 + 1}px), ${core} calc(50% - ${width / 2}px), ${core} calc(50% + ${width / 2}px), ${color}b0 calc(50% + ${width / 2 + 1}px), ${color}40 70%, ${color}00)`;
 
   return (
-    <svg className="absolute z-[9] pointer-events-none overflow-visible" width={size} height={size} style={style} aria-hidden>
-      {/* Holes over the moved pieces (not their whole squares, which are cut): the blade passes behind them */}
-      <defs>
-        <mask id={maskId} maskUnits="userSpaceOnUse" x={0} y={0} width={size} height={size}>
-          <rect width={size} height={size} fill="white" />
-          {keep.map((square) => {
-            const { col, row } = displayCell(square, flipped);
-            return (
-              <ellipse key={square} cx={px(col + 0.5)} cy={px(row + 0.52)} rx={cell * PIECE_RX} ry={cell * PIECE_RY} fill="black" />
-            );
-          })}
-        </mask>
-      </defs>
-      <g mask={`url(#${maskId})`}>
-        {/* The seam, glowing while the board is cut */}
-        <line className="ia-seam" {...ends} stroke={color} strokeWidth={5} strokeLinecap="round" />
-        {/* The stroke itself */}
-        <line className="ia-strike" {...ends} stroke="#f8fbff" strokeWidth={2.5} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" />
-        {/* The glint at the blade's tip */}
-        <line className="ia-glint" {...ends} stroke="#ffffff" strokeWidth={6} strokeLinecap="round" pathLength={1} strokeDasharray="0.06 2" />
-      </g>
-    </svg>
+    <div className="absolute z-[9] pointer-events-none" style={style} aria-hidden>
+      {/* The seam, glowing while the board is cut */}
+      <div className="ia-seam absolute inset-0" style={{ background: beam(color, 5) }} />
+      {/* The stroke itself */}
+      <div className="ia-strike absolute inset-0" style={{ background: beam('#f8fbff', 2.5) }} />
+      {/* The glint at the blade's tip */}
+      <div className="ia-glint absolute inset-y-0 left-0" style={{ width: '6%', background: beam('#ffffff', 6) }} />
+    </div>
   );
 }

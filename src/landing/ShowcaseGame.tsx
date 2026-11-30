@@ -21,6 +21,8 @@ const AFTER_EFFECTS_MS = 500;
 const FIRST_MOVE_MS = 900;
 const END_PAUSE_MS = 3500;
 const MAX_BOARD = 480;
+const NO_ARROWS: [] = [];
+const BOARD_STYLE = { borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)', background: QUAKE_BOARD_BACKGROUND };
 
 // The game and its review, computed once by scripts/showcase-review.mjs (no engine on the home page)
 const GAME: { moves: Move[]; classes: MoveClass[] } = (() => {
@@ -128,11 +130,11 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
                 boardWidth={boardWidth}
                 animationDuration={BOARD_ANIMATION_MS}
                 arePiecesDraggable={false}
-                customArrows={[]}
+                customArrows={NO_ARROWS}
                 customSquareStyles={fx.squareStyles}
                 customSquare={QuakeSquare as any}
                 {...QUAKE_BOARD_PROPS}
-                customBoardStyle={{ borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)', background: QUAKE_BOARD_BACKGROUND }}
+                customBoardStyle={BOARD_STYLE}
               />
             </QuakeContext.Provider>
             {fx.overlay}

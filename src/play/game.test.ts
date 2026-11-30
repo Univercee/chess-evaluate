@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
-import { addMove, canMate, newGame, pgnClock, replay, TimeControl } from './game';
+import { addMove, canMate, newGame, pgnClock, TimeControl } from './game';
 
 const blitz: TimeControl = { base: 180, inc: 2 };
 
@@ -58,11 +58,7 @@ describe('canMate (decides a timeout: win or draw)', () => {
   });
 });
 
-describe('replay and pgnClock', () => {
-  it('replay keeps the history (threefold repetition needs it)', () => {
-    expect(replay(['e4', 'e5', 'Nf3']).history()).toEqual(['e4', 'e5', 'Nf3']);
-  });
-
+describe('pgnClock', () => {
   it('formats %clk values', () => {
     expect(pgnClock(179_950)).toBe('0:02:59.9');
     expect(pgnClock(3_605_000)).toBe('1:00:05.0');

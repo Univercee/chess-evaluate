@@ -59,8 +59,9 @@
 }
 
 /*
- * Move-class icon animations (src/components/MoveIcon.tsx). SVG elements transform around
- * the view box origin, which is the disc's center, and CSS px are the icon's user units.
+ * Move-class icon animations (src/components/MoveIcon.tsx). Every moving part is an HTML layer (a span
+ * around its own SVG), moved by transform and opacity only, so the compositor runs them: animating
+ * elements inside an SVG makes Safari repaint it on every frame, and these run all the time.
  * Two families with per-class strength:
  * - shine (brilliant, only): the glow pulses; brilliant wider, with turning rays and a shine sweep;
  * - alarm (mistake, miss, blunder): the glow flashes, then rests; blunder's cracks flicker.
@@ -77,8 +78,8 @@
   50% { opacity: 1; }
 }
 @keyframes mc-sweep {
-  0%, 55% { transform: translateX(-80px); }
-  85%, 100% { transform: translateX(80px); }
+  0%, 55% { transform: rotate(20deg) translateX(calc(var(--mc-size) * -0.52)); }
+  85%, 100% { transform: rotate(20deg) translateX(calc(var(--mc-size) * 0.52)); }
 }
 @keyframes mc-flash {
   0%, 30%, 100% { opacity: var(--mc-glow-rest); transform: scale(0.96); }
@@ -98,17 +99,21 @@
 .mc-miss { --mc-glow-rest: 0.5; --mc-scale-peak: 1.14; --mc-period: 2.6s; }
 .mc-blunder { --mc-glow-rest: 0.6; --mc-scale-peak: 1.22; --mc-period: 2.2s; }
 
-/* Scale and turn around each part's own center (the disc's center for all of them) */
-.mc-icon .mc-halo,
-.mc-icon .mc-rays { transform-box: fill-box; transform-origin: center; }
-
-/* The shine stripe only exists while animating */
-.mc-icon .mc-sweep { opacity: 0; }
+.mc-icon { position: relative; display: block; }
+.mc-layer { position: absolute; inset: 0; }
+/* The shine, clipped to the disc (64.5% of the box); out of it until it animates, and with reduced motion */
+.mc-shine { position: absolute; inset: 17.75%; border-radius: 50%; overflow: hidden; }
+.mc-sweep {
+  position: absolute; left: 39%; top: -20%; width: 22%; height: 140%;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / 0.85), rgb(255 255 255 / 0));
+  transform: rotate(20deg) translateX(calc(var(--mc-size) * -0.52));
+}
 
 .mc-animated.mc-only .mc-halo,
 .mc-animated.mc-brilliant .mc-halo { animation: mc-pulse var(--mc-period) ease-in-out infinite; }
-.mc-animated .mc-rays { animation: mc-turn 14s linear infinite, mc-twinkle var(--mc-period) ease-in-out infinite; }
-.mc-animated .mc-sweep { opacity: 1; animation: mc-sweep calc(var(--mc-period) * 1.5) ease-in-out infinite; }
+.mc-animated .mc-rays { animation: mc-turn 14s linear infinite; }
+.mc-animated .mc-twinkle { animation: mc-twinkle var(--mc-period) ease-in-out infinite; }
+.mc-animated .mc-sweep { animation: mc-sweep calc(var(--mc-period) * 1.5) ease-in-out infinite; }
 .mc-animated.mc-mistake .mc-halo,
 .mc-animated.mc-miss .mc-halo,
 .mc-animated.mc-blunder .mc-halo { animation: mc-flash var(--mc-period) ease-out infinite; }
@@ -116,89 +121,36 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mc-animated * { animation: none !important; }
-  .mc-animated .mc-sweep { opacity: 0; }
 }
 
 /*
- * Board quake (src/components/QuakeBoard.tsx): each tile jumps, tilts and settles with damped
- * oscillations, flashing the quake's color as it jumps. Per-tile --qk-lift / --qk-tilt / --qk-flash
- * and the delay come from the component.
+ * The blade of the iaido slice (only move; IaidoSlash): after a beat of stillness the stroke crosses
+ * the board in 140 ms (ia-strike, a glint at its tip: ia-glint), and the seam glows while the two sides
+ * are apart (ia-seam). Transform and opacity only. The tiles' part is in QuakeBoard.tsx (SLICE_*):
+ * the ia-* run 1150 ms from SLICE_STRIKE_AT, the stroke is their first 12%.
  */
-@keyframes qk-tile {
-  0% { transform: translateY(0) rotate(0deg) scale(1); }
-  14% { transform: translateY(calc(var(--qk-lift) * -1)) rotate(var(--qk-tilt)) scale(1.05); }
-  32% { transform: translateY(calc(var(--qk-lift) * 0.45)) rotate(calc(var(--qk-tilt) * -0.6)) scale(0.99); }
-  50% { transform: translateY(calc(var(--qk-lift) * -0.25)) rotate(calc(var(--qk-tilt) * 0.3)) scale(1.01); }
-  70% { transform: translateY(calc(var(--qk-lift) * 0.1)) rotate(calc(var(--qk-tilt) * -0.12)) scale(1); }
-  100% { transform: translateY(0) rotate(0deg) scale(1); }
-}
-@keyframes qk-flash {
-  0% { opacity: 0; }
-  14% { opacity: 0.6; }
-  100% { opacity: 0; }
-}
-.qk-tile { position: relative; }
-.qk-quaking { animation: qk-tile 700ms ease-out both; z-index: 1; }
-.qk-quaking::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--qk-flash);
-  opacity: 0;
-  pointer-events: none;
-  animation: qk-flash 700ms ease-out both;
-  animation-delay: inherit;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .qk-quaking,
-  .qk-quaking::after { animation: none; }
-}
-
-/*
- * Iaido slice (only move; QuakeSquare + IaidoSlash): after a beat of stillness the blade's stroke
- * crosses the board in 140 ms (ia-strike, a glint at its tip) as the board darkens (sl-dim); the two
- * sides of the cut slide apart along it (sl-split, per-tile --sl-dx / --sl-dy), hold with the seam
- * glowing (ia-seam), then close and brighten. The moved piece's square is cut like the others, but the piece stays whole,
- * still and lit above it (sl-kept). Timings mirror SLICE_* in QuakeBoard.tsx: the ia-* run 1150 ms from
- * SLICE_STRIKE_AT, the stroke is their first 12%; sl-split runs 880 ms from SLICE_SPLIT_AT.
- */
-@keyframes sl-dim {
-  0% { filter: brightness(1); animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1); }
-  8%, 62% { filter: brightness(0.42); animation-timing-function: ease-in-out; }
-  100% { filter: brightness(1); }
-}
-@keyframes sl-split {
-  0% { transform: translate(0, 0); animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1); }
-  10%, 62% { transform: translate(var(--sl-dx), var(--sl-dy)); animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
-  100% { transform: translate(0, 0); }
-}
-/* Every tile darkens from the strike and parts from the split; the moved piece itself does neither */
-.sl-sliced { animation: sl-split 880ms var(--sl-split-at) both, sl-dim 1150ms var(--sl-strike-at) both; }
-.sl-kept { z-index: 2; }
-
 @keyframes ia-strike {
-  0% { stroke-dashoffset: 1; opacity: 1; animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
-  12% { stroke-dashoffset: 0; opacity: 1; }
-  55% { opacity: 0.85; }
-  100% { stroke-dashoffset: 0; opacity: 0; }
+  0% { transform: scaleX(0); opacity: 1; animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
+  12% { transform: scaleX(1); opacity: 1; }
+  55% { transform: scaleX(1); opacity: 0.85; }
+  100% { transform: scaleX(1); opacity: 0; }
 }
 @keyframes ia-glint {
-  0% { stroke-dashoffset: 0.06; opacity: 1; animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
-  12% { stroke-dashoffset: -1; opacity: 1; }
-  13%, 100% { stroke-dashoffset: -1; opacity: 0; }
+  0% { transform: translateX(0); opacity: 1; animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
+  12% { transform: translateX(var(--ia-travel)); opacity: 1; }
+  13%, 100% { transform: translateX(var(--ia-travel)); opacity: 0; }
 }
 @keyframes ia-seam {
   0%, 12% { opacity: 0; }
   20%, 60% { opacity: 0.85; }
   100% { opacity: 0; }
 }
-.ia-strike { animation: ia-strike 1150ms var(--ia-delay) both; }
-.ia-glint { animation: ia-glint 1150ms var(--ia-delay) both; }
+.ia-strike { transform-origin: 0 50%; animation: ia-strike 1150ms var(--ia-delay) both; }
+/* Hidden until the strike: opacity 0 and no backwards fill */
+.ia-glint { opacity: 0; animation: ia-glint 1150ms var(--ia-delay) forwards; }
 .ia-seam { animation: ia-seam 1150ms var(--ia-delay) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sl-sliced { animation: none; }
   .ia-strike,
   .ia-glint,
   .ia-seam { display: none; }
@@ -228,8 +180,7 @@
 
 /*
  * Blunder barrier (BlunderCube): its smoky texture drifts in two HTML layers, opposite ways, moved
- * by transforms only, so the compositor moves them without repainting (the walls' geometry is
- * animated in JS while they rise)
+ * by transforms only, so the compositor moves them without repainting. Their drift fits in DRIFT there.
  */
 @keyframes bc-drift-a {
   from { transform: translate(0, 0); }

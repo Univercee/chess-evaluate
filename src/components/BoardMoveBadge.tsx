@@ -33,12 +33,13 @@ function badgeGeometry(square: string, boardWidth: number, flipped: boolean) {
 
 /**
  * Move-class badge on the top-right corner of the move's destination square (move effect "badge").
- * `animated` plays the icon's own glow animation (MoveIcon).
+ * `animated` plays the icon's own glow animation (MoveIcon). No CSS filter (drop-shadow) around a
+ * badge: the icon animates inside, so the filter would be computed again on every frame.
  */
 export function MoveBadge({ square, moveClass, boardWidth, flipped, animated = true }: BadgeProps & { animated?: boolean }) {
   const { size, left, top } = badgeGeometry(square, boardWidth, flipped);
   return (
-    <div className="absolute z-10 pointer-events-none drop-shadow" style={{ left, top }}>
+    <div className="absolute z-10 pointer-events-none" style={{ left, top }}>
       <MoveClassBadge moveClass={moveClass} size={size} animated={animated} />
     </div>
   );
@@ -70,7 +71,7 @@ export function MoveBadgeIntro({ square, moveClass, boardWidth, flipped }: Badge
         className="mb-flash absolute z-[9] pointer-events-none"
         style={{ left: squareLeft, top: squareTop, width: cell, height: cell, background: `${MOVE_CLASS_META[moveClass].color}a0` }}
       />
-      <div className="mb-intro absolute z-10 pointer-events-none drop-shadow" style={introStyle}>
+      <div className="mb-intro absolute z-10 pointer-events-none" style={introStyle}>
         <MoveClassBadge moveClass={moveClass} size={bigSize} animated />
       </div>
     </>

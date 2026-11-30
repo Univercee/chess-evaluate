@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { GameReview } from '../review/useGameReview';
 import { MoveClass } from '../review/classify';
 import { summarizeSides } from '../review/accuracy';
 import { ERROR_CLASSES, MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge, moveClassTextColor } from './MoveClassBadge';
-import { t } from '../i18n';
+import { t, useLanguage } from '../i18n';
 import { goal } from '../analytics';
 import { colorAt, moveNumberLabel, startInfo } from '../startPosition';
 
@@ -30,7 +30,7 @@ interface GameReviewPanelProps {
  * Review summary: analysis progress, then counts of each move class per side.
  * Clicking a count jumps to that side's next move of that class (wrapping around).
  */
-export function GameReviewPanel({
+export const GameReviewPanel = memo(function GameReviewPanel({
   ratings,
   review,
   isRequested,
@@ -41,6 +41,8 @@ export function GameReviewPanel({
   onJump,
   className = '',
 }: GameReviewPanelProps) {
+  // Memoized, so it follows the language itself
+  useLanguage();
   // Expanded by default; not persisted, so every page and game load starts expanded
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -192,4 +194,4 @@ export function GameReviewPanel({
       )}
     </div>
   );
-}
+});

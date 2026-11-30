@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { CSSProperties, ReactNode, useId } from 'react';
 import { MoveClass } from '../review/classify';
 
 /**
@@ -154,70 +154,80 @@ export function MoveIcon({ moveClass, size, animated = false }: MoveIconProps) {
   const p = PALETTES[moveClass];
   const isAnimated = animated && ANIMATED_CLASSES.includes(moveClass);
 
-  return (
-    <svg
-      viewBox="-77.5 -77.5 155 155"
-      width={size}
-      height={size}
-      aria-hidden
-      className={`mc-icon mc-${moveClass} ${isAnimated ? 'mc-animated' : ''}`}
-      style={{ color: CREAM, overflow: 'visible' }}
-    >
+  const halo = (
+    <>
       <defs>
         <radialGradient id={`${id}-glow`}>
           <stop offset="0.55" stopColor={p.glow} stopOpacity="0.55" />
           <stop offset="0.75" stopColor={p.glow} stopOpacity="0.18" />
           <stop offset="1" stopColor={p.glow} stopOpacity="0" />
         </radialGradient>
+      </defs>
+      <circle r="77" fill={`url(#${id}-glow)`} />
+    </>
+  );
+  // For brilliant, behind the disc
+  const rays = moveClass === 'brilliant' && (
+    <g stroke={p.light} strokeLinecap="round">
+      {Array.from({ length: 8 }, (_, i) => (
+        <line key={i} x1="0" y1="-56" x2="0" y2={i % 2 ? -66 : -74} strokeWidth={i % 2 ? 2 : 3} transform={`rotate(${i * 45})`} />
+      ))}
+    </g>
+  );
+  const disc = (
+    <>
+      <defs>
         <radialGradient id={`${id}-disc`} cx="0.38" cy="0.32" r="0.75">
           <stop offset="0" stopColor={p.light} />
           <stop offset="0.55" stopColor={p.body} />
           <stop offset="1" stopColor={p.dark} />
         </radialGradient>
-        <linearGradient id={`${id}-shine`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset="0.5" stopColor="#fff" stopOpacity="0.85" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-        <clipPath id={`${id}-clip`}>
-          <circle r="50" />
-        </clipPath>
       </defs>
-
-      {/* Glow, and for brilliant the rays behind the disc */}
-      <circle className="mc-halo" r="77" fill={`url(#${id}-glow)`} />
-      {moveClass === 'brilliant' && (
-        <g className="mc-rays" stroke={p.light} strokeLinecap="round">
-          {Array.from({ length: 8 }, (_, i) => (
-            <line key={i} x1="0" y1="-56" x2="0" y2={i % 2 ? -66 : -74} strokeWidth={i % 2 ? 2 : 3} transform={`rotate(${i * 45})`} />
-          ))}
-        </g>
-      )}
-
-      {/* The badge itself */}
-      <g>
-        <circle r="50" fill={`url(#${id}-disc)`} />
-        <circle r="48.5" fill="none" stroke={p.light} strokeOpacity="0.45" strokeWidth="3" />
-        <circle r="50" fill="none" stroke={p.dark} strokeWidth="2" />
-        {moveClass === 'blunder' && (
-          <path className="mc-cracks" d={CRACKS} fill="none" stroke={p.dark} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        )}
-        {/* Symbol with a soft shadow */}
-        <g fill="#000" color="#000" opacity="0.35" transform="translate(0 2.5)">
-          <Symbol moveClass={moveClass} />
-        </g>
-        <g fill={CREAM}>
-          <Symbol moveClass={moveClass} />
-        </g>
-        {moveClass === 'brilliant' && (
-          // The tilt sits on a wrapper: the sweep's CSS transform would replace a transform attribute
-          <g clipPath={`url(#${id}-clip)`}>
-            <g transform="rotate(20)">
-              <rect className="mc-sweep" x="-11" y="-70" width="22" height="140" fill={`url(#${id}-shine)`} />
-            </g>
-          </g>
-        )}
+      <circle r="50" fill={`url(#${id}-disc)`} />
+      <circle r="48.5" fill="none" stroke={p.light} strokeOpacity="0.45" strokeWidth="3" />
+      <circle r="50" fill="none" stroke={p.dark} strokeWidth="2" />
+    </>
+  );
+  const cracks = moveClass === 'blunder' && (
+    <path d={CRACKS} fill="none" stroke={p.dark} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+  );
+  // Symbol with a soft shadow
+  const symbol = (
+    <>
+      <g fill="#000" color="#000" opacity="0.35" transform="translate(0 2.5)">
+        <Symbol moveClass={moveClass} />
       </g>
+      <g fill={CREAM}>
+        <Symbol moveClass={moveClass} />
+      </g>
+    </>
+  );
+  const svg = (content: ReactNode) => (
+    <svg viewBox="-77.5 -77.5 155 155" width={size} height={size} aria-hidden style={{ color: CREAM, overflow: 'visible', display: 'block' }}>
+      {content}
     </svg>
+  );
+
+  if (!isAnimated) return svg(<>{halo}{rays}{disc}{cracks}{symbol}</>);
+
+  // Animated: each moving part is its own HTML layer. Safari repaints a whole SVG on every frame when
+  // something inside it animates; a layer's transform and opacity are moved by the compositor.
+  return (
+    <span className={`mc-icon mc-animated mc-${moveClass}`} style={{ width: size, height: size, '--mc-size': `${size}px` } as CSSProperties}>
+      <span className="mc-layer mc-halo">{svg(halo)}</span>
+      {rays && (
+        <span className="mc-layer mc-twinkle">
+          <span className="mc-layer mc-rays">{svg(rays)}</span>
+        </span>
+      )}
+      <span className="mc-layer">{svg(disc)}</span>
+      {cracks && <span className="mc-layer mc-cracks">{svg(cracks)}</span>}
+      <span className="mc-layer">{svg(symbol)}</span>
+      {moveClass === 'brilliant' && (
+        <span className="mc-shine">
+          <span className="mc-sweep" />
+        </span>
+      )}
+    </span>
   );
 }

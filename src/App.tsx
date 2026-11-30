@@ -1,4 +1,6 @@
-import { useState, useMemo, useEffect, useRef, CSSProperties } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, CSSProperties } from 'react';
+import { buildLine, continueLine, isThreefold } from './gameLine';
+import { useStableCallback } from './hooks/useStableCallback';
 import { useBoardWidth } from './hooks/useBoardWidth';
 import { goal } from './analytics';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
@@ -8,7 +10,8 @@ import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } 
 import { GameOutcome, outcomeFromResult } from './outcome';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
-import { Chess, Color } from 'chess.js';
+import { Chess, Color, Square } from 'chess.js';
+import { BoardArrow, BoardArrows } from './components/BoardArrows';
 import { EvaluationBar } from './components/EvaluationBar';
 import { useDisplayedScore } from './hooks/useDisplayedScore';
 import { GameImporter, ImportedPlayers } from './components/GameImporter';
@@ -40,6 +43,15 @@ const DEFAULT_PLAYERS: { white: PlayerInfo; black: PlayerInfo } = {
   black: { color: 'b' },
 };
 
+// Constant props of the board, so it isn't re-rendered for nothing
+const EMPTY_POSITION = {};
+const NO_MOVES: string[] = [];
+const BOARD_STYLE = {
+  borderRadius: '4px',
+  boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+  background: QUAKE_BOARD_BACKGROUND,
+};
+
 /** Navigation state that opens a game on the analysis screen (sent by the profile screen) */
 export interface OpenGameState {
   importGame: ImportedGameData;
@@ -63,7 +75,7 @@ function App({ hidden = false }: AppProps) {
 
   // Imported game state
   const [importedGame, setImportedGame] = useState<Chess | null>(null);
-  const [importedMoves, setImportedMoves] = useState<string[]>([]);
+  const [importedMoves, setImportedMoves] = useState<string[]>(NO_MOVES);
   // Starting position of the imported game when it isn't the standard one (FEN import, PGN FEN header)
   const [importedStartFen, setImportedStartFen] = useState<string | undefined>(undefined);
   const [currentMoveIndex, setCurrentMoveIndex] = useState(0);
@@ -73,7 +85,7 @@ function App({ hidden = false }: AppProps) {
   // How the imported game ended (time, resignation… when the final position doesn't show it)
   const [importedOutcome, setImportedOutcome] = useState<GameOutcome | undefined>(undefined);
   // User's own moves (SAN) played on the board from the imported position at currentMoveIndex
-  const [variation, setVariation] = useState<string[]>([]);
+  const [variation, setVariation] = useState<string[]>(NO_MOVES);
 
   // Classification of every imported game move, by a separate engine worker
   // The review is started by the user (or shown right away if this game was reviewed before)
@@ -100,24 +112,17 @@ function App({ hidden = false }: AppProps) {
     importedGame ? engine.url : null
   );
 
-  // Get current FEN position (use imported game position if a game is loaded)
-  // Displayed position with its move history (needed for threefold repetition)
-  const position = useMemo(() => {
-    if (importedGame) {
-      // Replay moves up to currentMoveIndex, then the user's variation on top
-      const tempGame = new Chess(importedStartFen);
-      for (let i = 0; i < currentMoveIndex; i++) {
-        tempGame.move(importedMoves[i]);
-      }
-      for (const move of variation) {
-        tempGame.move(move);
-      }
-      return tempGame;
-    }
-    return new Chess();
-  }, [importedGame, importedStartFen, importedMoves, currentMoveIndex, variation]);
-  const fen = position.fen();
-  const gameResult: GameResult | null = useMemo(() => getGameResult(position), [position]);
+  // The game's positions, played once per game: every step is a lookup (src/gameLine.ts)
+  const gameLine = useMemo(() => buildLine(importedMoves, importedStartFen), [importedMoves, importedStartFen]);
+  // Displayed position: the game up to currentMoveIndex, then the user's variation on top. `position`
+  // has no move history: threefold repetition comes from the line
+  const { position, fen, gameResult } = useMemo(() => {
+    const line = variation.length > 0 ? continueLine(gameLine, currentMoveIndex, variation) : gameLine;
+    const ply = currentMoveIndex + variation.length;
+    const chess = new Chess(line.fens[ply]);
+    const result: GameResult | null = getGameResult(chess, isThreefold(line, ply));
+    return { position: chess, fen: line.fens[ply], gameResult: result };
+  }, [gameLine, currentMoveIndex, variation]);
 
   // Side to move in the displayed position (Stockfish scores are relative to it)
   const sideToMove = fen.split(' ')[1] as Color;
@@ -125,13 +130,13 @@ function App({ hidden = false }: AppProps) {
   // Close the imported game: back to the empty board waiting for an import
   const closeGame = () => {
     setImportedGame(null);
-    setImportedMoves([]);
+    setImportedMoves(NO_MOVES);
     setImportedStartFen(undefined);
     setImportedOutcome(undefined);
     setImportedPlayers(null);
     setImportedClocks(null);
     setCurrentMoveIndex(0);
-    setVariation([]);
+    setVariation(NO_MOVES);
   };
 
   // Handle imported game load
@@ -145,7 +150,7 @@ function App({ hidden = false }: AppProps) {
     setImportedClocks(clocks);
     setImportedOutcome(outcome);
     setCurrentMoveIndex(0);
-    setVariation([]);
+    setVariation(NO_MOVES);
     setIsReviewRequested(hasCachedReview(moves, engine.url, startFen));
     setGameLoadId((id) => id + 1);
   };
@@ -169,10 +174,10 @@ function App({ hidden = false }: AppProps) {
   }, [location.state]);
 
   // Handle move navigation in imported game (leaves any variation)
-  const handleMoveChange = (index: number) => {
+  const handleMoveChange = useCallback((index: number) => {
     setCurrentMoveIndex(index);
-    setVariation([]);
-  };
+    setVariation(NO_MOVES);
+  }, []);
 
   // Play a move on the imported game's board: it extends the variation from the current game move
   const makeVariationMove = (sourceSquare: string, targetSquare: string) => {
@@ -221,12 +226,12 @@ function App({ hidden = false }: AppProps) {
   const betterMove =
     reviewedClass && ERROR_CLASSES.includes(reviewedClass) ? review.bestMoves[currentMoveIndex - 1]?.uci ?? null : null;
   const betterMoveColor = reviewedClass ? MOVE_CLASS_META[reviewedClass].color : '';
-  const customArrows = useMemo(() => {
-    // Arrow format: [startSquare, endSquare, color?], from UCI notation (e.g., "e2e4")
-    const arrows: [string, string, string][] = [];
-    if (betterMove) arrows.push([betterMove.substring(0, 2), betterMove.substring(2, 4), betterMoveColor]);
-    if (bestMove) arrows.push([bestMove.substring(0, 2), bestMove.substring(2, 4), '#22c55e']);
-    return arrows as any;
+  const arrows = useMemo(() => {
+    const list: BoardArrow[] = [];
+    // From UCI notation (e.g., "e2e4")
+    if (betterMove) list.push({ from: betterMove.slice(0, 2), to: betterMove.slice(2, 4), color: betterMoveColor });
+    if (bestMove) list.push({ from: bestMove.slice(0, 2), to: bestMove.slice(2, 4), color: '#22c55e' });
+    return list;
   }, [bestMove, betterMove, betterMoveColor]);
 
   // Player row aligned with the board: offset by evaluation bar width (40px) + gap (8px)
@@ -250,16 +255,23 @@ function App({ hidden = false }: AppProps) {
 
   // Players, evaluation bar and board
   const players = importedPlayers ?? DEFAULT_PLAYERS;
+  // Only platform imports anchor the game rating on the players' ratings (a pasted PGN's Elo headers
+  // don't: its players have no platform)
+  const ratings = useMemo(
+    () => ({
+      w: importedPlayers?.white.platform ? importedPlayers.white.rating : undefined,
+      b: importedPlayers?.black.platform ? importedPlayers.black.rating : undefined,
+    }),
+    [importedPlayers]
+  );
   // The player whose pieces are at the bottom sits below the board
   const [topPlayer, bottomPlayer] = boardFlipped ? [players.white, players.black] : [players.black, players.white];
   // Last game move on the board and its review class (not shown while exploring a variation)
   const lastGameMove = useMemo(() => {
     if (!importedGame || currentMoveIndex === 0 || variation.length > 0) return null;
-    const chess = new Chess(importedStartFen);
-    let move = null;
-    for (let i = 0; i < currentMoveIndex; i++) move = chess.move(importedMoves[i]);
+    const move = gameLine.moves[currentMoveIndex - 1];
     return move && { move, moveClass: review.classes[currentMoveIndex - 1] };
-  }, [importedGame, importedStartFen, importedMoves, currentMoveIndex, variation.length, review.classes]);
+  }, [importedGame, gameLine, currentMoveIndex, variation.length, review.classes]);
 
   // Full effects only for a single step forward at a normal pace; jumps and quick flipping get the
   // light version (src/fx/navigation.ts). Worked out when the shown move changes.
@@ -291,12 +303,40 @@ function App({ hidden = false }: AppProps) {
   const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
   const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
 
-  // While the tiles animate (quake), arrows hide: they don't move with the tiles
-  const quake = moveFx.tiles;
   // The move's tint, with the tapped piece's selection and targets over it (stable while neither changes)
   const squareStyles = useMemo(
     () => mergeSquareStyles(moveFx.squareStyles, tapMove.squareStyles),
     [moveFx.squareStyles, tapMove.squareStyles]
+  );
+
+  // The board re-renders only when something on it changes: App renders on every engine update, and
+  // rendering 64 squares each time dropped frames of the effects on phones. So its handlers are
+  // stable, and the arrows are drawn apart (BoardArrows).
+  const onPieceDrop = useStableCallback(makeVariationMove);
+  const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick?.(square));
+  const onGameLoad = useStableCallback(handleGameLoad);
+  const hasGame = !!importedGame;
+  const chessboard = useMemo(
+    () => (
+      <Chessboard
+        // Empty board until a game is imported
+        position={hasGame ? fen : EMPTY_POSITION}
+        animationDuration={BOARD_ANIMATION_MS}
+        boardWidth={boardWidth}
+        boardOrientation={boardFlipped ? 'black' : 'white'}
+        // Declared parameters: the board checks onPieceDrop.length and moves the piece by itself when it's 0
+        onPieceDrop={(from, to) => onPieceDrop(from, to)}
+        onSquareClick={onSquareClick}
+        // Nothing to move until a game is imported (playing is on the Play screen)
+        arePiecesDraggable={hasGame}
+        customSquareStyles={squareStyles}
+        // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
+        customSquare={QuakeSquare as any}
+        {...QUAKE_BOARD_PROPS}
+        customBoardStyle={BOARD_STYLE}
+      />
+    ),
+    [hasGame, fen, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick]
   );
 
   const board = (
@@ -312,29 +352,9 @@ function App({ hidden = false }: AppProps) {
           flipped={boardFlipped}
         />
         <div className="relative" style={{ width: `${boardWidth}px`, height: `${boardWidth}px` }}>
-          <QuakeContext.Provider value={quake}>
-            <Chessboard
-              // Empty board until a game is imported
-              position={importedGame ? fen : {}}
-              animationDuration={BOARD_ANIMATION_MS}
-              boardWidth={boardWidth}
-              boardOrientation={boardFlipped ? 'black' : 'white'}
-              onPieceDrop={makeVariationMove}
-              onSquareClick={tapMove.onSquareClick}
-              // Nothing to move until a game is imported (playing is on the Play screen)
-              arePiecesDraggable={!!importedGame}
-              customArrows={quake ? [] : customArrows}
-              customSquareStyles={squareStyles}
-              // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
-              customSquare={QuakeSquare as any}
-              {...QUAKE_BOARD_PROPS}
-              customBoardStyle={{
-                borderRadius: '4px',
-                boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
-                background: QUAKE_BOARD_BACKGROUND,
-              }}
-            />
-          </QuakeContext.Provider>
+          <QuakeContext.Provider value={moveFx.tiles}>{chessboard}</QuakeContext.Provider>
+          {/* Arrows hide while the tiles animate (quake, slice): they don't move with the tiles */}
+          {!moveFx.tilesBusy && arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
           {moveFx.overlay}
           {outcome && <KingBadges board={position} outcome={outcome} boardWidth={boardWidth} flipped={boardFlipped} />}
           {engineError && (
@@ -372,7 +392,7 @@ function App({ hidden = false }: AppProps) {
           className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
           style={{ '--sidebar-width': `${boardWidth + 48}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
-          <GameImporter onGameLoad={handleGameLoad} external={externalImport} />
+          <GameImporter onGameLoad={onGameLoad} external={externalImport} />
           {!importedGame && <p className="px-1 text-sm text-gray-400">{t('analysis.importHint')}</p>}
           {importedGame && (
             <MoveNavigator
@@ -391,12 +411,7 @@ function App({ hidden = false }: AppProps) {
               // New game → fresh panel (expanded again)
               key={gameLoadId}
               review={review}
-              // Only platform imports anchor the game rating on the players' ratings (a pasted PGN's
-              // Elo headers don't: its players have no platform)
-              ratings={{
-                w: importedPlayers?.white.platform ? importedPlayers.white.rating : undefined,
-                b: importedPlayers?.black.platform ? importedPlayers.black.rating : undefined,
-              }}
+              ratings={ratings}
               moves={importedMoves}
               startFen={importedStartFen}
               isRequested={isReviewRequested}

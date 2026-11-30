@@ -10,9 +10,10 @@ export interface GameResult {
 
 /**
  * Result of a finished position, or null while the game goes on.
- * Needs the move history in `chess` for threefold repetition.
+ * Threefold repetition needs the move history: in `chess`, or worked out from the line (isThreefold)
+ * and passed in when `chess` was made from a FEN.
  */
-export function getGameResult(chess: Chess): GameResult | null {
+export function getGameResult(chess: Chess, threefold = chess.isThreefoldRepetition()): GameResult | null {
   if (chess.isCheckmate()) {
     // The side to move is mated
     return chess.turn() === 'w'
@@ -21,7 +22,7 @@ export function getGameResult(chess: Chess): GameResult | null {
   }
   if (chess.isStalemate()) return { score: '1/2-1/2', message: 'result.stalemate' };
   if (chess.isInsufficientMaterial()) return { score: '1/2-1/2', message: 'result.insufficient' };
-  if (chess.isThreefoldRepetition()) return { score: '1/2-1/2', message: 'result.threefold' };
+  if (threefold) return { score: '1/2-1/2', message: 'result.threefold' };
   if (chess.isDrawByFiftyMoves()) return { score: '1/2-1/2', message: 'result.fiftyMoves' };
   return null;
 }

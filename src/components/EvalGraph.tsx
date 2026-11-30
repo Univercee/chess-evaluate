@@ -1,7 +1,7 @@
-import { MouseEvent, useState } from 'react';
+import { memo, MouseEvent, useRef, useState } from 'react';
 import { MoveClass } from '../review/classify';
 import { MOVE_CLASS_META } from './MoveClassBadge';
-import { t } from '../i18n';
+import { t, useLanguage } from '../i18n';
 
 interface EvalGraphProps {
   /** White's win-% per position (index = ply); null until evaluated */
@@ -25,8 +25,12 @@ const MARKED: MoveClass[] = ['brilliant', 'only', 'inaccuracy', 'mistake', 'miss
  * White's winning chances over the game, like the evaluation bar laid on its side.
  * Click or drag to go to a move; notable moves are marked with their class color.
  */
-export function EvalGraph({ whiteWin, classes, currentMoveIndex, onJump, width, flipped = false }: EvalGraphProps) {
+export const EvalGraph = memo(function EvalGraph({ whiteWin, classes, currentMoveIndex, onJump, width, flipped = false }: EvalGraphProps) {
+  // Memoized, so it follows the language itself
+  useLanguage();
   const [isDragging, setIsDragging] = useState(false);
+  // A drag reports every pixel: jump only when it reaches another move
+  const lastJump = useRef(-1);
   const plies = Math.max(1, whiteWin.length - 1);
   const x = (ply: number) => (ply / plies) * width;
   // White's share grows from the bottom (or from the top when flipped), as on the bar
@@ -42,7 +46,10 @@ export function EvalGraph({ whiteWin, classes, currentMoveIndex, onJump, width, 
   const jumpTo = (e: MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const ply = Math.round(((e.clientX - rect.left) / rect.width) * plies);
-    onJump(Math.max(0, Math.min(plies, ply)));
+    const target = Math.max(0, Math.min(plies, ply));
+    if (target === lastJump.current) return;
+    lastJump.current = target;
+    onJump(target);
   };
 
   return (
@@ -54,6 +61,7 @@ export function EvalGraph({ whiteWin, classes, currentMoveIndex, onJump, width, 
       aria-label={t('review.graph')}
       className="block rounded-md bg-gray-900 cursor-pointer select-none touch-none"
       onPointerDown={(e) => {
+        lastJump.current = -1;
         setIsDragging(true);
         e.currentTarget.setPointerCapture(e.pointerId);
         jumpTo(e);
@@ -91,4 +99,4 @@ export function EvalGraph({ whiteWin, classes, currentMoveIndex, onJump, width, 
       })}
     </svg>
   );
-}
+});

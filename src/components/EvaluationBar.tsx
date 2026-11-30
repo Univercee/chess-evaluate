@@ -74,16 +74,11 @@ function EvaluationBarComponent({ score, height, currentMove, result, flipped = 
       className="relative bg-gray-800 rounded-lg overflow-hidden border-2 border-gray-700"
       style={{ width: '40px', height: `${height}px` }}
     >
-      {/* Black part - represents black's advantage (top, or bottom when flipped) */}
+      {/* White's part over Black's: resized by a transform, so the compositor animates it without layout */}
+      <div className="absolute inset-0 bg-gray-900" />
       <div
-        className={`absolute left-0 right-0 bg-gray-900 transition-all duration-500 ease-out ${flipped ? 'bottom-0' : 'top-0'}`}
-        style={{ height: `${100 - fillPercentage}%` }}
-      />
-
-      {/* White part - represents white's advantage (bottom, or top when flipped) */}
-      <div
-        className={`absolute left-0 right-0 bg-gray-100 transition-all duration-500 ease-out ${flipped ? 'top-0' : 'bottom-0'}`}
-        style={{ height: `${fillPercentage}%` }}
+        className={`absolute inset-0 bg-gray-100 transition-transform duration-500 ease-out ${flipped ? 'origin-top' : 'origin-bottom'}`}
+        style={{ transform: `scaleY(${fillPercentage / 100})` }}
       />
 
       {/* Score text */}
