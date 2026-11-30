@@ -259,13 +259,15 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     }
   };
 
-  // Touch screens: a move also in two taps (piece, then square), only when a move can be made now
+  // A move also in two taps or clicks (piece, then square), only when a move can be made now
   const tapMove = useTapToMove(fen, canMove, onPieceDrop);
 
   // The board re-renders only when something on it changes (not with hints or settings): its
   // handlers are stable and the arrow is drawn apart
   const onDrop = useStableCallback(onPieceDrop);
-  const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick?.(square));
+  const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick(square));
+  const onPieceDragBegin = useStableCallback(tapMove.onPieceDragBegin);
+  const onPieceDragEnd = useStableCallback(tapMove.onPieceDragEnd);
 
   // Take back: against the bot, back to your previous turn (your move and its reply)
   const undoCount = game.mode === 'bot' ? (full.turn() === game.playerColor ? 2 : 1) : 1;
@@ -358,12 +360,14 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
         // Declared parameters: the board checks onPieceDrop.length and moves the piece by itself when it's 0
         onPieceDrop={(from, to) => onDrop(from, to)}
         onSquareClick={onSquareClick}
+        onPieceDragBegin={onPieceDragBegin}
+        onPieceDragEnd={onPieceDragEnd}
         customSquareStyles={tapMove.squareStyles}
         arePiecesDraggable={!isOver}
         customBoardStyle={BOARD_STYLE}
       />
     ),
-    [fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick]
+    [fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd]
   );
 
   const renderPlayer = (player: PlayerInfo) => (

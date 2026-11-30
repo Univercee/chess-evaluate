@@ -1,7 +1,7 @@
 import { Chess, Square } from 'chess.js';
 
 /**
- * Moves in two taps (touch screens): tap a piece of the side to move to select it, then tap one of
+ * Moves in two taps or clicks: tap a piece of the side to move to select it, then tap one of
  * its target squares. Pure: the state is the selected square, and each tap gives the next state and
  * maybe a move (useTapToMove applies it). Rules come from chess.js on the shown position.
  */

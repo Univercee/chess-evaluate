@@ -191,7 +191,7 @@ function App({ hidden = false }: AppProps) {
     }
   };
 
-  // Touch screens: a move also in two taps (piece, then square), with its targets marked
+  // A move also in two taps or clicks (piece, then square), with its targets marked
   const tapMove = useTapToMove(fen, !!importedGame, makeVariationMove);
 
   // Analyze position after each move
@@ -313,7 +313,9 @@ function App({ hidden = false }: AppProps) {
   // rendering 64 squares each time dropped frames of the effects on phones. So its handlers are
   // stable, and the arrows are drawn apart (BoardArrows).
   const onPieceDrop = useStableCallback(makeVariationMove);
-  const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick?.(square));
+  const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick(square));
+  const onPieceDragBegin = useStableCallback(tapMove.onPieceDragBegin);
+  const onPieceDragEnd = useStableCallback(tapMove.onPieceDragEnd);
   const onGameLoad = useStableCallback(handleGameLoad);
   const hasGame = !!importedGame;
   const chessboard = useMemo(
@@ -327,6 +329,8 @@ function App({ hidden = false }: AppProps) {
         // Declared parameters: the board checks onPieceDrop.length and moves the piece by itself when it's 0
         onPieceDrop={(from, to) => onPieceDrop(from, to)}
         onSquareClick={onSquareClick}
+        onPieceDragBegin={onPieceDragBegin}
+        onPieceDragEnd={onPieceDragEnd}
         // Nothing to move until a game is imported (playing is on the Play screen)
         arePiecesDraggable={hasGame}
         customSquareStyles={squareStyles}
@@ -336,7 +340,7 @@ function App({ hidden = false }: AppProps) {
         customBoardStyle={BOARD_STYLE}
       />
     ),
-    [hasGame, fen, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick]
+    [hasGame, fen, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd]
   );
 
   const board = (

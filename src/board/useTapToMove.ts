@@ -1,21 +1,6 @@
-import { CSSProperties, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { CSSProperties, useEffect, useMemo, useState } from 'react';
 import type { Square } from 'chess.js';
 import { captureTargets, nextTap, tapTargets } from './tapMove';
-
-/** Touch screens: a finger is the main (or another) pointer. Hybrid laptops count too. */
-const COARSE = '(any-pointer: coarse)';
-
-function subscribeCoarse(onChange: () => void) {
-  const query = window.matchMedia?.(COARSE);
-  query?.addEventListener('change', onChange);
-  return () => query?.removeEventListener('change', onChange);
-}
-const isCoarse = () => window.matchMedia?.(COARSE).matches ?? false;
-
-/** True on touch screens, where pieces also move in two taps */
-export function useTouchScreen(): boolean {
-  return useSyncExternalStore(subscribeCoarse, isCoarse, () => false);
-}
 
 /** The selected piece's square, and its targets: a dot, or a ring around a piece it can take */
 // Images (not colors), so they stack over the move's tint (mergeSquareStyles)
@@ -26,15 +11,14 @@ const CAPTURE: CSSProperties = {
 };
 
 /**
- * Two-tap moves for a board (touch screens; dragging keeps working): pass the shown position,
- * whether moving is allowed now, and the board's move handler (the same as onPieceDrop: returns
- * whether the move was made). Spread `onSquareClick` on the Chessboard and merge `squareStyles`
- * into its customSquareStyles (mergeSquareStyles). The selection clears whenever the position
- * changes (a move, navigation, a drag) or moving stops being allowed.
+ * Two-tap moves for a board, by finger or mouse (dragging keeps working), and the marks on the squares
+ * the selected or dragged piece can move to. Pass the shown position, whether moving is allowed now,
+ * and the board's move handler (the same as onPieceDrop: returns whether the move was made). Give the
+ * Chessboard `onSquareClick`, `onPieceDragBegin` and `onPieceDragEnd`, and merge `squareStyles` into
+ * its customSquareStyles (mergeSquareStyles). The selection clears whenever the position changes (a
+ * move, navigation), a drag ends, or moving stops being allowed.
  */
-export function useTapToMove(fen: string, enabled: boolean, onMove: (from: string, to: string) => boolean) {
-  const touch = useTouchScreen();
-  const active = touch && enabled;
+export function useTapToMove(fen: string, active: boolean, onMove: (from: string, to: string) => boolean) {
   const [selected, setSelected] = useState<Square | null>(null);
 
   useEffect(() => setSelected(null), [fen, active]);
@@ -55,7 +39,13 @@ export function useTapToMove(fen: string, enabled: boolean, onMove: (from: strin
     setSelected(next);
   };
 
-  return { onSquareClick: active ? onSquareClick : undefined, squareStyles };
+  // A dragged piece shows its targets too
+  const onPieceDragBegin = (_piece: string, square: Square) => {
+    if (active) setSelected(tapTargets(fen, square).length > 0 ? square : null);
+  };
+  const onPieceDragEnd = () => setSelected(null);
+
+  return { onSquareClick, onPieceDragBegin, onPieceDragEnd, squareStyles };
 }
 
 /**

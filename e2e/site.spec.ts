@@ -263,6 +263,36 @@ test.describe('play', () => {
   });
 });
 
+test.describe('desktop', () => {
+  test('a clicked or dragged piece marks its target squares', async ({ page }) => {
+    await page.goto('/play');
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    const marked = (name: string) => page.locator(`[data-square="${name}"]:visible [style*="radial-gradient"]`);
+    await expect(square('g1').locator('[data-piece="wN"]')).toBeVisible();
+    // Dragging marks, dropping on a wrong square clears
+    const at = async (name: string) => {
+      const box = (await square(name).boundingBox())!;
+      return [box.x + box.width / 2, box.y + box.height / 2] as const;
+    };
+    const [x, y] = await at('g1');
+    const [x2, y2] = await at('g5');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 10, { steps: 5 });
+    await page.mouse.move(x2, y2, { steps: 10 });
+    await expect(marked('f3')).toHaveCount(1);
+    await expect(marked('h3')).toHaveCount(1);
+    await page.mouse.up();
+    await expect(marked('f3')).toHaveCount(0);
+    // Two clicks move
+    await square('g1').click();
+    await expect(marked('f3')).toHaveCount(1);
+    await square('f3').click();
+    await expect(square('f3').locator('[data-piece="wN"]')).toBeVisible();
+    await expect(marked('h3')).toHaveCount(0);
+  });
+});
+
 test.describe('touch screens', () => {
   // A phone: touch events and a coarse pointer, where pieces also move in two taps
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
