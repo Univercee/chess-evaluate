@@ -83,8 +83,11 @@ describe('settings and situations', () => {
     expect(shown(PACKS.classic, ctx({ moveClass: 'brilliant', intensity: 'light' }))).toEqual(['tint', 'badge']);
   });
 
-  it('"off" and reduced motion keep only the static marking', () => {
-    expect(shown(PACKS.classic, brilliant, prefs({ level: 'off' }))).toEqual(['tint', 'badge']);
+  it('"off" keeps the static marking and the intro of the icon, reduced motion only the marking', () => {
+    expect(shown(PACKS.classic, brilliant, prefs({ level: 'off' }))).toEqual(['tint', 'badge-intro']);
+    expect(shown(PACKS.classic, ctx({ moveClass: 'blunder' }), prefs({ level: 'off' }))).toEqual(['tint', 'badge-intro']);
+    expect(shown(PACKS.classic, ctx({ moveClass: 'brilliant', intensity: 'light' }), prefs({ level: 'off' }))).toEqual(['tint', 'badge']);
+    expect(shown(PACKS.classic, brilliant, prefs({ level: 'off', reducedMotion: true }))).toEqual(['tint', 'badge']);
     expect(shown(PACKS.classic, brilliant, prefs({ reducedMotion: true }))).toEqual(['tint', 'badge']);
   });
 

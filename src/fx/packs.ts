@@ -1,5 +1,5 @@
 import { BADGE_INTRO_MS, BOARD_ANIMATION_MS } from '../components/boardConfig';
-import { QUAKE_MS, SLICE_MS } from '../components/QuakeBoard';
+import { QUAKE_MS, SLICE_MS, SLICE_STRIKE_AT } from '../components/QuakeBoard';
 import type { FxEffect, FxPack } from './types';
 
 /**
@@ -15,18 +15,20 @@ export const EFFECT_META: Record<string, FxEffect> = {
     label: 'fx.badgeIntro',
     description: 'fx.badgeIntroText',
     weight: 'major',
+    icon: true,
     // It ends as the corner badge
     replaces: ['badge'],
     durationMs: BOARD_ANIMATION_MS + BADGE_INTRO_MS,
   },
-  quake: { id: 'quake', label: 'fx.quake', description: 'fx.quakeText', weight: 'major', durationMs: QUAKE_MS },
-  iaido: { id: 'iaido', label: 'fx.iaido', description: 'fx.iaidoText', weight: 'major', durationMs: SLICE_MS },
+  quake: { id: 'quake', label: 'fx.quake', description: 'fx.quakeText', weight: 'major', durationMs: QUAKE_MS, sounds: [{ cue: 'quake', atMs: BOARD_ANIMATION_MS }] },
+  iaido: { id: 'iaido', label: 'fx.iaido', description: 'fx.iaidoText', weight: 'major', durationMs: SLICE_MS, sounds: [{ cue: 'slash', atMs: SLICE_STRIKE_AT }] },
   barrier: {
     id: 'barrier',
     label: 'fx.barrier',
     description: 'fx.barrierText',
     weight: 'major',
     durationMs: BOARD_ANIMATION_MS + BADGE_INTRO_MS,
+    sounds: [{ cue: 'barrier', atMs: 0 }],
   },
 };
 

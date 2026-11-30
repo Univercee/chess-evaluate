@@ -3,6 +3,7 @@ import type { Color, PieceSymbol } from 'chess.js';
 import type { TileFxSpec } from '../components/QuakeBoard';
 import type { TranslationKey } from '../i18n';
 import type { MoveClass } from '../review/classify';
+import type { Cue } from '../sound/cues';
 
 /** What a move does besides moving (from chess.js flags and the SAN suffix) */
 export type MoveAction = 'capture' | 'enPassant' | 'castle' | 'promotion' | 'check' | 'mate';
@@ -34,7 +35,7 @@ export interface MoveFxContext {
 export type FxWeight = 'base' | 'minor' | 'major';
 
 export interface FxRenderOptions {
-  /** False when nothing should move (level "off", reduced motion): draw the static form */
+  /** False when nothing should move (reduced motion): draw the static form. Not level "off": the icons stay animated */
   animate: boolean;
 }
 
@@ -47,10 +48,14 @@ export interface FxEffect {
   label: TranslationKey;
   description: TranslationKey;
   weight: FxWeight;
+  /** The move icon's own animation: plays at level "off" too (not with reduced motion) */
+  icon?: boolean;
   /** Effects this one stands in for when both apply (the intro ends as the corner badge) */
   replaces?: string[];
   /** How long it runs from the move (ms); the home page's player waits for it */
   durationMs?: number;
+  /** The animation's own sounds, started `atMs` after the move (src/sound/). A class's sound isn't here: see classCue */
+  sounds?: { cue: Cue; atMs: number }[];
   squareStyles?: (ctx: MoveFxContext) => Record<string, CSSProperties>;
   /** A tile animation started at the move; the tiles stop it after durationMs */
   tiles?: (ctx: MoveFxContext) => TileFxSpec;

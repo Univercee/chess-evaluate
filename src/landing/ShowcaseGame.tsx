@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Chess, Move } from 'chess.js';
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { KingBadges } from '../components/KingBadges';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from '../components/QuakeBoard';
-import { moveFxContext } from '../fx/context';
+import { moveActions, moveFxContext } from '../fx/context';
+import type { GameOutcome } from '../outcome';
+import { preview } from '../sound/engine';
+import { setSound, useSoundSettings } from '../sound/prefs';
+import { useMoveSound } from '../sound/useMoveSound';
 import { navigationIntensity, ShownMove } from '../fx/navigation';
 import { usePrefersReducedMotion } from '../fx/prefs';
 import { useMoveFx } from '../fx/useMoveFx';
@@ -21,6 +26,8 @@ const AFTER_EFFECTS_MS = 500;
 const FIRST_MOVE_MS = 900;
 const END_PAUSE_MS = 3500;
 const MAX_BOARD = 480;
+/** Morphy mates on the last move */
+const OUTCOME: GameOutcome = { winner: 'w', termination: 'checkmate' };
 const NO_ARROWS: [] = [];
 const BOARD_STYLE = { borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)', background: QUAKE_BOARD_BACKGROUND };
 
@@ -31,6 +38,8 @@ const GAME: { moves: Move[]; classes: MoveClass[] } = (() => {
   return { moves: chess.history({ verbose: true }), classes: showcase.classes as MoveClass[] };
 })();
 const FENS = [new Chess().fen(), ...GAME.moves.map((move) => move.after)];
+/** The final position, for the result badges */
+const END_POSITION = new Chess(FENS[FENS.length - 1]);
 
 /**
  * A famous game played back on the home page with the review's move effects (src/fx/, the user's
@@ -83,9 +92,23 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
   }, [index, run]);
   const move = index > 0 ? GAME.moves[index - 1] : null;
   const moveClass = index > 0 ? GAME.classes[index - 1] : null;
+  // Silent until the visitor turns the sound on here: the game plays by itself
+  const { soundHome } = useSoundSettings();
+  const isAudible = soundHome && isOnScreen && isPageVisible;
   const fx = useMoveFx(
-    move && boardWidth > 0 ? moveFxContext(move, moveClass, { boardWidth, flipped: false, runKey: `${run}-${index}`, intensity }) : null
+    move && boardWidth > 0 ? moveFxContext(move, moveClass, { boardWidth, flipped: false, runKey: `${run}-${index}`, intensity }) : null,
+    isAudible
   );
+
+  useMoveSound({
+    game: String(run),
+    ply: index,
+    fen: FENS[index],
+    active: isAudible,
+    actions: move ? moveActions(move) : [],
+    outcome: index === GAME.moves.length ? OUTCOME : undefined,
+    settleMs: fx.settleMs,
+  });
 
   useEffect(() => onClassShown?.(moveClass), [moveClass, onClassShown]);
 
@@ -93,7 +116,7 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
   const isLast = index === GAME.moves.length;
   useEffect(() => {
     if (!isPlaying || !isPageReady || !isOnScreen || !isPageVisible) return;
-    const delay = index === 0 ? FIRST_MOVE_MS : isLast ? END_PAUSE_MS : Math.max(STEP_MS, fx.durationMs + AFTER_EFFECTS_MS);
+    const delay = index === 0 ? FIRST_MOVE_MS : isLast ? fx.settleMs + END_PAUSE_MS : Math.max(STEP_MS, fx.durationMs + AFTER_EFFECTS_MS);
     const timer = setTimeout(() => {
       if (isLast) {
         setRun((r) => r + 1);
@@ -101,7 +124,7 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
       } else setIndex((i) => i + 1);
     }, delay);
     return () => clearTimeout(timer);
-  }, [isPlaying, isPageReady, isOnScreen, isPageVisible, index, isLast, fx.durationMs]);
+  }, [isPlaying, isPageReady, isOnScreen, isPageVisible, index, isLast, fx.durationMs, fx.settleMs]);
 
   const step = (delta: number) => {
     setIsPlaying(false);
@@ -138,6 +161,17 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
               />
             </QuakeContext.Provider>
             {fx.overlay}
+            {index === GAME.moves.length && fx.settled && (
+              <KingBadges
+                key={run}
+                board={END_POSITION}
+                outcome={OUTCOME}
+                boardWidth={boardWidth}
+                flipped={false}
+                animate={intensity === 'full'}
+                afterSlide={fx.settleMs === 0}
+              />
+            )}
           </div>
         )}
       </div>
@@ -170,6 +204,18 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
         </button>
         <button onClick={() => step(1)} disabled={isLast} className={control} aria-label={t('nav.next')} title={t('nav.next')}>
           <ChevronRight className="w-4 h-4" aria-hidden />
+        </button>
+        <button
+          onClick={() => {
+            setSound('soundHome', !soundHome);
+            if (!soundHome) preview();
+          }}
+          className={control}
+          aria-label={t('sound.home')}
+          aria-pressed={soundHome}
+          title={t('sound.home')}
+        >
+          {soundHome ? <Volume2 className="w-4 h-4" aria-hidden /> : <VolumeX className="w-4 h-4" aria-hidden />}
         </button>
       </div>
       <p className="text-xs text-gray-500 text-center">{t('landing.gameTitle')}</p>
