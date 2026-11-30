@@ -12,7 +12,7 @@ interface BadgeProps {
 }
 
 /** Where a square and its corner badge are on the board, as displayed */
-function badgeGeometry(square: string, boardWidth: number, flipped: boolean) {
+export function badgeGeometry(square: string, boardWidth: number, flipped: boolean) {
   const cell = boardWidth / 8;
   const size = Math.max(18, Math.round(cell * 0.4));
   // Column/row of the square as displayed: a1 is bottom-left, or top-right when flipped

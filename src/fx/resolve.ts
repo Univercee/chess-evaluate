@@ -26,19 +26,19 @@ export function packEffectIds(pack: FxPack): string[] {
 /**
  * The effects to show for a move: the pack's matching effects, minus those the user turned off,
  * filtered by the level and the situation, then minus those replaced by another one still shown.
- * - Nothing should move (level "off", reduced motion): static marking only (weight "base").
+ * - Level "off": static marking (weight "base") and the move icon's animation.
+ * - Reduced motion: static marking only.
  * - Level "important only": no minor animations.
  * - Light intensity (jumping or flipping through moves): no major animations.
  */
 export function resolveEffects(pack: FxPack, ctx: MoveFxContext, prefs: FxPrefs, effects: Record<string, FxEffect>): FxEffect[] {
-  const calm = prefs.level === 'off' || prefs.reducedMotion;
   const shown = matchingEffectIds(pack, ctx)
     .filter((id) => !prefs.disabled.includes(id))
     .map((id) => effects[id])
     .filter((effect): effect is FxEffect => !!effect)
     .filter((effect) => {
       if (effect.weight === 'base') return true;
-      if (calm) return false;
+      if (prefs.reducedMotion || (prefs.level === 'off' && !effect.icon)) return false;
       if (effect.weight === 'minor') return prefs.level === 'all';
       return ctx.intensity === 'full';
     });

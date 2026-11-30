@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { Chess, Color, Square } from 'chess.js';
 import { t, TranslationKey } from '../i18n';
 import { Termination } from '../importers/types';
 import { GameOutcome } from '../outcome';
+import { badgeGeometry } from './BoardMoveBadge';
+import { BOARD_ANIMATION_MS } from './boardConfig';
 
 const TERMINATION_KEYS: Record<Termination, TranslationKey> = {
   checkmate: 'termination.checkmate',
@@ -18,11 +21,18 @@ const TERMINATION_KEYS: Record<Termination, TranslationKey> = {
 
 type Kind = 'win' | 'loss' | 'draw';
 
-/** Overlay color of the king's square per result */
+/** Tint of the king's square per result */
 const SQUARE_COLORS: Record<Kind, string> = {
-  win: 'rgba(79, 179, 90, 0.6)',
-  loss: 'rgba(210, 59, 53, 0.6)',
-  draw: 'rgba(156, 163, 175, 0.65)',
+  win: 'rgba(79, 179, 90, 0.5)',
+  loss: 'rgba(210, 59, 53, 0.5)',
+  draw: 'rgba(156, 163, 175, 0.55)',
+};
+
+/** The badge's disc per result: highlight, body, rim (as the move icons' palettes) */
+const DISCS: Record<Kind, [string, string, string]> = {
+  win: ['#8be08f', '#4fb35a', '#1f6a2a'],
+  loss: ['#f0806a', '#d23b35', '#6a1a10'],
+  draw: ['#d3d8e2', '#9ca3af', '#4b5260'],
 };
 
 const CREAM = '#fbf1dc';
@@ -81,23 +91,25 @@ function ResultSymbol({ kind, termination }: { kind: Kind; termination: Terminat
   }
 }
 
-/**
- * Result symbol alone (no disc), cream with a dark shadow so it reads over the colored square and
- * the king under it. `size` is the edge of the symbol's box.
- */
+/** Result badge: the symbol, cream, on a shaded disc in the result's color */
 function ResultIcon({ kind, termination, size }: { kind: Kind; termination: Termination; size: number }) {
+  const [light, body, dark] = DISCS[kind];
   return (
-    <svg
-      viewBox="-33 -33 66 66"
-      width={size}
-      height={size}
-      aria-hidden
-      style={{ color: CREAM, overflow: 'visible', filter: 'drop-shadow(0 1px 1.5px rgba(0,0,0,0.85)) drop-shadow(0 0 3px rgba(0,0,0,0.5))' }}
+    <span
+      className="block rounded-full"
+      style={{
+        width: size,
+        height: size,
+        background: `radial-gradient(circle at 38% 32%, ${light}, ${body} 55%, ${dark})`,
+        boxShadow: `0 0 0 1px ${dark}, 0 0 ${Math.round(size * 0.25)}px ${body}`,
+      }}
     >
-      <g fill={CREAM}>
-        <ResultSymbol kind={kind} termination={termination} />
-      </g>
-    </svg>
+      <svg viewBox="-50 -50 100 100" width={size} height={size} aria-hidden className="block" style={{ color: CREAM }}>
+        <g fill={CREAM}>
+          <ResultSymbol kind={kind} termination={termination} />
+        </g>
+      </svg>
+    </span>
   );
 }
 
@@ -113,8 +125,8 @@ function kingSquare(board: Chess, color: Color): Square | null {
 const kindFor = (outcome: GameOutcome, color: Color): Kind =>
   outcome.winner === null ? 'draw' : outcome.winner === color ? 'win' : 'loss';
 
-/** Size of the result symbol, as a share of a square */
-const ICON_SHARE = 0.6;
+/** Size of the badge, as a share of a square */
+const ICON_SHARE = 0.62;
 
 interface KingBadgesProps {
   /** Position on the board */
@@ -123,17 +135,23 @@ interface KingBadgesProps {
   boardWidth: number;
   /** Board seen from Black */
   flipped: boolean;
+  /** The badges pop up (otherwise they are just there) */
+  animate: boolean;
+  /** The piece is still on its way (nothing else was played before): start once it lands */
+  afterSlide?: boolean;
 }
 
 /**
- * Result overlay on both kings once a game is over: each king's square is covered, over the king,
- * by its result color with the result symbol in the middle: a crown for the winner, the reason on
- * the loser (mate, time, resignation…), "½" on both for a draw. The tooltip names the result.
- * It sits under the move-class badge (z-10), which stays visible on a king's square.
+ * Result badges on both kings once a game is over: a crown for the winner, the reason on the loser
+ * (mate, time, resignation…), "½" on both for a draw; each king's square is tinted in its result color.
+ * The badge pops up in the middle of the square, over the king, and stays there; after a jump or when
+ * looking back it is simply there. The tooltip names the result. Remount it (change its key) for
+ * another game's end.
  */
-export function KingBadges({ board, outcome, boardWidth, flipped }: KingBadgesProps) {
-  const square = boardWidth / 8;
-  const iconSize = Math.round(square * ICON_SHARE);
+export function KingBadges({ board, outcome, boardWidth, flipped, animate, afterSlide = false }: KingBadgesProps) {
+  // Decided when the badges appear; off once played, so coming back to the screen doesn't replay it
+  const [intro, setIntro] = useState(animate);
+  const [animationDelay] = useState(`${afterSlide ? BOARD_ANIMATION_MS : 0}ms`);
   const reason = t(TERMINATION_KEYS[outcome.termination]);
 
   return (
@@ -148,31 +166,25 @@ export function KingBadges({ board, outcome, boardWidth, flipped }: KingBadgesPr
             : kind === 'loss'
               ? `${t('profile.loss')} · ${reason}`
               : `${t('profile.draw')} · ${reason}`;
-
-        // Column/row as displayed: a1 is bottom-left, or top-right when flipped
-        const fileIndex = at.charCodeAt(0) - 97;
-        const rankNumber = Number(at[1]);
-        const file = flipped ? 7 - fileIndex : fileIndex;
-        const rank = flipped ? 9 - rankNumber : rankNumber;
+        const { cell, squareLeft, squareTop } = badgeGeometry(at, boardWidth, flipped);
+        const size = Math.round(cell * ICON_SHARE);
 
         return (
-          <div
-            key={color}
-            role="img"
-            aria-label={label}
-            title={label}
-            className="absolute z-[9] flex items-center justify-center"
-            style={{
-              left: file * square,
-              top: (8 - rank) * square,
-              width: square,
-              height: square,
-              background: SQUARE_COLORS[kind],
-            }}
-          >
-            <span className="pointer-events-none flex">
-              <ResultIcon kind={kind} termination={outcome.termination} size={iconSize} />
-            </span>
+          <div key={color} className="contents">
+            <div
+              role="img"
+              aria-label={label}
+              title={label}
+              className={`absolute z-[7] ${intro ? 'kb-tint' : ''}`}
+              style={{ left: squareLeft, top: squareTop, width: cell, height: cell, background: SQUARE_COLORS[kind], animationDelay }}
+            />
+            <div
+              className={`absolute z-[9] pointer-events-none ${intro ? 'kb-intro' : ''}`}
+              style={{ left: squareLeft + (cell - size) / 2, top: squareTop + (cell - size) / 2, animationDelay }}
+              onAnimationEnd={() => setIntro(false)}
+            >
+              <ResultIcon kind={kind} termination={outcome.termination} size={size} />
+            </div>
           </div>
         );
       })}

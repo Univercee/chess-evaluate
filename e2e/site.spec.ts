@@ -171,7 +171,7 @@ test.describe('analysis', () => {
 });
 
 test.describe('move effects', () => {
-  test('a step forward plays the big effects, quick steps do not; turned off, only the badge stays', async ({ page }) => {
+  test('a step forward plays the big effects, quick steps do not; turned off, only the icon plays', async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto('/analysis');
     await paste(page, 'PGN', OPERA_PGN);
@@ -193,7 +193,7 @@ test.describe('move effects', () => {
     await page.waitForTimeout(300);
     await expect(quaking).toHaveCount(0);
 
-    // Animations off: the badge stays on the board, no quake or intro even for a normal step
+    // Animations off: the icon with its intro stays, no quake even for a normal step
     await page.getByRole('switch', { name: 'Move animations' }).click();
     await expect(page.getByRole('switch', { name: 'Move animations' })).toHaveAttribute('aria-checked', 'false');
     await page.getByRole('button', { name: 'Previous move' }).click();
@@ -201,7 +201,7 @@ test.describe('move effects', () => {
     await page.getByRole('button', { name: 'Next move' }).click();
     await page.waitForTimeout(300);
     await expect(quaking).toHaveCount(0);
-    await expect(page.locator('.mb-intro')).toHaveCount(0);
+    await expect(page.locator('.mb-intro')).toHaveCount(1);
     await expect(page.getByRole('img', { name: 'Brilliant', exact: true }).first()).toBeVisible();
     // The setting is kept for the next visit
     expect(await page.evaluate(() => localStorage.getItem('fxLevel'))).toBe('"off"');
@@ -290,6 +290,117 @@ test.describe('desktop', () => {
     await square('f3').click();
     await expect(square('f3').locator('[data-piece="wN"]')).toBeVisible();
     await expect(marked('h3')).toHaveCount(0);
+  });
+});
+
+test.describe('sound', () => {
+  type Win = Window & { __cues: string[]; __contexts: number };
+  test.beforeEach(async ({ page }) => {
+    // Records what is started on the real audio context (synth.ts names the buffers)
+    await page.addInitScript(() => {
+      const w = window as unknown as Win;
+      w.__cues = [];
+      w.__contexts = 0;
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        const cue = (this.buffer as unknown as { cue?: string })?.cue;
+        if (cue) w.__cues.push(cue);
+        return start.apply(this, args as []);
+      };
+      const Original = window.AudioContext;
+      window.AudioContext = class extends Original {
+        constructor(options?: AudioContextOptions) {
+          super(options);
+          w.__contexts++;
+        }
+      };
+    });
+  });
+  const taken = (page: Page) => page.evaluate(() => (window as unknown as Win).__cues.splice(0));
+  const contexts = (page: Page) => page.evaluate(() => (window as unknown as Win).__contexts);
+  const load = async (page: Page, pgn: string) => {
+    await page.getByRole('tab', { name: 'PGN' }).click();
+    await page.getByLabel('Paste a PGN').fill(pgn);
+    await page.getByRole('button', { name: 'Load', exact: true }).click();
+    // The sounds are made while the page is idle
+    await page.waitForTimeout(2500);
+  };
+
+  test('moves, captures, the end; a flip is silent; the switch mutes and is remembered', async ({ page }) => {
+    await page.goto('/analysis');
+    expect(await contexts(page)).toBe(0);
+    await load(page, '1. e4 d5 2. exd5 e5 3. dxe6 Bb4 4. exf7+ Ke7 5. fxg8=Q 1-0');
+    expect(await taken(page)).toEqual([]);
+    const next = page.getByRole('button', { name: 'Next move' });
+    const heard = async () => {
+      await page.waitForTimeout(450);
+      return taken(page);
+    };
+    for (const cues of [['move'], ['move'], ['capture'], ['move'], ['capture'], ['move'], ['capture'], ['move'], ['capture', 'end']]) {
+      await next.click();
+      expect(await heard()).toEqual(cues);
+    }
+    await page.getByRole('button', { name: 'Previous move' }).click();
+    expect(await heard()).toEqual(['move']);
+    await page.getByRole('button', { name: 'Flip board' }).click();
+    expect(await heard()).toEqual([]);
+    const sounds = page.getByRole('switch', { name: 'Sounds' }).filter({ visible: true });
+    await sounds.click();
+    await page.getByRole('button', { name: 'Previous move' }).click();
+    expect(await heard()).toEqual([]);
+    await page.reload();
+    await expect(sounds).toHaveAttribute('aria-checked', 'false');
+    await load(page, '1. e4 e5');
+    await next.click();
+    expect(await heard()).toEqual([]);
+    expect(await contexts(page)).toBe(0);
+  });
+
+  test('playing: one sound per move, and the end after resigning', async ({ page }) => {
+    await page.goto('/play');
+    await page.getByRole('tab', { name: 'Against the bot' }).click();
+    await page.waitForTimeout(2500);
+    await taken(page);
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    await square('e2').click();
+    await square('e4').click();
+    await expect(page.getByText('Your move')).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(500);
+    expect((await taken(page)).length).toBe(2); // yours and the bot's reply
+    await page.getByRole('button', { name: 'Resign' }).click();
+    await page.waitForTimeout(300);
+    expect(await taken(page)).toEqual(['loss']);
+    // Looking through the finished game doesn't end it again
+    await page.getByRole('button', { name: 'Previous move' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'Next move' }).filter({ visible: true }).click();
+    await page.waitForTimeout(300);
+    expect(await taken(page)).not.toContain('loss');
+  });
+
+  test('home page: silent until asked, then the moves and their effects', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Pause' }).click();
+    const next = page.getByRole('button', { name: 'Next move' }).filter({ visible: true });
+    await next.click();
+    await page.waitForTimeout(500);
+    expect(await contexts(page)).toBe(0);
+    const sound = page.getByRole('button', { name: 'Sound', exact: true });
+    await sound.click();
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(2500);
+    while (await page.getByText('9.. b5', { exact: true }).or(page.getByText('9... b5', { exact: true })).count() === 0) {
+      await taken(page);
+      await next.click();
+      await page.waitForTimeout(400);
+    }
+    expect((await taken(page)).sort()).toEqual(['barrier', 'blunder', 'move']);
+    await next.click();
+    await page.waitForTimeout(400);
+    expect((await taken(page)).sort()).toEqual(['brilliant', 'capture', 'quake']);
+    // The wave ends with its move
+    await page.waitForTimeout(300);
+    expect(await taken(page)).toEqual([]);
   });
 });
 

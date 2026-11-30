@@ -1,11 +1,15 @@
-import { CSSProperties, ReactNode, useEffect, useMemo, useState } from 'react';
+import { CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import type { TileFx } from '../components/QuakeBoard';
+import { CLASS_CUE_MS, classCue, END_GAP_MS } from '../sound/cues';
+import { play, stopSounds } from '../sound/engine';
 import { DEFAULT_PACK, useFxSettings, usePrefersReducedMotion } from './prefs';
 import { EFFECTS, PACKS } from './registry';
 import { resolveEffects } from './resolve';
 import type { MoveFxContext } from './types';
 
+/** A special move's sound comes just after the knock of the piece */
+const CLASS_AFTER_MOVE_MS = 40;
 /** Animations start a frame or two late on slow phones: don't cut their ends off */
 const TILES_SLACK_MS = 60;
 
@@ -20,18 +24,24 @@ export interface MoveFx {
   overlay: ReactNode;
   /** When the longest effect is over (ms after the move) */
   durationMs: number;
+  /** When everything of the move is over, heard or seen (ms after it); 0: nothing to wait for */
+  settleMs: number;
+  /** False while the end of the game should wait for the move's effects and sounds */
+  settled: boolean;
 }
 
 /**
  * The effects of the move shown on a board, by the user's pack and settings (see resolve.ts):
  * square styles, the tiles' animation and the overlay. `ctx` null: no move (start position, a variation).
+ * `sound`: the effects are heard too (the screen is shown and its sound is on).
  */
-export function useMoveFx(ctx: MoveFxContext | null): MoveFx {
+export function useMoveFx(ctx: MoveFxContext | null, sound = false): MoveFx {
   const settings = useFxSettings();
   const reducedMotion = usePrefersReducedMotion();
   const pack = PACKS[settings.pack] ?? PACKS[DEFAULT_PACK];
   const effects = ctx ? resolveEffects(pack, ctx, { ...settings, reducedMotion }, EFFECTS) : [];
-  const animate = settings.level !== 'off' && !reducedMotion;
+  // The icons' own animation stays at level "off" too: that turns off the board's effects
+  const animate = !reducedMotion;
 
   // A tile animation starts when the piece has landed (promoting 64 tiles to layers during its slide
   // made the slide stutter), runs for its duration, then the tiles go quiet (and arrows return)
@@ -56,6 +66,53 @@ export function useMoveFx(ctx: MoveFxContext | null): MoveFx {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tileKey]);
 
+  // Sounds, once per showing (the class may arrive later, with the review), ended with it. Two kinds,
+  // apart: the class's own, whatever the animations, and the animations', with those that really play
+  const heard = useRef(sound);
+  heard.current = sound;
+  const cue = ctx && classCue(ctx.moveClass, ctx.intensity);
+  useEffect(() => {
+    if (!cue || !heard.current) return;
+    play(cue, { delayMs: BOARD_ANIMATION_MS + CLASS_AFTER_MOVE_MS, group: 'class' });
+    return () => stopSounds('class');
+  }, [cue, ctx?.runKey]);
+  const sounds = effects.flatMap((effect) => effect.sounds ?? []);
+  const soundKey = ctx && sounds.length > 0 ? `${ctx.runKey}|${sounds.map((s) => s.cue).join(' ')}` : null;
+  useEffect(() => {
+    if (!soundKey || !heard.current) return;
+    for (const { cue, atMs } of sounds) play(cue, { delayMs: atMs, group: 'animation' });
+    return () => stopSounds('animation');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundKey]);
+  // Sound turned off, or the screen left
+  useEffect(() => {
+    if (!sound) return;
+    return () => {
+      stopSounds('class');
+      stopSounds('animation');
+    };
+  }, [sound]);
+
+  // The end of the game comes after the move's own effects and sounds. A move shown without any (or
+  // before its review) is settled at once, and stays so if they come later
+  const durationMs = Math.max(0, ...effects.map((effect) => effect.durationMs ?? 0));
+  const heardMs = cue && sound ? BOARD_ANIMATION_MS + CLASS_AFTER_MOVE_MS + (CLASS_CUE_MS[cue] ?? 0) : 0;
+  const busyMs = Math.max(durationMs, heardMs);
+  const settleMs = busyMs > 0 ? busyMs + END_GAP_MS : 0;
+  const runKey = ctx?.runKey ?? null;
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const settled = settleMs === 0 || settledKey === runKey;
+  useEffect(() => {
+    if (settled) {
+      setSettledKey(runKey);
+      return;
+    }
+    const timer = setTimeout(() => setSettledKey(runKey), settleMs);
+    return () => clearTimeout(timer);
+    // Timed from the showing: a change of settings meanwhile doesn't start it over
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runKey]);
+
   // Kept stable between renders of the same move, so the board doesn't repaint its squares
   const effectIds = effects.map((effect) => effect.id).join(' ');
   const squareStyles = useMemo(() => {
@@ -71,5 +128,5 @@ export function useMoveFx(ctx: MoveFxContext | null): MoveFx {
     </div>
   ) : null;
 
-  return { squareStyles, tiles, tilesBusy: tileKey !== null && doneKey !== tileKey, overlay, durationMs: Math.max(0, ...effects.map((effect) => effect.durationMs ?? 0)) };
+  return { squareStyles, tiles, tilesBusy: tileKey !== null && doneKey !== tileKey, overlay, durationMs, settleMs, settled };
 }

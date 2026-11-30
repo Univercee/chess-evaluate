@@ -40,6 +40,12 @@ import {
   timeControlLabel,
 } from './game';
 import { goal } from '../analytics';
+import { SoundSwitch } from '../components/SoundSwitch';
+import { moveActions } from '../fx/context';
+import { END_AFTER_MOVE_MS, endCue } from '../sound/cues';
+import { play } from '../sound/engine';
+import { useSoundSettings } from '../sound/prefs';
+import { useMoveSound } from '../sound/useMoveSound';
 
 /** The bot never answers faster than this, so its move is visible as a reply */
 const MIN_BOT_DELAY_MS = 400;
@@ -262,9 +268,39 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   // A move also in two taps or clicks (piece, then square), only when a move can be made now
   const tapMove = useTapToMove(fen, canMove, onPieceDrop);
 
+  // Sounds: the moves, and the end of the game once per game, however it came
+  const isAudible = useSoundSettings().soundOn && !hidden;
+  const dropped = useRef(false);
+  const lastMove = line.moves[shownPly - 1];
+  useMoveSound({
+    game: String(game.id),
+    ply: shownPly,
+    fen,
+    active: isAudible,
+    actions: lastMove ? moveActions(lastMove) : [],
+    dropped,
+  });
+  const endShown = useRef(-1);
+  useEffect(() => {
+    if (shownOutcome) endShown.current = game.id;
+  }, [shownOutcome, game.id]);
+  const endHeard = useRef(-1);
+  useEffect(() => {
+    if (!outcome || endHeard.current === game.id) return;
+    endHeard.current = game.id;
+    if (!isAudible) return;
+    // After the last move's own sound; a resignation or the clock sounds at once
+    const delayMs = game.resigned || game.flagged ? 0 : BOARD_ANIMATION_MS + END_AFTER_MOVE_MS;
+    play(endCue(outcome, game.mode === 'bot' ? game.playerColor : undefined), { delayMs });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outcome, game.id]);
+
   // The board re-renders only when something on it changes (not with hints or settings): its
   // handlers are stable and the arrow is drawn apart
-  const onDrop = useStableCallback(onPieceDrop);
+  const onDrop = useStableCallback((from: string, to: string) => {
+    dropped.current = onPieceDrop(from, to);
+    return dropped.current;
+  });
   const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick(square));
   const onPieceDragBegin = useStableCallback(tapMove.onPieceDragBegin);
   const onPieceDragEnd = useStableCallback(tapMove.onPieceDragEnd);
@@ -402,7 +438,16 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
               {chessboard}
               {arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
               {shownOutcome && (
-                <KingBadges board={position} outcome={shownOutcome} boardWidth={boardWidth} flipped={boardFlipped} />
+                <KingBadges
+                  key={`${game.id}-${fen}`}
+                  board={position}
+                  outcome={shownOutcome}
+                  boardWidth={boardWidth}
+                  flipped={boardFlipped}
+                  // Once, when the game ends; not again when looking back through it
+                  animate={endShown.current !== game.id}
+                  afterSlide={!game.resigned && !game.flagged}
+                />
               )}
               {bot.error && game.mode === 'bot' && (
                 <div className="absolute top-2 right-2 bg-red-800/90 text-white px-3 py-1 rounded-lg text-sm">
@@ -532,6 +577,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
               />
             </span>
           </button>
+          <SoundSwitch />
           {showHints && (
             <PrincipalVariations
               analysis={hints.analysis}

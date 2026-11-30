@@ -23,10 +23,13 @@ import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
 import { GameReviewPanel } from './components/GameReviewPanel';
 import { ERROR_CLASSES, MOVE_CLASS_META } from './components/MoveClassBadge';
-import { moveFxContext } from './fx/context';
+import { moveActions, moveFxContext } from './fx/context';
+import { useSoundSettings } from './sound/prefs';
+import { useMoveSound } from './sound/useMoveSound';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
+import { SoundSwitch } from './components/SoundSwitch';
 import { MoveFxSwitch } from './components/MoveFxSwitch';
 import { EvalGraph } from './components/EvalGraph';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
@@ -116,12 +119,12 @@ function App({ hidden = false }: AppProps) {
   const gameLine = useMemo(() => buildLine(importedMoves, importedStartFen), [importedMoves, importedStartFen]);
   // Displayed position: the game up to currentMoveIndex, then the user's variation on top. `position`
   // has no move history: threefold repetition comes from the line
-  const { position, fen, gameResult } = useMemo(() => {
+  const { position, fen, gameResult, lastMove } = useMemo(() => {
     const line = variation.length > 0 ? continueLine(gameLine, currentMoveIndex, variation) : gameLine;
     const ply = currentMoveIndex + variation.length;
     const chess = new Chess(line.fens[ply]);
     const result: GameResult | null = getGameResult(chess, isThreefold(line, ply));
-    return { position: chess, fen: line.fens[ply], gameResult: result };
+    return { position: chess, fen: line.fens[ply], gameResult: result, lastMove: line.moves[ply - 1] };
   }, [gameLine, currentMoveIndex, variation]);
 
   // Side to move in the displayed position (Stockfish scores are relative to it)
@@ -285,6 +288,7 @@ function App({ hidden = false }: AppProps) {
     shownMove.current = { index: currentMoveIndex, at: performance.now() };
   }, [currentMoveIndex, gameLoadId]);
 
+  const isAudible = useSoundSettings().soundOn && !hidden;
   // The move's effects by the user's pack and settings (src/fx/): square tint, badge, intro, quake,
   // barrier… A new showing (game, move) restarts them
   const moveFx = useMoveFx(
@@ -295,13 +299,27 @@ function App({ hidden = false }: AppProps) {
           runKey: `${gameLoadId}-${currentMoveIndex}`,
           intensity,
         })
-      : null
+      : null,
+    isAudible
   );
 
   // Result badges on the kings: a finished position (also in a variation), or the game's final
   // position with its recorded outcome
   const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
   const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
+
+  // A dragged piece is already on its square: its move sounds at once
+  const dropped = useRef(false);
+  useMoveSound({
+    game: importedGame ? String(gameLoadId) : null,
+    ply: currentMoveIndex + variation.length,
+    fen,
+    active: isAudible,
+    actions: lastMove ? moveActions(lastMove) : [],
+    outcome,
+    settleMs: moveFx.settleMs,
+    dropped,
+  });
 
   // The move's tint, with the tapped piece's selection and targets over it (stable while neither changes)
   const squareStyles = useMemo(
@@ -312,7 +330,10 @@ function App({ hidden = false }: AppProps) {
   // The board re-renders only when something on it changes: App renders on every engine update, and
   // rendering 64 squares each time dropped frames of the effects on phones. So its handlers are
   // stable, and the arrows are drawn apart (BoardArrows).
-  const onPieceDrop = useStableCallback(makeVariationMove);
+  const onPieceDrop = useStableCallback((from: string, to: string) => {
+    dropped.current = makeVariationMove(from, to);
+    return dropped.current;
+  });
   const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick(square));
   const onPieceDragBegin = useStableCallback(tapMove.onPieceDragBegin);
   const onPieceDragEnd = useStableCallback(tapMove.onPieceDragEnd);
@@ -360,7 +381,18 @@ function App({ hidden = false }: AppProps) {
           {/* Arrows hide while the tiles animate (quake, slice): they don't move with the tiles */}
           {!moveFx.tilesBusy && arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
           {moveFx.overlay}
-          {outcome && <KingBadges board={position} outcome={outcome} boardWidth={boardWidth} flipped={boardFlipped} />}
+          {/* The end of the game comes after its last move's effects */}
+          {outcome && moveFx.settled && (
+            <KingBadges
+              key={`${gameLoadId}-${currentMoveIndex}-${fen}`}
+              board={position}
+              outcome={outcome}
+              boardWidth={boardWidth}
+              flipped={boardFlipped}
+              animate={variation.length > 0 || intensity === 'full'}
+              afterSlide={moveFx.settleMs === 0}
+            />
+          )}
           {engineError && (
             <div className="absolute top-2 right-2 bg-red-800/90 text-white px-3 py-1 rounded-lg text-sm">
               ⚠️ {t('analysis.engineError')}
@@ -468,6 +500,7 @@ function App({ hidden = false }: AppProps) {
             </button>
             {/* Move animations on/off (the full settings, MoveFxPanel, will live elsewhere) */}
             <MoveFxSwitch />
+            <SoundSwitch />
           </div>
           {importedGame && (
             <button
