@@ -196,7 +196,8 @@ describe('social: linking accounts through OAuth', () => {
       refusing = true;
       db.prepare('UPDATE social_accounts SET expires_at = ?').run(Date.now() + 60_000);
       const refused = await app.inject({ method: 'GET', url: '/api/admin/social/stats/youtube?refresh=1', headers: { cookie } });
-      expect(refused.statusCode).toBe(401);
+      // 401 would log the admin out of the panel
+      expect(refused.statusCode).toBe(409);
       expect(refused.json().error).toContain('подключите аккаунт заново');
       const status = (await app.inject({ method: 'GET', url: '/api/admin/social/status', headers: { cookie } })).json();
       expect(status.networks.youtube.account.needsReconnect).toBe(true);
@@ -204,6 +205,23 @@ describe('social: linking accounts through OAuth', () => {
       const post = await app.inject({ method: 'POST', url: '/api/admin/social/posts', headers: { cookie }, payload: { kind: 'video', title: 'T', networks: ['youtube'] } });
       await idle();
       expect(post.statusCode).toBe(409);
+    } finally {
+      await close();
+    }
+  });
+
+  it('a network refusing its token is not the end of the admin session', async () => {
+    const fake = fakeFetch((url) =>
+      url.startsWith('https://graph.facebook.com/') ? { status: 400, body: { error: { message: 'Invalid OAuth access token', code: 190 } } } : { status: 404 }
+    );
+    const { app, db, cookie, settings, close } = await setup(fake);
+    try {
+      saveAccount(db, settings, { network: 'instagram', accountId: '1784', name: 'checkblade', url: null, avatar: null, tokens: { access: 'revoked' }, expiresAt: null, extra: {} });
+      const stats = await app.inject({ method: 'GET', url: '/api/admin/social/stats/instagram?days=90', headers: { cookie } });
+      // The panel shows the login form on 401
+      expect(stats.statusCode).toBe(409);
+      expect(stats.json().error).toContain('Instagram: доступ отозван или истёк, подключите аккаунт заново');
+      expect((await app.inject({ method: 'GET', url: '/api/admin/me', headers: { cookie } })).statusCode).toBe(200);
     } finally {
       await close();
     }

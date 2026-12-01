@@ -42,10 +42,13 @@ export class SocialError extends Error {
   }
 }
 
-/** The account must be linked again (a revoked or expired token) */
+/**
+ * The account must be linked again (a revoked or expired token). Not 401: that is the admin's own
+ * session, and the panel answers it with the login form.
+ */
 export class ReconnectError extends SocialError {
   constructor(network: Network, reason = 'доступ отозван или истёк') {
-    super(`${NETWORK_NAMES[network]}: ${reason}, подключите аккаунт заново`, 401);
+    super(`${NETWORK_NAMES[network]}: ${reason}, подключите аккаунт заново`, 409);
   }
 }
 
