@@ -63,8 +63,8 @@ function ResultSymbol({ kind, termination }: { kind: Kind; termination: Terminat
   }
   switch (termination) {
     case 'checkmate':
-      // "#"
-      return <path d="M-9 -26 L-15 26 M13 -26 L7 26 M-25 -8 H27 M-27 10 H25" {...STROKE} />;
+      // "#", tall and slightly slanted
+      return <path d="M-6 -29 L-12.5 29 M12.5 -29 L6 29 M-21.5 -10 H24 M-24 10 H21.5" {...STROKE} strokeWidth={7} />;
     case 'timeout':
       // Hourglass: frame bars and two glass bulbs, sand in the lower one
       return (
@@ -75,12 +75,12 @@ function ResultSymbol({ kind, termination }: { kind: Kind; termination: Terminat
         </>
       );
     case 'resignation':
-      // Flag on a pole
+      // A waving flag and, apart from it, its thin pole
       return (
-        <>
-          <path d="M-18 28 V-26" {...STROKE} />
-          <path d="M-16 -26 C-4 -32 6 -18 22 -24 V2 C6 8 -4 -6 -16 0 Z" />
-        </>
+        <g transform="rotate(8)">
+          <path d="M-20 -30 V31" {...STROKE} strokeWidth={6.5} />
+          <path d="M-11.5 -27 C-1 -33 8 -20 26 -26 L21 -11.5 L26 3 C8 9 -1 -4 -11.5 2 Z" />
+        </g>
       );
     case 'abandoned':
       // Back arrow: the player left
