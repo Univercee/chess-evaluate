@@ -10,16 +10,19 @@ import { t } from '../i18n';
 export function CookieBanner({
   isPrivacyOpen,
   setIsPrivacyOpen,
+  hidden = false,
 }: {
   isPrivacyOpen: boolean;
   setIsPrivacyOpen: (open: boolean) => void;
+  /** Hide the banner (not the dialog) while another question is open */
+  hidden?: boolean;
 }) {
   const consent = useConsent();
   if (counterId() === null) return null;
 
   return (
     <>
-      {consent === null && !isPrivacyOpen && (
+      {consent === null && !isPrivacyOpen && !hidden && (
         <div
           role="region"
           aria-label={t('privacy.title')}

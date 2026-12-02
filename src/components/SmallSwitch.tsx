@@ -11,7 +11,7 @@ export function SmallSwitch({ label, isOn, onChange }: SmallSwitchProps) {
       role="switch"
       aria-checked={isOn}
       onClick={() => onChange(!isOn)}
-      className="w-full flex items-center justify-between gap-2 px-3 py-0.5 text-xs text-gray-400 hover:text-white group"
+      className="w-full flex items-center justify-between gap-2 px-3 py-0.5 text-left text-xs text-gray-400 hover:text-white group"
     >
       <span>{label}</span>
       <span className={`relative shrink-0 w-7 h-3.5 rounded-full transition-colors ${isOn ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500'}`}>

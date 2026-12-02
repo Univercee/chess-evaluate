@@ -167,12 +167,15 @@ export function stopSounds(group: SoundGroup) {
   voices.filter((voice) => voice.group === group).forEach(fade);
 }
 
-/** For the sound switches: starts the sound (call it from the click) and plays a move once it can */
-export function preview() {
+/**
+ * From a click: starts the sound and plays the cue once it is ready (the sound switches preview a move,
+ * a new game on the Play screen sounds its start)
+ */
+export function preview(cue: Cue = 'move') {
   unlock();
   const asked = performance.now();
   const attempt = () => {
-    if (buffers.has('move')) play('move');
+    if (buffers.has(cue)) play(cue);
     else if (!isBroken && performance.now() - asked < 1500) setTimeout(attempt, 50);
   };
   attempt();

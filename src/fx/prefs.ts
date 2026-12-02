@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { FxLevel } from './types';
+import { useMotion } from '../motion';
 
 /**
  * Move-effect settings, per browser (localStorage), shared live by every board that shows effects
@@ -58,16 +59,7 @@ export function useFxSettings(): FxSettings {
   );
 }
 
-const reducedMotionQuery = () => (typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : undefined);
-
-/** The system's "reduce motion" setting, live */
+/** Reduced motion in effect, live: the system's setting unless the visitor chose to animate anyway (src/motion.ts) */
 export function usePrefersReducedMotion(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      const query = reducedMotionQuery();
-      query?.addEventListener('change', listener);
-      return () => query?.removeEventListener('change', listener);
-    },
-    () => reducedMotionQuery()?.matches ?? false
-  );
+  return useMotion().reduced;
 }

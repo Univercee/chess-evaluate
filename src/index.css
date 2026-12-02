@@ -120,7 +120,7 @@
 .mc-animated .mc-cracks { animation: mc-flicker var(--mc-period) linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mc-animated * { animation: none !important; }
+  :root:not([data-motion='force']) .mc-animated * { animation: none !important; }
 }
 
 /*
@@ -151,9 +151,9 @@
 .ia-seam { animation: ia-seam 1150ms var(--ia-delay) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ia-strike,
-  .ia-glint,
-  .ia-seam { display: none; }
+  :root:not([data-motion='force']) .ia-strike,
+  :root:not([data-motion='force']) .ia-glint,
+  :root:not([data-motion='force']) .ia-seam { display: none; }
 }
 
 /*
@@ -203,8 +203,8 @@
 .bc-drift-b { animation: bc-drift-b 2s linear both; will-change: transform; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mb-intro { animation: none; transform: translate(var(--mb-dx), var(--mb-dy)) scale(var(--mb-k)); }
-  .mb-flash { display: none; }
-  .kb-tint,
-  .kb-intro { animation: none; }
+  :root:not([data-motion='force']) .mb-intro { animation: none; transform: translate(var(--mb-dx), var(--mb-dy)) scale(var(--mb-k)); }
+  :root:not([data-motion='force']) .mb-flash { display: none; }
+  :root:not([data-motion='force']) .kb-tint,
+  :root:not([data-motion='force']) .kb-intro { animation: none; }
 }

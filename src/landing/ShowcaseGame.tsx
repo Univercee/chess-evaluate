@@ -56,6 +56,12 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
   // Each start over remounts the board, so it jumps back instead of sliding every piece home
   const [run, setRun] = useState(0);
   const [isPlaying, setIsPlaying] = useState(!reducedMotion);
+  // Choosing to animate despite the system setting (MotionDialog, settings) starts it
+  const [wasReduced, setWasReduced] = useState(reducedMotion);
+  if (wasReduced !== reducedMotion) {
+    setWasReduced(reducedMotion);
+    if (!reducedMotion) setIsPlaying(true);
+  }
   const [isOnScreen, setIsOnScreen] = useState(false);
   const [isPageVisible, setIsPageVisible] = useState(() => document.visibilityState === 'visible');
   const [isPageReady, setIsPageReady] = useState(false);

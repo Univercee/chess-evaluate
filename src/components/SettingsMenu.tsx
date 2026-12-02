@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState } from 'react';
+import { Settings } from 'lucide-react';
+import { setAutoFlip, useAutoFlip } from '../boardPrefs';
+import { goal, sendMotionParams } from '../analytics';
+import { t, useLanguage } from '../i18n';
+import { setMotionChoice, useMotion } from '../motion';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { MoveFxSwitch } from './MoveFxSwitch';
+import { SmallSwitch } from './SmallSwitch';
+import { SoundSwitch } from './SoundSwitch';
+
+/**
+ * The settings menu, a gear button right of the language switcher: auto-flip of the analysis board,
+ * move animations, sound, and (only while the device asks for reduced motion) animations anyway.
+ * Below sm it also holds the language switcher, which doesn't fit in the header there.
+ * Closes on outside click or Escape.
+ */
+export function SettingsMenu() {
+  useLanguage();
+  const [isOpen, setIsOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const autoFlip = useAutoFlip();
+  const motion = useMotion();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setIsOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setIsOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={buttonRef}
+        onClick={() => setIsOpen((open) => !open)}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-label={t('settings.title')}
+        title={t('settings.title')}
+        className="flex items-center p-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-gray-300 hover:text-white transition-colors"
+      >
+        <Settings className="w-5 h-5" aria-hidden />
+      </button>
+
+      {isOpen && (
+        <div
+          role="dialog"
+          aria-label={t('settings.title')}
+          className="absolute right-0 mt-1 z-30 w-64 py-2 bg-gray-800 border border-gray-700 rounded-lg shadow-xl flex flex-col gap-1"
+        >
+          <div className="sm:hidden flex items-center justify-between gap-2 px-3 pb-2 mb-1 border-b border-gray-700 text-xs text-gray-400">
+            <span>{t('app.language')}</span>
+            <LanguageSwitcher />
+          </div>
+          <SmallSwitch label={t('game.autoFlip')} isOn={autoFlip} onChange={setAutoFlip} />
+          <MoveFxSwitch />
+          <SoundSwitch />
+          {motion.system && (
+            <div className="mt-1 pt-2 border-t border-gray-700">
+              <SmallSwitch
+                label={t('motion.override')}
+                isOn={motion.choice === 'animate'}
+                onChange={(on) => {
+                  const choice = on ? 'animate' : 'reduce';
+                  setMotionChoice(choice);
+                  goal('motion_choice', { choice, from: 'settings' });
+                  sendMotionParams();
+                }}
+              />
+              <p className="px-3 text-xs text-gray-500">{t('motion.overrideHint')}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

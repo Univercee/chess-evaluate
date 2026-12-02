@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { getSeoConfig } from './seo';
+import { getMotion } from './motion';
 
 /**
  * Yandex Metrica. The counter number comes from the SEO config (set in the admin panel); without
@@ -8,7 +9,8 @@ import { getSeoConfig } from './seo';
  *
  * The app is a single page, so the tag is initialized with defer and page views are sent by hand
  * (hit) on tab changes. Webvisor (session recording) stays off. Goals (goal) carry no usernames
- * or moves.
+ * or moves. Visit parameters (motionParams) say whether the device asks for reduced motion and what
+ * the visitor chose about it, so we know how many never see the move animations.
  */
 
 export type Consent = 'granted' | 'denied' | null;
@@ -23,7 +25,15 @@ declare global {
 const CONSENT_KEY = 'analyticsConsent';
 
 /** Goal names; create them in the counter (the admin panel can) as JavaScript-event goals */
-export type Goal = 'import' | 'review_start' | 'review_done' | 'play_start' | 'play_end' | 'profile_collect' | 'language';
+export type Goal =
+  | 'import'
+  | 'review_start'
+  | 'review_done'
+  | 'play_start'
+  | 'play_end'
+  | 'profile_collect'
+  | 'language'
+  | 'motion_choice';
 
 let consent: Consent = readConsent();
 const listeners = new Set<() => void>();
@@ -63,6 +73,7 @@ function load() {
   script.src = 'https://mc.yandex.ru/metrika/tag.js';
   document.head.appendChild(script);
   ym(id, 'init', { defer: true, clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: false });
+  sendMotionParams();
   hit();
 }
 
@@ -73,6 +84,17 @@ export function hit() {
   const url = location.href;
   window.ym(id, 'hit', url, { title: document.title, referer: lastUrl });
   lastUrl = url;
+}
+
+/**
+ * Visit parameters about reduced motion: `reducedMotion` yes/no (the system setting) and
+ * `motionChoice` (animate / reduce / none = not asked yet, or never asked because the setting is off)
+ */
+export function sendMotionParams() {
+  const id = counterId();
+  if (!loaded || id === null || !window.ym) return;
+  const { system, choice } = getMotion();
+  window.ym(id, 'params', { reducedMotion: system ? 'yes' : 'no', motionChoice: choice ?? 'none' });
 }
 
 /** Record a goal (no-op without consent or a counter) */

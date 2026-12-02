@@ -14,6 +14,12 @@ async function paste(page: Page, tab: 'PGN' | 'FEN', text: string) {
   await page.getByRole('button', { name: 'Load', exact: true }).click();
 }
 
+/** The settings menu (gear icon in the header) */
+async function openSettings(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+}
+
 test.describe('pages', () => {
   for (const [path, page] of [
     ['/', 'home'],
@@ -194,8 +200,10 @@ test.describe('move effects', () => {
     await expect(quaking).toHaveCount(0);
 
     // Animations off: the icon with its intro stays, no quake even for a normal step
+    await openSettings(page);
     await page.getByRole('switch', { name: 'Move animations' }).click();
     await expect(page.getByRole('switch', { name: 'Move animations' })).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Previous move' }).click();
     await page.waitForTimeout(500);
     await page.getByRole('button', { name: 'Next move' }).click();
@@ -205,6 +213,34 @@ test.describe('move effects', () => {
     await expect(page.getByRole('img', { name: 'Brilliant', exact: true }).first()).toBeVisible();
     // The setting is kept for the next visit
     expect(await page.evaluate(() => localStorage.getItem('fxLevel'))).toBe('"off"');
+  });
+});
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('asked once; choosing the animations plays them, and the settings can take it back', async ({ page }) => {
+    await page.goto('/');
+    const dialog = page.getByRole('dialog', { name: 'Animations are reduced on this device' });
+    await expect(dialog).toBeVisible();
+    // Before the choice the home game waits for Play, as reduced motion asks
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeAttached();
+    await dialog.getByRole('button', { name: 'Show animations' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'force');
+    // The game starts by itself now
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+    // Not asked again; the settings menu has the switch while the device reduces motion
+    await page.reload();
+    await expect(page.locator('[data-boardid="showcase"]').first()).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await openSettings(page);
+    const override = page.getByRole('switch', { name: 'Animations despite reduced motion' });
+    await expect(override).toHaveAttribute('aria-checked', 'true');
+    await override.click();
+    await expect(page.locator('html')).not.toHaveAttribute('data-motion', 'force');
+    expect(await page.evaluate(() => localStorage.getItem('motionChoice'))).toBe('"reduce"');
   });
 });
 
@@ -260,6 +296,29 @@ test.describe('play', () => {
     await expect(page.locator('[data-square$="5"]:visible [data-piece^="b"], [data-square$="6"]:visible [data-piece^="b"]')).toHaveCount(1, {
       timeout: 20_000,
     });
+  });
+
+  test('"Analyze game" opens the game on the analysis screen and starts its review', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/play');
+    // The mode applies to the next game
+    await page.getByRole('tab', { name: 'Against yourself' }).click();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    // Five moves each: the accuracy shows from five moves per side
+    for (const [from, to] of [
+      ['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'],
+      ['f8', 'c5'], ['c2', 'c3'], ['g8', 'f6'], ['d2', 'd3'], ['d7', 'd6'],
+    ]) {
+      await square(from).click();
+      await square(to).click();
+    }
+    await expect(square('d6').locator('[data-piece="bP"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Analyze game' }).click();
+    await expect(page).toHaveURL(/\/analysis$/);
+    // Running at once, without pressing Start; then it finishes
+    await expect(page.getByRole('button', { name: 'Start game review' })).toHaveCount(0);
+    await expect(page.getByText('Accuracy', { exact: true })).toBeAttached({ timeout: 100_000 });
   });
 });
 
@@ -344,19 +403,23 @@ test.describe('sound', () => {
     expect(await heard()).toEqual(['move']);
     await page.getByRole('button', { name: 'Flip board' }).click();
     expect(await heard()).toEqual([]);
-    const sounds = page.getByRole('switch', { name: 'Sounds' }).filter({ visible: true });
+    const sounds = page.getByRole('switch', { name: 'Sounds' });
+    await openSettings(page);
     await sounds.click();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Previous move' }).click();
     expect(await heard()).toEqual([]);
     await page.reload();
+    await openSettings(page);
     await expect(sounds).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
     await load(page, '1. e4 e5');
     await next.click();
     expect(await heard()).toEqual([]);
     expect(await contexts(page)).toBe(0);
   });
 
-  test('playing: one sound per move, and the end after resigning', async ({ page }) => {
+  test('playing: one sound per move, the end after resigning, the start of a new game', async ({ page }) => {
     await page.goto('/play');
     await page.getByRole('tab', { name: 'Against the bot' }).click();
     await page.waitForTimeout(2500);
@@ -375,6 +438,10 @@ test.describe('sound', () => {
     await page.getByRole('button', { name: 'Next move' }).filter({ visible: true }).click();
     await page.waitForTimeout(300);
     expect(await taken(page)).not.toContain('loss');
+    // A new game sounds its start
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.waitForTimeout(300);
+    expect(await taken(page)).toEqual(['start']);
   });
 
   test('home page: silent until asked, then the moves and their effects', async ({ page }) => {

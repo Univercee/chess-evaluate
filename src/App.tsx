@@ -29,8 +29,7 @@ import { useMoveSound } from './sound/useMoveSound';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
-import { SoundSwitch } from './components/SoundSwitch';
-import { MoveFxSwitch } from './components/MoveFxSwitch';
+import { useAutoFlip } from './boardPrefs';
 import { EvalGraph } from './components/EvalGraph';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
@@ -55,7 +54,7 @@ const BOARD_STYLE = {
   background: QUAKE_BOARD_BACKGROUND,
 };
 
-/** Navigation state that opens a game on the analysis screen (sent by the profile screen) */
+/** Navigation state that opens a game on the analysis screen (sent by the profile and Play screens) */
 export interface OpenGameState {
   importGame: ImportedGameData;
   searchedPlayer: string;
@@ -63,6 +62,8 @@ export interface OpenGameState {
   summary: string;
   /** Side to show at the bottom when `searchedPlayer` doesn't identify one (games played here) */
   perspective?: 'w' | 'b';
+  /** Start the game review at once ("Analyze game" after playing) */
+  startReview?: boolean;
 }
 
 interface AppProps {
@@ -170,6 +171,11 @@ function App({ hidden = false }: AppProps) {
       const prepared = prepareImportedGame(state.importGame, state.searchedPlayer);
       handleGameLoad({ ...prepared, perspective: prepared.perspective ?? state.perspective ?? null });
       setExternalImport({ game: state.importGame, summary: state.summary });
+      // A cached review shows anyway; otherwise it starts as if Start had been pressed
+      if (state.startReview && prepared.moves.length > 0) {
+        if (!hasCachedReview(prepared.moves, engine.url, prepared.startFen)) goal('review_start', { from: 'play' });
+        setIsReviewRequested(true);
+      }
     } catch {
       // Unreadable PGN: stay on the current game
     }
@@ -218,7 +224,7 @@ function App({ hidden = false }: AppProps) {
   // Board seen from Black; kept across games until flipped back
   const [isFlipped, setIsFlipped] = useState(false);
   // Auto-flip: the side to move is at the bottom; the flip button still inverts that view
-  const [autoFlip, setAutoFlip] = usePersistentState('autoFlip', false);
+  const autoFlip = useAutoFlip();
   const boardFlipped = isFlipped !== (autoFlip && sideToMove === 'b');
   // Evaluation bar score: held until the new search settles, paired with its side to move
   const displayedScore = useDisplayedScore(analysis, fen);
@@ -468,40 +474,15 @@ function App({ hidden = false }: AppProps) {
               isEngineLoading={isEngineLoading}
             />
           )}
-          {/* Flip button and its auto-flip switch, grouped tightly as one control */}
-          <div className="flex flex-col gap-1">
-            <button
-              onClick={() => setIsFlipped((flipped) => !flipped)}
-              aria-pressed={isFlipped}
-              className="w-full flex items-center justify-center gap-2 px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
-            >
-              <ArrowUpDown className="w-4 h-4" />
-              {t('game.flipBoard')}
-            </button>
-            {/* Auto-flip switch: turn the board so the side to move is at the bottom */}
-            <button
-              role="switch"
-              aria-checked={autoFlip}
-              onClick={() => setAutoFlip(!autoFlip)}
-              className="w-full flex items-center justify-between gap-2 px-3 py-0.5 text-xs text-gray-400 hover:text-white group"
-            >
-              <span>{t('game.autoFlip')}</span>
-              <span
-                className={`relative shrink-0 w-7 h-3.5 rounded-full transition-colors ${
-                  autoFlip ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 rounded-full bg-white transition-transform ${
-                    autoFlip ? 'translate-x-3.5' : ''
-                  }`}
-                />
-              </span>
-            </button>
-            {/* Move animations on/off (the full settings, MoveFxPanel, will live elsewhere) */}
-            <MoveFxSwitch />
-            <SoundSwitch />
-          </div>
+          {/* Auto-flip, move animations and sound are in the settings menu (header) */}
+          <button
+            onClick={() => setIsFlipped((flipped) => !flipped)}
+            aria-pressed={isFlipped}
+            className="w-full flex items-center justify-center gap-2 px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
+          >
+            <ArrowUpDown className="w-4 h-4" />
+            {t('game.flipBoard')}
+          </button>
           {importedGame && (
             <button
               onClick={closeGame}

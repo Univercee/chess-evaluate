@@ -17,6 +17,7 @@ export const GOALS: { id: string; name: string }[] = [
   { id: 'play_end', name: 'Игра: окончена' },
   { id: 'profile_collect', name: 'Профиль: сбор статистики' },
   { id: 'language', name: 'Смена языка' },
+  { id: 'motion_choice', name: 'Анимации: выбор при уменьшении движения' },
 ];
 
 export class MetrikaError extends Error {

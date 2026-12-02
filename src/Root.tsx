@@ -6,6 +6,9 @@ import markUrl from './assets/brand/mark-dark.svg';
 import { LandingScreen } from './landing/LandingScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { CookieBanner } from './components/CookieBanner';
+import { MotionDialog } from './components/MotionDialog';
+import { SettingsMenu } from './components/SettingsMenu';
+import { useMotion } from './motion';
 import { SeoContent, SiteFooter } from './components/SeoContent';
 import { counterId, hit } from './analytics';
 import { getSeoTexts, LEGAL_PAGES, pageForPath } from './seo';
@@ -38,6 +41,9 @@ export function Root() {
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [profileVisited, setProfileVisited] = useState(isProfile);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  // The one-time reduced-motion question comes first; the cookie banner waits for it
+  const motion = useMotion();
+  const isMotionAsked = motion.system && motion.choice === null;
   // The first page view is sent when Metrica starts (initAnalytics); later ones on tab changes
   const isFirstPage = useRef(true);
   useEffect(() => {
@@ -57,8 +63,10 @@ export function Root() {
   return (
     // overflow-x-clip: effects reaching past the board (BlunderCube) never add a horizontal scrollbar
     <div className="min-h-screen overflow-x-clip bg-gray-900 flex flex-col items-center p-4 gap-4">
-      {/* The logo (home link) and the screen tabs on the left, language on the right */}
-      <header className="w-full flex items-center justify-between gap-2">
+      {/* The logo (home link) and the screen tabs on the left, language and settings on the right */}
+      {/* Sticky: it reaches past the page padding (-mx-4 -mt-4) so its solid background covers the page
+          scrolling under it; no backdrop blur, a filter that is costly on phones */}
+      <header className="sticky top-0 z-30 self-stretch -mx-4 -mt-4 -mb-2 px-4 pt-4 pb-2 bg-gray-900 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <NavLink to={withLang('/')} end className="shrink-0 rounded-md p-0.5" aria-label={t('nav.home')} title={t('nav.home')}>
             {/* The mark alone on narrow screens, mark and wordmark from sm up */}
@@ -77,7 +85,11 @@ export function Root() {
             </NavLink>
           </nav>
         </div>
-        <LanguageSwitcher />
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Below sm the language is in the settings menu: logo, tabs, language and gear don't fit in 360px */}
+          <LanguageSwitcher className="hidden sm:block" />
+          <SettingsMenu />
+        </div>
       </header>
       {/* The page's heading from the SEO config (edited in the admin panel), in the current language */}
       <h1 className="w-full text-center text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">
@@ -113,7 +125,8 @@ export function Root() {
       </div>
       <SeoContent page={page} legal={isLegal} />
       <SiteFooter onPrivacy={counterId() === null ? undefined : () => setIsPrivacyOpen(true)} />
-      <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} />
+      <MotionDialog />
+      <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} hidden={isMotionAsked} />
     </div>
   );
 }
