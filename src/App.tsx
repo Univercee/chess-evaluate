@@ -17,7 +17,7 @@ import { useDisplayedScore } from './hooks/useDisplayedScore';
 import { GameImporter, ImportedPlayers } from './components/GameImporter';
 import { PreparedGame, prepareImportedGame } from './importers/prepareGame';
 import { ImportedGameData } from './importers/types';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router';
 import { PlayerBar, PlayerInfo } from './components/PlayerBar';
 import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';

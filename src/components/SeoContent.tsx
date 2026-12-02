@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink } from 'react-router';
 import { getLanguage, t } from '../i18n';
 import { getSeoConfig, getSeoTexts, SeoPage } from '../seo';
 import { parseSeoText } from '../seoText';

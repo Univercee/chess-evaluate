@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import App from './App';
 import lockupUrl from './assets/brand/lockup-dark.svg';
 import markUrl from './assets/brand/mark-dark.svg';
