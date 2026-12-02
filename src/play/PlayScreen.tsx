@@ -1,3 +1,4 @@
+import { SmallSwitch } from '../components/SmallSwitch';
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown, Flag, RotateCcw, Search } from 'lucide-react';
@@ -40,10 +41,9 @@ import {
   timeControlLabel,
 } from './game';
 import { goal } from '../analytics';
-import { SoundSwitch } from '../components/SoundSwitch';
 import { moveActions } from '../fx/context';
 import { END_AFTER_MOVE_MS, endCue } from '../sound/cues';
-import { play } from '../sound/engine';
+import { play, preview } from '../sound/engine';
 import { useSoundSettings } from '../sound/prefs';
 import { useMoveSound } from '../sound/useMoveSound';
 
@@ -244,6 +244,8 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   );
 
   const startNewGame = () => {
+    // Its signal, from the click (also the first gesture: the sound starts then)
+    if (isAudible) preview('start');
     bot.newGame();
     setGame((g) => newGame(g.id + 1, mode, colorChoice, level, timeControl));
   };
@@ -363,6 +365,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
       searchedPlayer: '',
       summary: game.mode === 'bot' ? `${t('play.vsBot')} · ${botName}` : t('play.vsSelf'),
       perspective: game.mode === 'bot' ? game.playerColor : 'w',
+      startReview: true,
     };
     navigate(withLang('/analysis'), { state });
   };
@@ -564,20 +567,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
           />
 
           {/* Hints switch; the engine only runs while it is on */}
-          <button
-            role="switch"
-            aria-checked={showHints}
-            onClick={() => setShowHints(!showHints)}
-            className="w-full flex items-center justify-between gap-2 px-3 py-1 text-sm text-gray-300 hover:text-white group"
-          >
-            <span>{t('play.showHints')}</span>
-            <span className={`relative shrink-0 w-7 h-3.5 rounded-full transition-colors ${showHints ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500'}`}>
-              <span
-                className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 rounded-full bg-white transition-transform ${showHints ? 'translate-x-3.5' : ''}`}
-              />
-            </span>
-          </button>
-          <SoundSwitch />
+          <SmallSwitch label={t('play.showHints')} isOn={showHints} onChange={setShowHints} />
           {showHints && (
             <PrincipalVariations
               analysis={hints.analysis}

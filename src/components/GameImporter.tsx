@@ -116,7 +116,7 @@ export const GameImporter = memo(function GameImporter({ onGameLoad, external, c
       <h2>
         <button
           onClick={() => setIsOpen((open) => !open)}
-          className="w-full flex items-center gap-1 text-left text-sm text-gray-400 hover:text-white transition-colors"
+          className="max-w-full inline-flex items-center gap-1 text-left text-sm text-gray-400 hover:text-white transition-colors"
           aria-expanded={isOpen}
         >
           <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isOpen ? '' : '-rotate-90'}`} />
@@ -125,7 +125,7 @@ export const GameImporter = memo(function GameImporter({ onGameLoad, external, c
       </h2>
       {/* Collapsed: what is loaded, aligned with the title (chevron 16px + gap 4px) */}
       {!isOpen && summary && (
-        <button onClick={() => setIsOpen(true)} className="block w-full pl-5 mt-1 text-left text-white font-medium truncate">
+        <button onClick={() => setIsOpen(true)} className="block max-w-full pl-5 mt-1 text-left text-white font-medium truncate">
           {summary}
         </button>
       )}

@@ -1,3 +1,4 @@
+import { isReducedMotion } from '../motion';
 import { CSSProperties, useEffect, useId, useMemo, useRef, useState } from 'react';
 import SMOKE_A from '../assets/fx/smoke-a.webp';
 import SMOKE_B from '../assets/fx/smoke-b.webp';
@@ -58,7 +59,7 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const easeOutCubic = (x: number) => 1 - (1 - x) ** 3;
 const easeInOut = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
 
-const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const prefersReducedMotion = isReducedMotion;
 
 type Point = [number, number];
 

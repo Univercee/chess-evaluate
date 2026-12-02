@@ -109,7 +109,7 @@ export const PrincipalVariations = memo(function PrincipalVariations({
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
             aria-expanded={!isCollapsed}
-            className="w-full flex items-center gap-1 text-left hover:text-white transition-colors"
+            className="max-w-full inline-flex items-center gap-1 text-left hover:text-white transition-colors"
           >
             <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isCollapsed ? '-rotate-90' : ''}`} />
             <span className="truncate">{t('analysis.bestLines')}</span>

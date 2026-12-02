@@ -11,6 +11,7 @@ export const CUES = [
   'move',
   'capture',
   'castle',
+  'start',
   'end',
   'win',
   'loss',

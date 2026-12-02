@@ -169,6 +169,15 @@ const RECIPES: Record<Cue, Recipe> = {
       s.piece(0.025, 1.08, 0.9);
     },
   },
+  // A new game on the Play screen: two quick rising bells, brighter than the end's
+  start: {
+    length: 0.75,
+    peak: 0.4,
+    draw: (s) => {
+      s.bell(0, 0.45, 659, 0.3);
+      s.bell(0.1, 0.6, 988, 0.26);
+    },
+  },
   end: {
     length: 0.9,
     peak: 0.42,
