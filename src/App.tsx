@@ -5,7 +5,7 @@ import { useBoardWidth } from './hooks/useBoardWidth';
 import { goal } from './analytics';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
-import { KingBadges } from './components/KingBadges';
+import { KING_BADGES_SHOWN_MS, KingBadges } from './components/KingBadges';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from './components/QuakeBoard';
 import { GameOutcome, outcomeFromResult } from './outcome';
 import { Chessboard } from 'react-chessboard';
@@ -397,6 +397,7 @@ function App({ hidden = false }: AppProps) {
               flipped={boardFlipped}
               animate={variation.length > 0 || intensity === 'full'}
               afterSlide={moveFx.settleMs === 0}
+              hideAfterMs={KING_BADGES_SHOWN_MS}
             />
           )}
           {engineError && (

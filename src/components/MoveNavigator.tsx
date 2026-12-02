@@ -1,5 +1,5 @@
 import { memo, Ref, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Undo2, X } from 'lucide-react';
 import { t, useLanguage } from '../i18n';
 import { MoveClass } from '../review/classify';
 import { MoveClassBadge } from './MoveClassBadge';
@@ -273,6 +273,17 @@ export const MoveNavigator = memo(function MoveNavigator({
         {navButton(t('nav.next'), goForward, !canGoForward, ChevronRight)}
         {navButton(t('nav.last'), goToLast, !canGoForward, ChevronsRight)}
       </div>
+      {/* Leaving a variation: back to the game move it started from. Under the buttons, so it is
+          there with the list collapsed too (the list's own ✕ is only seen when it is open) */}
+      {hasVariation && onVariationChange && (
+        <button
+          onClick={() => onVariationChange([])}
+          className="mt-1 w-full flex items-center justify-center gap-2 py-1.5 text-sm text-gray-200 hover:text-white bg-gray-700 hover:bg-gray-600 rounded-md transition-colors"
+        >
+          <Undo2 className="w-4 h-4" aria-hidden />
+          {t('nav.backToGame')}
+        </button>
+      )}
     </div>
   );
 });

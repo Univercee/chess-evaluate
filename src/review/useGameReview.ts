@@ -40,6 +40,15 @@ const MULTI_PV = 3;
  */
 const GO_COMMAND = 'go nodes 300000';
 
+/**
+ * The UCI position of a game's ply: from the start with the moves played, not as a bare FEN, so the
+ * engine knows earlier positions and sees draws by repetition
+ */
+export function positionCommand(startFen: string | undefined, ucis: string[]): string {
+  const start = startFen ? `fen ${startFen}` : 'startpos';
+  return ucis.length ? `position ${start} moves ${ucis.join(' ')}` : `position ${start}`;
+}
+
 const EMPTY: GameReview = { classes: [], losses: [], whiteWin: [], bestMoves: [], evaluated: 0, total: 0, isRunning: false, error: false };
 
 /** Whether this game already has a finished review with this engine (shown without starting one) */
@@ -70,11 +79,15 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     // Positions and moves of the game
     const chess = new Chess(startFen);
     const fens = [chess.fen()];
+    // Per position: drawn by rule (stalemate, threefold, insufficient material, 50 moves), which needs
+    // the game's history (a FEN alone can't tell a repetition)
+    const drawn = [chess.isDraw()];
     const history: { uci: string; to: string; captured?: string }[] = [];
     for (const san of moves) {
       const move = chess.move(san);
       history.push({ uci: move.from + move.to + (move.promotion ?? ''), to: move.to, captured: move.captured });
       fens.push(chess.fen());
+      drawn.push(chess.isDraw());
     }
 
     const total = fens.length;
@@ -121,6 +134,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
           after,
           previousMove: history[ply - 2],
           previousClass: classes[ply - 2],
+          drawnAfter: drawn[ply],
         };
         classes[ply - 1] = classifyMove(context);
         losses[ply - 1] = isForcedMove(context.fenBefore) ? null : moveWinLoss(context)?.loss ?? null;
@@ -168,7 +182,8 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
 
     const startPosition = () => {
       if (cancelled) return;
-      const terminal = terminalEval(fens[index]);
+      // The game's final position, drawn by rule, is a draw (an earlier one only if no one claimed it)
+      const terminal = terminalEval(fens[index], index === total - 1 && drawn[index]);
       if (terminal) {
         finishPosition(terminal);
         return;
@@ -178,7 +193,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
       complete = [];
       expectedLines = Math.min(MULTI_PV, new Chess(fens[index]).moves().length);
       worker.postMessage('ucinewgame');
-      worker.postMessage(`position fen ${fens[index]}`);
+      worker.postMessage(positionCommand(startFen, history.slice(0, index).map((move) => move.uci)));
       worker.postMessage(GO_COMMAND);
     };
 

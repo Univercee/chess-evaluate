@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Chess, Color, Square } from 'chess.js';
 import { t, TranslationKey } from '../i18n';
 import { Termination } from '../importers/types';
@@ -127,6 +127,13 @@ const kindFor = (outcome: GameOutcome, color: Color): Kind =>
 
 /** Size of the badge, as a share of a square */
 const ICON_SHARE = 0.62;
+/** Length of the pop-up (kb-intro in index.css) */
+const INTRO_MS = 220;
+/** Length of the way out when `hideAfterMs` is given: the pop-up and the tint played backwards
+ * (kb-outro, kb-tint-out in index.css; the tint's 250 ms is the longer) */
+const OUTRO_MS = 250;
+/** On the analysis board: how long the badges stay before fading out */
+export const KING_BADGES_SHOWN_MS = INTRO_MS + OUTRO_MS;
 
 interface KingBadgesProps {
   /** Position on the board */
@@ -139,20 +146,43 @@ interface KingBadgesProps {
   animate: boolean;
   /** The piece is still on its way (nothing else was played before): start once it lands */
   afterSlide?: boolean;
+  /** Fade out and go away this long after appearing (the analysis board); they stay otherwise */
+  hideAfterMs?: number;
 }
 
 /**
  * Result badges on both kings once a game is over: a crown for the winner, the reason on the loser
  * (mate, time, resignation…), "½" on both for a draw; each king's square is tinted in its result color.
- * The badge pops up in the middle of the square, over the king, and stays there; after a jump or when
- * looking back it is simply there. The tooltip names the result. Remount it (change its key) for
- * another game's end.
+ * The badge pops up in the middle of the square, over the king, and stays there (or, with
+ * `hideAfterMs`, fades out after a while: the analysis board, where the position stays in view); after
+ * a jump or when looking back it is simply there. The tooltip names the result. Remount it (change its
+ * key) for another game's end, or to show it again.
  */
-export function KingBadges({ board, outcome, boardWidth, flipped, animate, afterSlide = false }: KingBadgesProps) {
+export function KingBadges({ board, outcome, boardWidth, flipped, animate, afterSlide = false, hideAfterMs }: KingBadgesProps) {
   // Decided when the badges appear; off once played, so coming back to the screen doesn't replay it
   const [intro, setIntro] = useState(animate);
-  const [animationDelay] = useState(`${afterSlide ? BOARD_ANIMATION_MS : 0}ms`);
+  const [delayMs] = useState(afterSlide ? BOARD_ANIMATION_MS : 0);
+  const animationDelay = `${delayMs}ms`;
   const reason = t(TERMINATION_KEYS[outcome.termination]);
+
+  // Going away: the pop-up played backwards (transform and opacity, the compositor's), then gone
+  const [phase, setPhase] = useState<'shown' | 'leaving' | 'gone'>('shown');
+  useEffect(() => {
+    if (hideAfterMs === undefined) return;
+    const fadeAt = delayMs + (animate ? INTRO_MS : 0) + hideAfterMs;
+    const fade = setTimeout(() => setPhase('leaving'), fadeAt);
+    const gone = setTimeout(() => setPhase('gone'), fadeAt + OUTRO_MS);
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(gone);
+    };
+    // Timed from when the badges appear (mount)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (phase === 'gone') return null;
+  const leaving = phase === 'leaving';
+  // The intro's delay (the piece's slide) is not the way out's
+  const delay = leaving ? undefined : animationDelay;
 
   return (
     <>
@@ -175,12 +205,12 @@ export function KingBadges({ board, outcome, boardWidth, flipped, animate, after
               role="img"
               aria-label={label}
               title={label}
-              className={`absolute z-[7] ${intro ? 'kb-tint' : ''}`}
-              style={{ left: squareLeft, top: squareTop, width: cell, height: cell, background: SQUARE_COLORS[kind], animationDelay }}
+              className={`absolute z-[7] ${leaving ? 'kb-tint-out' : intro ? 'kb-tint' : ''}`}
+              style={{ left: squareLeft, top: squareTop, width: cell, height: cell, background: SQUARE_COLORS[kind], animationDelay: delay }}
             />
             <div
-              className={`absolute z-[9] pointer-events-none ${intro ? 'kb-intro' : ''}`}
-              style={{ left: squareLeft + (cell - size) / 2, top: squareTop + (cell - size) / 2, animationDelay }}
+              className={`absolute z-[9] pointer-events-none ${leaving ? 'kb-outro' : intro ? 'kb-intro' : ''}`}
+              style={{ left: squareLeft + (cell - size) / 2, top: squareTop + (cell - size) / 2, animationDelay: delay }}
               onAnimationEnd={() => setIntro(false)}
             >
               <ResultIcon kind={kind} termination={outcome.termination} size={size} />

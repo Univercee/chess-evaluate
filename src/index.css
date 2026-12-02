@@ -185,6 +185,9 @@
 }
 .kb-tint { animation: kb-tint 250ms ease-out both; }
 .kb-intro { animation: kb-intro 220ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+/* The way out on the analysis board (KingBadges hideAfterMs): the same, played backwards */
+.kb-tint-out { animation: kb-tint 250ms ease-out reverse both; }
+.kb-outro { animation: kb-intro 220ms cubic-bezier(0.3, 0, 0.2, 1) reverse both; }
 .mb-flash { animation: mb-flash 1100ms ease-out 120ms both; }
 
 /*
@@ -206,5 +209,7 @@
   :root:not([data-motion='force']) .mb-intro { animation: none; transform: translate(var(--mb-dx), var(--mb-dy)) scale(var(--mb-k)); }
   :root:not([data-motion='force']) .mb-flash { display: none; }
   :root:not([data-motion='force']) .kb-tint,
-  :root:not([data-motion='force']) .kb-intro { animation: none; }
+  :root:not([data-motion='force']) .kb-intro,
+  :root:not([data-motion='force']) .kb-tint-out,
+  :root:not([data-motion='force']) .kb-outro { animation: none; }
 }
