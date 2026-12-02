@@ -13,7 +13,8 @@ build/
 test-results/
 playwright-report/
 
-# Screencast frames of the animated posts (brand/render.mjs gif), and the ready posts
-# (GIF, MP4; brand/tools/make_gif.py)
-brand/social/_gif/
+# The brand book and its sources (logos, fonts, templates, rendered social files) are kept
+# locally, not in the repository; the site uses its own copies (src/assets/brand, public/)
+brand/
+# The ready posts (GIF, MP4; brand/tools/make_gif.py)
 posts/
