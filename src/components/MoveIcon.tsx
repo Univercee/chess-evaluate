@@ -118,14 +118,14 @@ function Symbol({ moveClass }: { moveClass: MoveClass }) {
     case 'only':
       return <Exclamation />;
     case 'mistake':
+      return <Question />;
+    case 'miss':
       return (
         <g transform="rotate(45)">
           <rect x="-6.5" y="-30" width="13" height="60" rx="5" />
           <rect x="-30" y="-6.5" width="60" height="13" rx="5" />
         </g>
       );
-    case 'miss':
-      return <Question />;
     case 'blunder':
       return (
         <>
