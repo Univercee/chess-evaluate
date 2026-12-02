@@ -72,6 +72,9 @@ test.describe('pages', () => {
 
   test('footer links and the language switch', async ({ page }) => {
     await page.goto('/');
+    // The release version from package.json
+    const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    await expect(page.locator('footer').getByText(`v${version}`, { exact: true })).toBeVisible();
     await page.getByRole('navigation', { name: 'Site sections' }).getByRole('link', { name: 'Play' }).click();
     await expect(page).toHaveURL(/\/play$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.play.en.heading);

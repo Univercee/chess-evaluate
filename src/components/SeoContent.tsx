@@ -53,7 +53,7 @@ export function SiteFooter({ onPrivacy }: { onPrivacy?: () => void }) {
         <span className="text-gray-400">
           © {new Date().getFullYear()} {siteName}
         </span>{' '}
-        · {t('footer.tagline')}
+        · {t('footer.tagline')} <span title={t('footer.version')}>v{__APP_VERSION__}</span>
       </p>
       <nav aria-label={t('footer.links')} className="flex flex-wrap gap-x-4 gap-y-1">
         <NavLink to={withLang('/')} end className={link}>
