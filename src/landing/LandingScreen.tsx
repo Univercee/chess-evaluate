@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { ArrowRight, BarChart3, Bot, Cpu, Download, ListChecks, ShieldCheck } from 'lucide-react';
 import { MOVE_CLASS_ORDER, MoveClassBadge, MOVE_CLASS_META, moveClassTextColor } from '../components/MoveClassBadge';
 import { ANIMATED_CLASSES } from '../components/MoveIcon';

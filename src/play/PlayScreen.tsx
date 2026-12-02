@@ -6,7 +6,7 @@ import { Chess, Color, Square } from 'chess.js';
 import { BoardArrows } from '../components/BoardArrows';
 import { buildLine, GameLine, isThreefold } from '../gameLine';
 import { useStableCallback } from '../hooks/useStableCallback';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { EvaluationBar } from '../components/EvaluationBar';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { useTapToMove } from '../board/useTapToMove';

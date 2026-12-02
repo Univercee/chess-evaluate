@@ -26,7 +26,7 @@ const AFTER_EFFECTS_MS = 500;
 const FIRST_MOVE_MS = 900;
 const END_PAUSE_MS = 3500;
 const MAX_BOARD = 480;
-/** Morphy mates on the last move */
+/** Legall mates on the last move */
 const OUTCOME: GameOutcome = { winner: 'w', termination: 'checkmate' };
 const NO_ARROWS: [] = [];
 const BOARD_STYLE = { borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)', background: QUAKE_BOARD_BACKGROUND };
@@ -43,7 +43,7 @@ const END_POSITION = new Chess(FENS[FENS.length - 1]);
 
 /**
  * A famous game played back on the home page with the review's move effects (src/fx/, the user's
- * pack and settings): Morphy's Opera Game, with its brilliant sacrifices and Black's blunder. It plays
+ * pack and settings): Legall's mate, with its brilliant queen sacrifice and Black's blunder. It plays
  * while on screen and the tab is visible, once the page has loaded and gone idle, then starts over;
  * with reduced motion it waits for Play. The buttons pause, step and restart.
  */

@@ -2,7 +2,9 @@ import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { LEGAL_MATE_PGN } from './fixtures';
 
-const OPERA_PGN: string = JSON.parse(readFileSync(new URL('../src/landing/showcaseGame.json', import.meta.url), 'utf8')).pgn;
+/** Morphy's Opera Game: 10.Nxb5 (ply 19) is brilliant in the live review */
+const OPERA_PGN =
+  '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 
 // The build ran without an admin server, so the pages carry the default SEO texts
 const seo = JSON.parse(readFileSync(new URL('../seo.defaults.json', import.meta.url), 'utf8'));
@@ -72,6 +74,9 @@ test.describe('pages', () => {
 
   test('footer links and the language switch', async ({ page }) => {
     await page.goto('/');
+    // The release version from package.json
+    const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    await expect(page.locator('footer').getByText(`v${version}`, { exact: true })).toBeVisible();
     await page.getByRole('navigation', { name: 'Site sections' }).getByRole('link', { name: 'Play' }).click();
     await expect(page).toHaveURL(/\/play$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.play.en.heading);
@@ -116,11 +121,11 @@ test.describe('home page', () => {
     await page.getByRole('button', { name: 'Start over' }).click();
     await page.getByRole('button', { name: 'Pause' }).click();
     await expect(page.locator('p[aria-live="polite"]')).toHaveText('');
-    for (let i = 0; i < 19; i++) await page.getByRole('button', { name: 'Next move' }).click();
-    // 10.Nxb5: the first of Morphy's brilliant sacrifices, with its badge on the board
-    await expect(page.getByText('10. Nxb5', { exact: true })).toBeVisible();
+    for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Next move' }).click();
+    // 5.Nxe5: Legall's brilliant queen sacrifice, with its badge on the board
+    await expect(page.getByText('5. Nxe5', { exact: true })).toBeVisible();
     await expect(page.locator('p[aria-live="polite"]').getByText('Brilliant', { exact: true })).toBeVisible();
-    await expect(page.locator('[data-square="b5"]:visible [data-piece="wN"]')).toBeVisible();
+    await expect(page.locator('[data-square="e5"]:visible [data-piece="wN"]')).toBeVisible();
   });
 
   test('the main button opens the analysis screen', async ({ page }) => {
@@ -146,6 +151,8 @@ test.describe('analysis', () => {
     await expect(page.getByText('1-0', { exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: 'Win · Checkmate', exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: 'Loss · Checkmate', exact: true })).toBeVisible();
+    // On the analysis board they fade out after a while
+    await expect(page.getByRole('img', { name: 'Win · Checkmate', exact: true })).toHaveCount(0, { timeout: 6000 });
 
     await page.getByRole('button', { name: 'First move' }).click();
     await expect(page.locator('[data-square="e2"]:visible [data-piece="wP"]')).toBeVisible();
@@ -270,6 +277,13 @@ test.describe('analysis board', () => {
     // Taking it back returns to the game
     await page.keyboard.press('ArrowLeft');
     await expect(square('d2').locator('[data-piece="wP"]')).toBeVisible();
+    // So does the button, whatever the variation's length
+    await drag('d2', 'd4');
+    await drag('d7', 'd5');
+    await page.getByRole('button', { name: 'Back to game', exact: true }).click();
+    await expect(page.getByText('Variation', { exact: true })).toHaveCount(0);
+    await expect(square('d2').locator('[data-piece="wP"]')).toBeVisible();
+    await expect(square('d7').locator('[data-piece="bP"]')).toBeVisible();
   });
 });
 
@@ -456,16 +470,18 @@ test.describe('sound', () => {
     await sound.click();
     await expect(sound).toHaveAttribute('aria-pressed', 'true');
     await page.waitForTimeout(2500);
-    while (await page.getByText('9.. b5', { exact: true }).or(page.getByText('9... b5', { exact: true })).count() === 0) {
+    // 5.Nxe5, the brilliant queen sacrifice (a capture), then 5...Bxd1, the blunder (a capture too)
+    while ((await page.getByText('5. Nxe5', { exact: true }).count()) === 0) {
       await taken(page);
       await next.click();
       await page.waitForTimeout(400);
     }
-    expect((await taken(page)).sort()).toEqual(['barrier', 'blunder', 'move']);
+    expect((await taken(page)).sort()).toEqual(['brilliant', 'capture', 'quake']);
     await next.click();
     await page.waitForTimeout(400);
-    expect((await taken(page)).sort()).toEqual(['brilliant', 'capture', 'quake']);
-    // The wave ends with its move
+    // The quake's wave ended with its move; the blunder brings its own
+    expect((await taken(page)).sort()).toEqual(['barrier', 'blunder', 'capture']);
+    // Nothing more once the effects are over
     await page.waitForTimeout(300);
     expect(await taken(page)).toEqual([]);
   });

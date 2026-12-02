@@ -19,9 +19,15 @@ import { StockfishScore } from '../hooks/useStockfish';
  *     a piece or the exchange (whether or not taking is good for them), and the move loses at most
  *     3.5 win-% points. In the endgame it must be the only strong move, and when the mover is
  *     already well ahead in material it must not lower the evaluation;
- *   - blunder = a move that gives up material or allows mate, or any loss of 15+ win-% points;
- *     a big loss that only misses the opponent's error is a miss instead;
- *   - miss = not punishing the opponent's weak move that gave away material or allowed mate.
+ *   - blunder = a loss of 15+ win-% points that gives up the mover's own material (compared with
+ *     the best line: a piece lost whatever is played isn't given up by this move, a piece the
+ *     opponent just took and can be taken back is), allows mate, or lets a winning position (70%+)
+ *     be drawn by rule (stalemate, repetition, insufficient material, 50 moves); or any loss of
+ *     24+; a loss of 15–24 without any of these is a mistake (our own rules: Lichess calls any 15+
+ *     loss a blunder);
+ *   - miss = after the opponent's blunder, not punishing it: the best line won material or mated
+ *     and the played move didn't, or it lost 24+ points without giving up material; it lost 5+
+ *     win-% points and isn't a blunder by material or mate.
  */
 
 export type MoveClass =
@@ -83,6 +89,11 @@ function playUci(chess: Chess, uci: string) {
 
 /** Material (in pawns) that counts as won, lost or sacrificed: at least the exchange */
 const MATERIAL_THRESHOLD = 2;
+
+/** A loss (win-%) that is a blunder by itself, without giving up material or allowing mate */
+const BLUNDER_LOSS_ANY = 24;
+/** Win-% at which a position counts as winning: letting it be drawn by rule is a blunder */
+const WINNING = 70;
 /** How far to follow a line when looking for material won or lost */
 const MAX_LINE_PLIES = 10;
 /** Queens, rooks and minor pieces left (both sides together) at which the game counts as an endgame */
@@ -224,6 +235,8 @@ export interface MoveContext {
   previousMove?: { to: string; captured?: string };
   /** Classification of the opponent's previous move, for miss detection */
   previousClass?: MoveClass | null;
+  /** The position after the move is drawn by rule (stalemate, threefold, insufficient material, 50 moves) */
+  drawnAfter?: boolean;
 }
 
 /**
@@ -247,11 +260,11 @@ export function isForcedMove(fenBefore: string): boolean {
 }
 
 export function classifyMove(ctx: MoveContext): MoveClass | null {
-  const { fenBefore, playedUci, before, after, previousMove, previousClass } = ctx;
+  const { fenBefore, playedUci, before, after, previousMove, previousClass, drawnAfter } = ctx;
   if (isForcedMove(fenBefore)) return 'forced';
   const winLoss = moveWinLoss(ctx);
   if (!winLoss) return null;
-  const { winAfter, loss, playedLine } = winLoss;
+  const { winBefore, winAfter, loss, playedLine } = winLoss;
 
   const position = new Chess(fenBefore);
   const mover = position.turn();
@@ -288,31 +301,42 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
   // Worse off in material than with the best line
   const losesMaterial = bestMaterial - playedMaterial >= MATERIAL_THRESHOLD;
 
-  // Blunder: a big loss that gives up the mover's own material or allows a mate that wasn't coming anyway
-  const allowsMate = isMateAgainst(playedScore) && !isMateAgainst(bestLine.score);
-  if (loss >= 15 && (allowsMate || startMaterial - playedMaterial >= MATERIAL_THRESHOLD)) return 'blunder';
+  // The mover's own material, what the move shouldn't give up: the material now, counting back a
+  // piece the opponent just took (it can be taken back), but no more than the best line keeps (a piece
+  // lost whatever is played isn't given up by this move; material the opponent offered isn't own)
+  const justTaken = previousMove?.captured ? (PIECE_VALUES[previousMove.captured as PieceSymbol] ?? 0) : 0;
+  const ownMaterial = Math.min(bestMaterial, startMaterial + justTaken);
+  const givesUpMaterial = ownMaterial - playedMaterial >= MATERIAL_THRESHOLD;
 
-  // Miss: the opponent's weak move offered mate or material, and this move didn't take it
-  const opponentErred = previousClass === 'inaccuracy' || previousClass === 'mistake' || previousClass === 'blunder';
-  if (opponentErred) {
+  // Blunder: a big loss that gives up own material, allows a mate that wasn't coming anyway, or lets
+  // a winning position be drawn by rule. A big loss without any of these is only a mistake
+  const allowsMate = isMateAgainst(playedScore) && !isMateAgainst(bestLine.score);
+  const allowsDraw = !!drawnAfter && winBefore >= WINNING;
+  if (loss >= 15 && (givesUpMaterial || allowsMate || allowsDraw)) return 'blunder';
+
+  // Miss: the opponent's blunder offered mate or material, and this move didn't take it
+  const afterBlunder = previousClass === 'blunder';
+  if (afterBlunder) {
     const missedMate = isMateFor(bestLine.score) && !isMateFor(playedScore);
     const offeredMaterial = bestMaterial - startMaterial >= MATERIAL_THRESHOLD;
     if (missedMate || (offeredMaterial && losesMaterial)) return 'miss';
   }
 
-  // Any other big drop in winning chances is a blunder too, with or without material
-  if (loss >= 15) return 'blunder';
+  // A huge drop is a blunder even without material, or a miss right after the opponent's blunder
+  if (loss >= BLUNDER_LOSS_ANY) return afterBlunder ? 'miss' : 'blunder';
 
   if (loss < 10) return 'inaccuracy';
   return 'mistake';
 }
 
 /**
- * Evaluation of a finished position (no legal moves), which the engine doesn't analyze
+ * Evaluation of a finished position, which the engine doesn't analyze: no legal moves, or (`drawn`)
+ * the game's final position drawn by rule (repetition, insufficient material, 50 moves), which the
+ * engine would otherwise score as if play went on
  */
-export function terminalEval(fen: string): PositionEval | null {
+export function terminalEval(fen: string, drawn = false): PositionEval | null {
   const chess = new Chess(fen);
   if (chess.isCheckmate()) return { lines: [{ score: { type: 'mate', value: 0 }, pv: [] }] };
-  if (chess.isStalemate()) return { lines: [{ score: { type: 'cp', value: 0 }, pv: [] }] };
+  if (chess.isStalemate() || drawn) return { lines: [{ score: { type: 'cp', value: 0 }, pv: [] }] };
   return null;
 }

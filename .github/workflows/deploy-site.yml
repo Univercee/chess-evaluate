@@ -14,6 +14,9 @@ on:
       - docker-compose.yml
       - .github/workflows/ci.yml
       - .github/workflows/deploy-admin.yml
+      - .github/workflows/release-please.yml
+      - release-please-config.json
+      - .release-please-manifest.json
       - '*.md'
   workflow_dispatch:
 
