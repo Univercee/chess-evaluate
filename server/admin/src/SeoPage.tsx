@@ -16,6 +16,11 @@ const LANGUAGES = [
   { id: 'ru', label: 'RU' },
   { id: 'zh', label: '中文' },
 ] as const;
+/** The support pages (SeoSettings.support): the site's "Support the project" links */
+const SUPPORT_PORTALS = [
+  { id: 'boosty', label: 'Boosty', example: 'https://boosty.to/checkblade', hint: 'Для русской версии сайта' },
+  { id: 'patreon', label: 'Patreon', example: 'https://www.patreon.com/checkblade', hint: 'Для английской и китайской версий' },
+] as const;
 type PageId = (typeof PAGES)[number]['id'];
 type LangId = (typeof LANGUAGES)[number]['id'];
 
@@ -27,7 +32,7 @@ const field = 'w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-md te
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="bg-gray-800 rounded-lg p-4 flex flex-col gap-3">
+    <section aria-label={title} className="bg-gray-800 rounded-lg p-4 flex flex-col gap-3">
       <h2 className="text-base font-semibold text-white">{title}</h2>
       {children}
     </section>
@@ -210,6 +215,42 @@ export function SeoPage({ me }: { me: Me }) {
             Разрешить индексацию поисковиками
             {!draft.indexing && <span className="text-amber-400">— сайт будет скрыт из поиска</span>}
           </label>
+        </div>
+      </Card>
+
+      <Card title="Поддержка проекта">
+        <p className="text-sm text-gray-400">
+          Куда ведут «Поддержать проект» в футере и карточка на главной: на русском — Boosty, на английском и китайском — Patreon. Если одной
+          ссылки нет, везде будет другая; если нет обеих, ссылки на сайте не будет.
+        </p>
+        <div className="grid md:grid-cols-2 gap-3">
+          {SUPPORT_PORTALS.map((portal) => {
+            const url = draft.support[portal.id].trim();
+            return (
+              <Field key={portal.id} label={portal.label} hint={portal.hint} error={issue(`support.${portal.id}`)}>
+                <div className="flex gap-2">
+                  <input
+                    className={field}
+                    type="url"
+                    placeholder={portal.example}
+                    value={draft.support[portal.id]}
+                    onChange={(e) => update((d) => void (d.support[portal.id] = e.target.value))}
+                  />
+                  {url && (
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 px-3 py-2 rounded-md bg-gray-700 hover:bg-gray-600 text-white text-sm"
+                      title={`Открыть ${url}`}
+                    >
+                      Открыть ↗
+                    </a>
+                  )}
+                </div>
+              </Field>
+            );
+          })}
         </div>
       </Card>
 

@@ -30,6 +30,21 @@ const texts = z.object({
 });
 const languages = z.object({ en: texts, ru: texts, zh: texts });
 const alt = z.string().trim().max(200, maxLength(200));
+/** A support page's address: empty, or https on that platform's own site */
+const supportLink = (host: RegExp, example: string) =>
+  z
+    .string()
+    .trim()
+    .max(200, maxLength(200))
+    .refine((value) => {
+      if (!value) return true;
+      try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && host.test(url.hostname);
+      } catch {
+        return false;
+      }
+    }, `Ссылка вида ${example}`);
 
 export const seoSchema = z.object({
   siteName: z.string().trim().min(1, required).max(80, maxLength(80)),
@@ -42,6 +57,12 @@ export const seoSchema = z.object({
     yandex: z.string().trim().regex(code, codeMessage).max(100, maxLength(100)),
   }),
   metrika: z.string().trim().regex(/^\d{0,12}$/, 'Только цифры'),
+  // The project's support pages: the site's "Support the project" links (Boosty for Russian, Patreon
+  // for the other languages; when one is empty, the other; none = no link)
+  support: z.object({
+    boosty: supportLink(/^(www\.)?boosty\.to$/, 'https://boosty.to/имя'),
+    patreon: supportLink(/^(www\.)?patreon\.com$/, 'https://www.patreon.com/имя'),
+  }),
   pages: z.object({ home: languages, analysis: languages, play: languages, profile: languages, privacy: languages, terms: languages }),
 });
 
@@ -91,7 +112,7 @@ function withDefaults(saved: Partial<SeoSettings>, defaults: SeoSettings): SeoSe
   // The alt text was one (English) string before it had a version per language
   const savedAlt = saved.ogImageAlt as SeoSettings['ogImageAlt'] | string | undefined;
   const ogImageAlt = typeof savedAlt === 'string' ? { ...defaults.ogImageAlt, en: savedAlt } : { ...defaults.ogImageAlt, ...savedAlt };
-  return { ...defaults, ...saved, verification: { ...defaults.verification, ...saved.verification }, ogImageAlt, pages };
+  return { ...defaults, ...saved, verification: { ...defaults.verification, ...saved.verification }, support: { ...defaults.support, ...saved.support }, ogImageAlt, pages };
 }
 
 export function saveSeo(db: Db, settings: SeoSettings) {

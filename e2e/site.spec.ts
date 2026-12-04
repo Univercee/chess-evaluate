@@ -77,6 +77,13 @@ test.describe('pages', () => {
     // The release version from package.json
     const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     await expect(page.locator('footer').getByText(`v${version}`, { exact: true })).toBeVisible();
+    // The support page in a new tab: Patreon in English, Boosty in Russian (below)
+    const support = (name: string) => page.locator('footer').getByRole('link', { name, exact: true });
+    await expect(support('Support the project')).toHaveAttribute('href', 'https://www.patreon.com/checkblade');
+    await expect(support('Support the project')).toHaveAttribute('target', '_blank');
+    // The same link on the home page, in its own card at the end
+    const card = page.getByRole('region', { name: 'Free, with no ads' });
+    await expect(card.getByRole('link', { name: 'Support the project' })).toHaveAttribute('href', 'https://www.patreon.com/checkblade');
     await page.getByRole('navigation', { name: 'Site sections' }).getByRole('link', { name: 'Play' }).click();
     await expect(page).toHaveURL(/\/play$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.play.en.heading);
@@ -86,6 +93,7 @@ test.describe('pages', () => {
     await expect(page).toHaveURL(/\/play\?lang=ru$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.play.ru.heading);
     await expect(page).toHaveTitle(seo.pages.play.ru.title);
+    await expect(support('Поддержать проект')).toHaveAttribute('href', 'https://boosty.to/checkblade');
 
     // The legal pages: in the footer, the whole policy right under the heading
     await page.getByRole('navigation', { name: 'Разделы сайта' }).getByRole('link', { name: 'Политика конфиденциальности' }).click();

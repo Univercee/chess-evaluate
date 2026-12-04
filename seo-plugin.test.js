@@ -30,6 +30,10 @@ describe("loadSeoConfig", () => {
     expect(config.pages.home.en).toEqual(defaults.pages.home.en);
     // Pages the server doesn't know yet (an older admin server): the defaults
     expect(config.pages.privacy.ru).toEqual(defaults.pages.privacy.ru);
+    // An older admin server without the support pages: the defaults, embedded for the app
+    expect(config.support).toEqual(defaults.support);
+    const page = renderPage(TEMPLATE, "home", config, "");
+    expect(JSON.parse(page.match(/<script type="application\/json" id="seo-config">(.*?)<\/script>/s)[1]).support).toEqual(defaults.support);
     expect(config.pages.terms.zh).toEqual(defaults.pages.terms.zh);
   });
 

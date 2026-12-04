@@ -94,6 +94,7 @@ function complete(config, defaults) {
     ...defaults,
     ...config,
     verification: { ...defaults.verification, ...config?.verification },
+    support: { ...defaults.support, ...config?.support },
     ogImageAlt: localizedAlt(config?.ogImageAlt, defaults.ogImageAlt),
     pages,
   };
@@ -170,7 +171,8 @@ export function renderPage(html, page, config, siteUrl, { noindex = false, lang 
       featureList: FEATURES,
     })}</script>`
   );
-  // For the app: page texts in every language (it shows the heading and text) and the Metrica counter
+  // For the app: page texts in every language (it shows the heading and text), the Metrica counter and
+  // the support pages
   const pages = Object.fromEntries(
     Object.keys(PAGES).map((key) => [
       key,
@@ -183,7 +185,7 @@ export function renderPage(html, page, config, siteUrl, { noindex = false, lang 
     ])
   );
   head.push(
-    `<script type="application/json" id="seo-config">${scriptJson({ siteUrl, siteName: config.siteName, metrika: config.metrika, pages })}</script>`
+    `<script type="application/json" id="seo-config">${scriptJson({ siteUrl, siteName: config.siteName, metrika: config.metrika, support: config.support, pages })}</script>`
   );
 
   const withBlock = siteUrl
