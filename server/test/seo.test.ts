@@ -88,4 +88,25 @@ describe('SEO settings', () => {
     const { settings } = (await app.inject({ method: 'GET', url: '/api/admin/seo', headers: { cookie } })).json();
     expect(settings.ogImageAlt).toEqual({ ...defaults.ogImageAlt, en: 'Saved alt' });
   });
+
+  it('support pages: https links on their own platform, or empty', async () => {
+    const { app, cookie } = await setup();
+    const put = (support: SeoSettings['support']) =>
+      app.inject({ method: 'PUT', url: '/api/admin/seo', headers: { cookie }, payload: { ...structuredClone(defaults), support } });
+    const bad = await put({ boosty: 'https://www.patreon.com/checkblade', patreon: 'http://patreon.com/checkblade' });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().issues.map((issue: { path: string }) => issue.path)).toEqual(expect.arrayContaining(['support.boosty', 'support.patreon']));
+    const ok = await put({ boosty: ' https://boosty.to/other ', patreon: '' });
+    expect(ok.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/seo' })).json().support).toEqual({ boosty: 'https://boosty.to/other', patreon: '' });
+  });
+
+  it('settings saved before the support pages existed get them from the defaults', async () => {
+    const { app, db, cookie } = await setup();
+    const { support: _support, ...old } = structuredClone(defaults);
+    putSetting(db, 'seo', { ...old, metrika: '777' });
+    const { settings } = (await app.inject({ method: 'GET', url: '/api/admin/seo', headers: { cookie } })).json();
+    expect(settings.support).toEqual(defaults.support);
+    expect(settings.metrika).toBe('777');
+  });
 });

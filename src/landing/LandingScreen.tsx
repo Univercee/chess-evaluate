@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, BarChart3, Bot, Cpu, Download, ListChecks, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BarChart3, Bot, Cpu, Download, ExternalLink, Heart, ListChecks, ShieldCheck } from 'lucide-react';
 import { MOVE_CLASS_ORDER, MoveClassBadge, MOVE_CLASS_META, moveClassTextColor } from '../components/MoveClassBadge';
 import { ANIMATED_CLASSES } from '../components/MoveIcon';
-import { t, TranslationKey, useLanguage } from '../i18n';
+import { getLanguage, t, TranslationKey, useLanguage } from '../i18n';
 import type { MoveClass } from '../review/classify';
 import { withLang } from '../routing';
+import { siteSupportUrl } from '../support';
 
 import { ShowcaseGame } from './ShowcaseGame';
 
@@ -34,11 +35,12 @@ const secondaryButton = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg b
  * Home page: what the site does, with the review's animations front and center. A famous game plays
  * itself with the review's move effects (ShowcaseGame), next to what a brilliant move and a blunder
  * are (highlighted while one is shown); then the move classes, the features and how it works. The
- * page's h1 is above it (Root).
+ * page's h1 is above it (Root). At the end, a card asking to support the project.
  */
 export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
   useLanguage();
   const [shownClass, setShownClass] = useState<MoveClass | null>(null);
+  const support = siteSupportUrl(getLanguage());
   return (
     <div hidden={hidden} className="w-full max-w-5xl flex flex-col gap-14 pb-4 text-gray-300">
       {/* Intro and the three ways in */}
@@ -145,6 +147,27 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
           </Link>
         </div>
       </section>
+
+      {/* Support: Boosty for Russian, Patreon for the other languages (siteSupportUrl, set in the admin
+          panel; no card without one); secondary, so it doesn't compete with the way in above */}
+      {support && (
+        <section
+          aria-labelledby="landing-support"
+          className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 bg-gray-800/40 border border-gray-700/60 rounded-xl p-5 sm:px-6 text-center sm:text-left"
+        >
+          <Heart className="shrink-0 w-7 h-7 text-glow" aria-hidden />
+          <div className="flex-1">
+            <h2 id="landing-support" className="text-lg font-display font-bold text-white">
+              {t('landing.supportTitle')}
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-gray-400">{t('landing.supportText')}</p>
+          </div>
+          <a href={support} target="_blank" rel="noopener" className={`${secondaryButton} shrink-0`}>
+            {t('footer.support')}
+            <ExternalLink className="w-4 h-4" aria-hidden />
+          </a>
+        </section>
+      )}
     </div>
   );
 }

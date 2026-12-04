@@ -24,12 +24,19 @@ export interface SeoTexts {
   text: string;
 }
 
+export interface SupportLinks {
+  boosty: string;
+  patreon: string;
+}
+
 export interface SeoConfig {
   /** Absolute site address without a trailing slash; empty when the build had none */
   siteUrl: string;
   siteName: string;
   /** Yandex Metrica counter number; empty = no counter */
   metrika: string;
+  /** The project's support pages, from the admin panel; empty = none (src/support.ts) */
+  support?: SupportLinks;
   pages: Record<SeoPage, Record<Language, SeoTexts>>;
 }
 

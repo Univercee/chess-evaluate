@@ -3,6 +3,7 @@ import { getLanguage, t } from '../i18n';
 import { getSeoConfig, getSeoTexts, SeoPage } from '../seo';
 import { parseSeoText } from '../seoText';
 import { withLang } from '../routing';
+import { siteSupportUrl } from '../support';
 
 /**
  * The page's text at the bottom (intro + text from the SEO config, in the current language): the
@@ -47,6 +48,7 @@ export function SeoContent({ page, legal = false }: { page: SeoPage; legal?: boo
 export function SiteFooter({ onPrivacy }: { onPrivacy?: () => void }) {
   const siteName = getSeoConfig()?.siteName || t('app.title');
   const link = 'hover:text-gray-200 transition-colors';
+  const support = siteSupportUrl(getLanguage());
   return (
     <footer className="w-full max-w-3xl mt-6 pt-4 border-t border-gray-700/60 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-gray-500">
       <p>
@@ -74,6 +76,11 @@ export function SiteFooter({ onPrivacy }: { onPrivacy?: () => void }) {
         <NavLink to={withLang('/terms')} className={link}>
           {t('footer.terms')}
         </NavLink>
+        {support && (
+          <a href={support} target="_blank" rel="noopener" className={`${link} text-gray-300`}>
+            {t('footer.support')}
+          </a>
+        )}
         {onPrivacy && (
           <button onClick={onPrivacy} className={`${link} underline underline-offset-2`}>
             {t('privacy.link')}
