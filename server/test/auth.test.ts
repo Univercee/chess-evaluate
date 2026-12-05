@@ -38,7 +38,29 @@ describe('login and sessions', () => {
     const app = await setup();
     const attempt = () => app.inject({ method: 'POST', url: '/api/admin/login', payload: { username: USER, password: 'nope' } });
     for (let i = 0; i < 5; i++) expect((await attempt()).statusCode).toBe(401);
-    expect((await attempt()).statusCode).toBe(429);
+    const limited = await attempt();
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().error).toBe('Слишком много попыток входа, подождите минуту');
+    // The right password doesn't get through either, until the minute is over
+    expect((await app.inject({ method: 'POST', url: '/api/admin/login', payload: { username: USER, password: PASSWORD } })).statusCode).toBe(429);
+  });
+
+  it('counts login attempts per client', async () => {
+    const app = await setup();
+    const attempt = (ip: string) =>
+      app.inject({ method: 'POST', url: '/api/admin/login', headers: { 'x-forwarded-for': ip }, payload: { username: USER, password: 'nope' } });
+    for (let i = 0; i < 6; i++) await attempt('203.0.113.1');
+    expect((await attempt('203.0.113.1')).statusCode).toBe(429);
+    expect((await attempt('203.0.113.2')).statusCode).toBe(401);
+  });
+
+  it('finds the session among other cookies; logout clears the cookie', async () => {
+    const app = await setup();
+    const cookie = await login(app);
+    const me = await app.inject({ method: 'GET', url: '/api/admin/me', headers: { cookie: `theme=dark; ${cookie}; other=%E0` } });
+    expect(me.statusCode).toBe(200);
+    const logout = await app.inject({ method: 'POST', url: '/api/admin/logout', headers: { cookie } });
+    expect(String(logout.headers['set-cookie'])).toMatch(/^session=; Max-Age=0; Path=\//);
   });
 
   it('a session opens the admin API; logout closes it', async () => {
