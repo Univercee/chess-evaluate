@@ -18,7 +18,7 @@ import { PlayerBar, PlayerInfo } from '../components/PlayerBar';
 import { PrincipalVariations } from '../components/PrincipalVariations';
 import { DEFAULT_ENGINE_ID, getEngine } from '../engines';
 import { GameResult, getGameResult } from '../gameResult';
-import { useBoardWidth } from '../hooks/useBoardWidth';
+import { useBoardLayout } from '../hooks/useBoardWidth';
 import { useDisplayedScore } from '../hooks/useDisplayedScore';
 import { usePersistentState } from '../hooks/usePersistentState';
 import { useStockfish } from '../hooks/useStockfish';
@@ -84,7 +84,8 @@ const botLabel = (level: BotLevel) => `${level.approximate ? '~' : ''}${level.el
  */
 export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const navigate = useNavigate();
-  const boardWidth = useBoardWidth();
+  const boardLayout = useBoardLayout();
+  const { boardWidth } = boardLayout;
 
   // Settings for the next game (the current one keeps its own)
   const [mode, setMode] = usePersistentState<Mode>('playMode', 'bot');
@@ -410,7 +411,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   );
 
   const renderPlayer = (player: PlayerInfo) => (
-    <div className="pl-12" style={{ width: `${boardWidth + 48}px` }}>
+    <div style={{ paddingLeft: boardLayout.column, width: boardWidth + boardLayout.column }}>
       <TickingPlayerBar
         player={player}
         left={game.timeControl ? game.clocks[player.color] : null}
@@ -426,11 +427,12 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
       <div className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_minmax(18rem,1fr)] gap-4 xl:gap-6 justify-items-center items-start">
         <div className="flex flex-col gap-2 xl:col-start-2 min-[728px]:pr-12">
           {renderPlayer(topPlayer)}
-          <div className="flex gap-2 items-stretch">
+          <div className="flex items-stretch" style={{ gap: boardLayout.gap }}>
             {/* The bar's column stays when hints are off, so the board doesn't move */}
             <div className={showHints ? '' : 'invisible'} aria-hidden={!showHints}>
               <EvaluationBar
                 score={displayedScore?.score ?? null}
+                width={boardLayout.barWidth}
                 height={boardWidth}
                 currentMove={displayedScore?.turn ?? sideToMove}
                 result={shownResult?.score}
@@ -464,7 +466,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
 
         <aside
           className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
-          style={{ '--sidebar-width': `${boardWidth + 48}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
+          style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
           {/* Settings of the next game */}
           <section className="bg-gray-800 rounded-lg p-3 flex flex-col gap-2">

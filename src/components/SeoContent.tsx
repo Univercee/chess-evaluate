@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router';
 import { getLanguage, t } from '../i18n';
 import { getSeoConfig, getSeoTexts, SeoPage } from '../seo';
-import { parseSeoText } from '../seoText';
+import { parseSeoText, SeoBlock } from '../seoText';
 import { withLang } from '../routing';
 import { siteSupportUrl } from '../support';
 
@@ -16,7 +16,16 @@ export function SeoContent({ page, legal = false }: { page: SeoPage; legal?: boo
     // On a legal page the text is the page itself: right under the heading and easier to read
     <section className={`w-full max-w-3xl text-sm leading-relaxed ${legal ? 'text-gray-300' : 'mt-8 text-gray-400'}`}>
       <p>{texts.intro}</p>
-      {parseSeoText(texts.text).map((block, i) => {
+      <SeoBlocks blocks={parseSeoText(texts.text)} />
+    </section>
+  );
+}
+
+/** Blocks of an SEO text (`parseSeoText`): "## " headings, paragraphs, lists */
+export function SeoBlocks({ blocks }: { blocks: SeoBlock[] }) {
+  return (
+    <>
+      {blocks.map((block, i) => {
         if (block.type === 'heading') {
           return (
             <h2 key={i} className="mt-6 mb-2 text-base font-semibold text-gray-200">
@@ -40,8 +49,15 @@ export function SeoContent({ page, legal = false }: { page: SeoPage; legal?: boo
           </List>
         );
       })}
-    </section>
+    </>
   );
+}
+
+/** The page's intro under its heading, for a page that starts with it (the animations page) */
+export function SeoIntro({ page }: { page: SeoPage }) {
+  const intro = getSeoTexts(page, getLanguage())?.intro;
+  if (!intro) return null;
+  return <p className="w-full max-w-3xl -mt-1 text-center text-sm leading-relaxed text-gray-400">{intro}</p>;
 }
 
 /** Site footer: name and tagline, links to every page (the legal ones too), and the analytics choice when Metrica is on */
@@ -69,6 +85,9 @@ export function SiteFooter({ onPrivacy }: { onPrivacy?: () => void }) {
         </NavLink>
         <NavLink to={withLang('/profile')} className={link}>
           {t('nav.profile')}
+        </NavLink>
+        <NavLink to={withLang('/animations')} className={link}>
+          {t('nav.animations')}
         </NavLink>
         <NavLink to={withLang('/privacy')} className={link}>
           {t('footer.privacyPolicy')}

@@ -1,12 +1,10 @@
 import Fastify, { FastifyInstance } from 'fastify';
-import cookie from '@fastify/cookie';
-import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
-import { checkCredentials, createSession, deleteSession, requireSession, SESSION_COOKIE } from './auth.js';
+import { attemptLimiter, checkCredentials, createSession, deleteSession, readSessionCookie, requireSession, sessionCookie } from './auth.js';
 import { getSeo, saveSeo, seoSchema } from './seo.js';
 import { GithubError, listDeploys, startDeploy } from './github.js';
 import { ensureGoals, getStats, MetrikaError } from './metrika.js';
@@ -25,8 +23,6 @@ export function socialBase(config: AppConfig): BaseSettings {
 export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }: { logLevel?: string } = {}): Promise<FastifyInstance> {
   // Behind a reverse proxy (nginx, Caddy): the client IP (for login rate limits) comes from X-Forwarded-For
   const app = Fastify({ logger: { level: logLevel }, trustProxy: true, bodyLimit: 256 * 1024 });
-  await app.register(cookie);
-  await app.register(rateLimit, { global: false });
 
   const social = socialBase(config);
 
@@ -58,15 +54,16 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
   await registerPublicSocialRoutes(app, db, social);
 
   // Login: at most 5 attempts per minute per client
+  const loginAllowed = attemptLimiter(5, 60_000);
   app.post(
     '/api/admin/login',
-    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
     async (request, reply) => {
+      if (!loginAllowed(request.ip)) return reply.code(429).send({ error: 'Слишком много попыток входа, подождите минуту' });
       const body = z.object({ username: z.string().max(200), password: z.string().max(500) }).parse(request.body);
       const ok = await checkCredentials(body.username, body.password, config.ADMIN_USER, config.ADMIN_PASSWORD_HASH);
       if (!ok) return reply.code(401).send({ error: 'Неверный логин или пароль' });
       const { token, maxAge } = createSession(db);
-      reply.setCookie(SESSION_COOKIE, token, { httpOnly: true, secure: config.COOKIE_SECURE, sameSite: 'strict', path: '/', maxAge });
+      reply.header('set-cookie', sessionCookie(token, maxAge, config.COOKIE_SECURE));
       return { ok: true };
     }
   );
@@ -76,8 +73,8 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
     admin.addHook('preHandler', requireSession(db));
 
     admin.post('/api/admin/logout', async (request, reply) => {
-      deleteSession(db, request.cookies[SESSION_COOKIE]);
-      reply.clearCookie(SESSION_COOKIE, { path: '/' });
+      deleteSession(db, readSessionCookie(request));
+      reply.header('set-cookie', sessionCookie('', 0, config.COOKIE_SECURE));
       return { ok: true };
     });
 

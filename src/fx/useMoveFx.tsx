@@ -3,7 +3,7 @@ import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import type { TileFx } from '../components/QuakeBoard';
 import { CLASS_CUE_MS, classCue, END_GAP_MS } from '../sound/cues';
 import { play, stopSounds } from '../sound/engine';
-import { DEFAULT_PACK, useFxSettings, usePrefersReducedMotion } from './prefs';
+import { DEFAULT_PACK, FxSettings, useFxSettings, usePrefersReducedMotion } from './prefs';
 import { EFFECTS, PACKS } from './registry';
 import { resolveEffects } from './resolve';
 import type { MoveFxContext } from './types';
@@ -33,10 +33,12 @@ export interface MoveFx {
 /**
  * The effects of the move shown on a board, by the user's pack and settings (see resolve.ts):
  * square styles, the tiles' animation and the overlay. `ctx` null: no move (start position, a variation).
- * `sound`: the effects are heard too (the screen is shown and its sound is on).
+ * `sound`: the effects are heard too (the screen is shown and its sound is on). `override` replaces
+ * the user's settings (the animations page shows every effect whatever they chose; reduced motion
+ * still applies).
  */
-export function useMoveFx(ctx: MoveFxContext | null, sound = false): MoveFx {
-  const settings = useFxSettings();
+export function useMoveFx(ctx: MoveFxContext | null, sound = false, override?: Partial<FxSettings>): MoveFx {
+  const settings = { ...useFxSettings(), ...override };
   const reducedMotion = usePrefersReducedMotion();
   const pack = PACKS[settings.pack] ?? PACKS[DEFAULT_PACK];
   const effects = ctx ? resolveEffects(pack, ctx, { ...settings, reducedMotion }, EFFECTS) : [];

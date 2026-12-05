@@ -19,51 +19,100 @@ async function getJson(url: string) {
   return response.json();
 }
 
+const monthKey = (archive: Archive) => `${archive.year}-${String(archive.month).padStart(2, '0')}`;
+const monthIndex = (archive: Archive) => archive.year * 12 + archive.month - 1;
+const shiftMonth = (archive: Archive, by: number): Archive => {
+  const index = monthIndex(archive) + by;
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+};
+/** The month of a moment in the visitor's time zone */
+export const localMonth = (ms: number): Archive => {
+  const date = new Date(ms);
+  return { year: date.getFullYear(), month: date.getMonth() + 1 };
+};
+
+/** Per player (lower case): the platform's archive months, and the local months listed to the visitor */
+const players = new Map<string, { api: Set<string>; listed: Set<string> }>();
+/** A platform archive month, fetched once; the last two again after a minute (they may still grow) */
+const fetched = new Map<string, { at: number; games: ImportedGameData[] }>();
+const REFETCH_MS = 60_000;
+
+async function fetchArchiveMonth(username: string, archive: Archive): Promise<ImportedGameData[]> {
+  const key = `${username.toLowerCase()}/${monthKey(archive)}`;
+  const cached = fetched.get(key);
+  const isFinished = monthIndex(archive) < monthIndex(localMonth(Date.now())) - 1;
+  if (cached && (isFinished || Date.now() - cached.at < REFETCH_MS)) return cached.games;
+  const month = String(archive.month).padStart(2, '0');
+  const data = await getJson(`${API}/${encodeURIComponent(username.toLowerCase())}/games/${archive.year}/${month}`);
+  const games: ImportedGameData[] = (data.games || [])
+    // Chess960 and other variants can't be replayed from the standard starting position
+    .filter((game: any) => game.pgn && (game.rules === undefined || game.rules === 'chess'))
+    .map((game: any) => ({
+      platform: 'chesscom',
+      pgn: game.pgn,
+      white: { username: game.white?.username, rating: game.white?.rating },
+      black: { username: game.black?.username, rating: game.black?.rating },
+      timeClass: game.time_class,
+      endTime: game.end_time ? game.end_time * 1000 : undefined,
+      ...gameResult(game.white?.result, game.black?.result),
+      opening: openingInfo(openingName(pgnHeader(game.pgn, 'ECOUrl')), pgnHeader(game.pgn, 'ECO')),
+      timeControl: game.time_control,
+    }));
+  fetched.set(key, { at: Date.now(), games });
+  return games;
+}
+
 /**
  * Chess.com public API: player archives are months, each fetched whole
  * https://www.chess.com/news/view/published-data-api
+ *
+ * The platform's archive months don't follow the visitor's time zone (a game on 1 December at
+ * 01:00 in Moscow is in the November archive), so the months shown are local: a month's games are
+ * taken from its archive and both neighbours, by each game's local end date. The current month is
+ * listed when last month's archive already has games ending in it. A game whose local month isn't
+ * listed stays in its archive's month, so none is lost.
  */
 export const chessComSource: GameSource = {
   platform: 'chesscom',
   label: 'Chess.com',
-
   async fetchArchives(username) {
     const data = await getJson(`${API}/${encodeURIComponent(username.toLowerCase())}/games/archives`);
     const archiveUrls: string[] = data.archives || [];
-
     // Archive URL format: https://api.chess.com/pub/player/{username}/games/{YYYY}/{MM}
-    const archives: Archive[] = archiveUrls
-      .map((url) => {
-        const parts = url.split('/');
-        return { year: parseInt(parts[parts.length - 2], 10), month: parseInt(parts[parts.length - 1], 10) };
-      })
-      .sort((a, b) => b.year - a.year || b.month - a.month);
-
+    const api: Archive[] = archiveUrls.map((url) => {
+      const parts = url.split('/');
+      return { year: parseInt(parts[parts.length - 2], 10), month: parseInt(parts[parts.length - 1], 10) };
+    });
+    const now = localMonth(Date.now());
+    const apiKeys = new Set(api.map(monthKey));
+    // An archive month ahead of the local one (time zones behind the platform's) is shown in its local month
+    const archives = api.filter((archive) => monthIndex(archive) <= monthIndex(now));
+    const previous = shiftMonth(now, -1);
+    if (!apiKeys.has(monthKey(now)) && apiKeys.has(monthKey(previous))) {
+      const games = await fetchArchiveMonth(username, previous);
+      if (games.some((game) => game.endTime !== undefined && monthKey(localMonth(game.endTime)) === monthKey(now))) archives.push(now);
+    }
+    archives.sort((a, b) => monthIndex(b) - monthIndex(a));
+    players.set(username.toLowerCase(), { api: apiKeys, listed: new Set(archives.map(monthKey)) });
     return { username, archives };
   },
-
   async fetchGames(username, archive) {
-    const month = String(archive.month).padStart(2, '0');
-    const data = await getJson(`${API}/${encodeURIComponent(username.toLowerCase())}/games/${archive.year}/${month}`);
-    const games: any[] = data.games || [];
-
-    const normalized: ImportedGameData[] = games
-      // Chess960 and other variants can't be replayed from the standard starting position
-      .filter((game) => game.pgn && (game.rules === undefined || game.rules === 'chess'))
-      .map((game) => ({
-        platform: 'chesscom',
-        pgn: game.pgn,
-        white: { username: game.white?.username, rating: game.white?.rating },
-        black: { username: game.black?.username, rating: game.black?.rating },
-        timeClass: game.time_class,
-        endTime: game.end_time ? game.end_time * 1000 : undefined,
-        ...gameResult(game.white?.result, game.black?.result),
-        opening: openingInfo(openingName(pgnHeader(game.pgn, 'ECOUrl')), pgnHeader(game.pgn, 'ECO')),
-        timeControl: game.time_control,
-      }));
-
+    const player = players.get(username.toLowerCase());
+    const wanted = monthKey(archive);
+    // Without the archive list (not fetched yet) only the month's own archive
+    const months = player ? [-1, 0, 1].map((by) => shiftMonth(archive, by)).filter((month) => player.api.has(monthKey(month))) : [archive];
+    const pages = await Promise.all(months.map(async (month) => ({ month, games: await fetchArchiveMonth(username, month) })));
+    const games = pages.flatMap(({ month, games }) =>
+      games.filter((game) => {
+        if (game.endTime === undefined) return monthKey(month) === wanted;
+        const local = monthKey(localMonth(game.endTime));
+        if (local === wanted) return true;
+        // Its local month isn't listed: it stays in its archive's month
+        return monthKey(month) === wanted && !(player?.listed.has(local) ?? false);
+      })
+    );
     // Newest first
-    return { games: normalized.sort((a, b) => (b.endTime ?? 0) - (a.endTime ?? 0)) };
+    return { games: [...games].sort((a, b) => (b.endTime ?? 0) - (a.endTime ?? 0)) };
   },
 };
 

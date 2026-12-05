@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef, CSSProperties } from 'react';
 import { buildLine, continueLine, isThreefold } from './gameLine';
 import { useStableCallback } from './hooks/useStableCallback';
-import { useBoardWidth } from './hooks/useBoardWidth';
+import { useBoardLayout } from './hooks/useBoardWidth';
 import { goal } from './analytics';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
@@ -75,7 +75,8 @@ interface AppProps {
 function App({ hidden = false }: AppProps) {
   // Re-render the whole tree with new strings when the language changes
   useLanguage();
-  const boardWidth = useBoardWidth();
+  const boardLayout = useBoardLayout();
+  const { boardWidth } = boardLayout;
 
   // Imported game state
   const [importedGame, setImportedGame] = useState<Chess | null>(null);
@@ -243,7 +244,7 @@ function App({ hidden = false }: AppProps) {
     return list;
   }, [bestMove, betterMove, betterMoveColor]);
 
-  // Player row aligned with the board: offset by evaluation bar width (40px) + gap (8px)
+  // Player row aligned with the board: offset by the evaluation bar's column (bar + gap)
   // Clocks follow the game position (a variation doesn't change them); the side to move is highlighted
   const renderPlayer = (player: PlayerInfo) => {
     const start = startInfo(importedStartFen);
@@ -252,7 +253,7 @@ function App({ hidden = false }: AppProps) {
     // Side to move at the game position (the next game move's color)
     const gameTurn = colorAt(currentMoveIndex, start);
     return (
-      <div className="pl-12" style={{ width: `${boardWidth + 48}px` }}>
+      <div style={{ paddingLeft: boardLayout.column, width: boardWidth + boardLayout.column }}>
         <PlayerBar
           player={player}
           clock={clock === null ? null : formatClock(clock)}
@@ -374,9 +375,10 @@ function App({ hidden = false }: AppProps) {
     // Where there is room (board at full 600px), right padding mirrors the evaluation bar so the board itself is centered
     <div className="flex flex-col gap-2 xl:col-start-2 min-[728px]:pr-12">
       {renderPlayer(topPlayer)}
-      <div className="flex gap-2 items-stretch">
+      <div className="flex items-stretch" style={{ gap: boardLayout.gap }}>
         <EvaluationBar
           score={displayedScore?.score ?? null}
+          width={boardLayout.barWidth}
           height={boardWidth}
           currentMove={displayedScore?.turn ?? sideToMove}
           result={gameResult?.score}
@@ -409,13 +411,14 @@ function App({ hidden = false }: AppProps) {
       </div>
       {renderPlayer(bottomPlayer)}
       {importedGame && isReviewRequested && review.total > 0 && (
-        <div className="pl-12">
+        // On phones the graph spans the bar and the board; otherwise it lines up with the board
+        <div style={{ paddingLeft: boardLayout.compact ? 0 : boardLayout.column }}>
           <EvalGraph
             whiteWin={review.whiteWin}
             classes={review.classes}
             currentMoveIndex={currentMoveIndex}
             onJump={handleMoveChange}
-            width={boardWidth}
+            width={boardLayout.compact ? boardWidth + boardLayout.column : boardWidth}
             // The player's side, not auto-flip: the graph shouldn't turn over on every move
             flipped={isFlipped}
           />
@@ -433,7 +436,7 @@ function App({ hidden = false }: AppProps) {
         {board}
         <aside
           className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
-          style={{ '--sidebar-width': `${boardWidth + 48}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
+          style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
           <GameImporter onGameLoad={onGameLoad} external={externalImport} />
           {!importedGame && <p className="px-1 text-sm text-gray-400">{t('analysis.importHint')}</p>}
@@ -476,14 +479,16 @@ function App({ hidden = false }: AppProps) {
             />
           )}
           {/* Auto-flip, move animations and sound are in the settings menu (header) */}
-          <button
-            onClick={() => setIsFlipped((flipped) => !flipped)}
-            aria-pressed={isFlipped}
-            className="w-full flex items-center justify-center gap-2 px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
-          >
-            <ArrowUpDown className="w-4 h-4" />
-            {t('game.flipBoard')}
-          </button>
+          {importedGame && (
+            <button
+              onClick={() => setIsFlipped((flipped) => !flipped)}
+              aria-pressed={isFlipped}
+              className="w-full flex items-center justify-center gap-2 px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
+            >
+              <ArrowUpDown className="w-4 h-4" />
+              {t('game.flipBoard')}
+            </button>
+          )}
           {importedGame && (
             <button
               onClick={closeGame}

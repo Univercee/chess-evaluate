@@ -180,3 +180,20 @@ export function preview(cue: Cue = 'move') {
   };
   attempt();
 }
+
+/**
+ * From a click: starts the sound and resolves once these cues are ready, so a demo started by that
+ * click is heard from its first sound (the sounds are made only after the first gesture). Resolves
+ * anyway after `timeoutMs`, and at once without Web Audio.
+ */
+export function whenReady(cues: Cue[], timeoutMs = 2000): Promise<void> {
+  unlock();
+  const asked = performance.now();
+  return new Promise((resolve) => {
+    const check = () => {
+      if (isBroken || cues.every((cue) => buffers.has(cue)) || performance.now() - asked >= timeoutMs) resolve();
+      else setTimeout(check, 50);
+    };
+    check();
+  });
+}

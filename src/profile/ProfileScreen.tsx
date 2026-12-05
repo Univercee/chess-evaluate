@@ -6,6 +6,7 @@ import { lichessSource } from '../importers/lichess';
 import { readSavedUsername, writeSavedUsername } from '../importers/savedUsername';
 import { GameSource, Platform, RateLimitError, Termination, UserNotFoundError } from '../importers/types';
 import { useChessComAvatar } from '../components/PlayerBar';
+import { TimeClassIcon, timeClassLabel } from '../components/TimeClassIcon';
 import { withLang } from '../routing';
 import type { OpenGameState } from '../App';
 import { collectGames, CollectedGames, CollectProgress } from './collectGames';
@@ -19,16 +20,6 @@ const PERIODS = [1, 3, 6, 12] as const;
 const DEFAULT_PERIOD = 3;
 const RECENT_GAMES = 20;
 
-const TIME_CLASS_KEYS: Record<string, TranslationKey> = {
-  ultraBullet: 'tc.ultraBullet',
-  bullet: 'tc.bullet',
-  blitz: 'tc.blitz',
-  rapid: 'tc.rapid',
-  classical: 'tc.classical',
-  daily: 'tc.daily',
-  correspondence: 'tc.correspondence',
-};
-const timeClassLabel = (tc: string) => (TIME_CLASS_KEYS[tc] ? t(TIME_CLASS_KEYS[tc]) : tc);
 
 const TERMINATION_KEYS: Record<Termination, TranslationKey> = {
   checkmate: 'termination.checkmate',
@@ -327,10 +318,11 @@ function ProfileResults({ data, platform, months, timeClass, onTimeClassChange }
               key={tc ?? 'all'}
               aria-pressed={timeClass === tc}
               onClick={() => onTimeClassChange(tc)}
-              className={`px-2 py-1 rounded text-sm font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-2 py-1 rounded text-sm font-medium transition-colors ${
                 timeClass === tc ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
               }`}
             >
+              {tc && <TimeClassIcon timeClass={tc} />}
               {tc ? timeClassLabel(tc) : t('profile.allTimeClasses')}
             </button>
           ))}
@@ -370,7 +362,10 @@ function ProfileResults({ data, platform, months, timeClass, onTimeClassChange }
             <div className="flex flex-col gap-1">
               {stats.byTimeClass.map(({ timeClass: tc, record, rating, ratingChange }) => (
                 <div key={tc} className="flex items-center gap-2 text-sm">
-                  <span className="text-gray-300 w-24 truncate">{timeClassLabel(tc)}</span>
+                  <span className="text-gray-300 w-24 flex items-center gap-1.5 min-w-0">
+                    <TimeClassIcon timeClass={tc} />
+                    <span className="truncate">{timeClassLabel(tc)}</span>
+                  </span>
                   <span className="text-white font-semibold tabular-nums">{rating ?? '—'}</span>
                   {ratingChange !== undefined && (
                     <span className="text-gray-400 tabular-nums text-xs">({signed(ratingChange)})</span>
@@ -515,7 +510,8 @@ function ProfileResults({ data, platform, months, timeClass, onTimeClassChange }
                     {g.opponentRating !== undefined && <span className="text-gray-400"> ({g.opponentRating})</span>}
                   </span>
                   <span className="hidden sm:block text-gray-400 truncate flex-1 min-w-0">{g.opening?.family ?? ''}</span>
-                  <span className="text-gray-500 text-xs shrink-0 w-16 text-right">
+                  <span className="text-gray-500 text-xs shrink-0 w-20 flex items-center justify-end gap-1">
+                    <TimeClassIcon timeClass={g.game.timeClass} className="w-3 h-3" />
                     {g.game.timeClass ? timeClassLabel(g.game.timeClass) : ''}
                   </span>
                   <span className="text-gray-500 text-xs shrink-0 w-16 text-right">

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, BarChart3, Bot, Cpu, Download, ExternalLink, Heart, ListChecks, ShieldCheck } from 'lucide-react';
 import { MOVE_CLASS_ORDER, MoveClassBadge, MOVE_CLASS_META, moveClassTextColor } from '../components/MoveClassBadge';
+import { AnalyzeCta } from '../components/AnalyzeCta';
 import { ANIMATED_CLASSES } from '../components/MoveIcon';
 import { getLanguage, t, TranslationKey, useLanguage } from '../i18n';
 import type { MoveClass } from '../review/classify';
@@ -27,8 +28,6 @@ const FEATURES: { icon: typeof Cpu; title: TranslationKey; text: TranslationKey 
 
 const STEPS: TranslationKey[] = ['landing.step1', 'landing.step2', 'landing.step3'];
 
-const primaryButton =
-  'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-steel-blue hover:bg-steel-blue-dark text-white font-semibold transition-colors';
 const secondaryButton = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-white font-medium transition-colors';
 
 /**
@@ -47,10 +46,7 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
       <section className="flex flex-col items-center text-center gap-5">
         <p className="max-w-2xl text-base sm:text-lg text-gray-300">{t('landing.tagline')}</p>
         <div className="flex flex-wrap justify-center gap-3">
-          <Link to={withLang('/analysis')} className={primaryButton}>
-            {t('landing.ctaAnalyze')}
-            <ArrowRight className="w-4 h-4" aria-hidden />
-          </Link>
+          <AnalyzeCta />
           <Link to={withLang('/play')} className={secondaryButton}>
             {t('landing.ctaPlay')}
           </Link>
@@ -69,12 +65,16 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
           </h2>
           <p className="mt-2 max-w-2xl mx-auto text-gray-400">{t('landing.showcaseText')}</p>
         </div>
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] gap-6 items-start">
-          {/* Room above and to the right: the blunder's barrier rises past the board */}
-          <div className="bg-gray-800/70 border border-gray-700/60 rounded-xl px-6 pt-16 pb-6">
+        {/* From lg: the board's column is as wide as the board (sized by the window's height,
+            ShowcaseGame), the cards fill the rest, so the row spans the page like the blocks below */}
+        <div className="grid lg:grid-cols-[auto_minmax(16rem,1fr)] gap-6 items-start">
+          {/* The board spans the card edge to edge, at its top (below lg the card is at most 480px
+              wide, as the board); the blunder's barrier rises past it, over the card's edges */}
+          <div className="w-full max-w-[480px] mx-auto lg:max-w-none bg-gray-800/70 border border-gray-700/60 rounded-xl pb-5">
             <ShowcaseGame onClassShown={setShownClass} />
           </div>
-          <div className="flex flex-col gap-4">
+          {/* Under the board (below lg) as wide as its card */}
+          <div className="w-full max-w-[480px] mx-auto lg:max-w-none flex flex-col gap-4">
             {MOMENTS.map((moment) => {
               const isShown = shownClass === moment.moveClass;
               return (
@@ -107,6 +107,12 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
               </li>
             ))}
           </ul>
+          <p className="mt-5 text-center">
+            <Link to={withLang('/animations')} className="inline-flex items-center gap-1.5 text-sm font-medium text-glow hover:text-paper transition-colors">
+              {t('landing.allAnimations')}
+              <ArrowRight className="w-4 h-4" aria-hidden />
+            </Link>
+          </p>
         </div>
       </section>
 
@@ -141,10 +147,7 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
         </ol>
         <div className="flex flex-col items-center gap-3 mt-2">
           <p className="text-lg font-display font-bold text-white">{t('landing.finalTitle')}</p>
-          <Link to={withLang('/analysis')} className={primaryButton}>
-            {t('landing.ctaAnalyze')}
-            <ArrowRight className="w-4 h-4" aria-hidden />
-          </Link>
+          <AnalyzeCta />
         </div>
       </section>
 

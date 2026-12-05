@@ -59,7 +59,8 @@ export const EvalGraph = memo(function EvalGraph({ whiteWin, classes, currentMov
       viewBox={`0 0 ${width} ${HEIGHT}`}
       role="img"
       aria-label={t('review.graph')}
-      className="block rounded-md bg-gray-900 cursor-pointer select-none touch-none"
+      // Black's area a shade lighter than the page, with a ring, so it doesn't merge with the background
+      className="block rounded-md bg-gray-700 ring-1 ring-gray-600 cursor-pointer select-none touch-none"
       onPointerDown={(e) => {
         lastJump.current = -1;
         setIsDragging(true);

@@ -8,8 +8,9 @@ import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { CookieBanner } from './components/CookieBanner';
 import { MotionDialog } from './components/MotionDialog';
 import { SettingsMenu } from './components/SettingsMenu';
+import { NavMenu, NavTabs, useNavFit } from './components/SiteNav';
 import { useMotion } from './motion';
-import { SeoContent, SiteFooter } from './components/SeoContent';
+import { SeoContent, SeoIntro, SiteFooter } from './components/SeoContent';
 import { counterId, hit } from './analytics';
 import { getSeoTexts, LEGAL_PAGES, pageForPath } from './seo';
 import { getLanguage, setSeoPage, t, useLanguage } from './i18n';
@@ -19,10 +20,13 @@ import { withLang } from './routing';
 // opened, so the analysis page doesn't download them
 const PlayScreen = lazy(() => import('./play/PlayScreen').then((m) => ({ default: m.PlayScreen })));
 const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
+// The animations page's boards are mounted only while it is open
+const AnimationsScreen = lazy(() => import('./animations/AnimationsScreen').then((m) => ({ default: m.AnimationsScreen })));
 
 /**
  * Page frame: header with the home link, the screen tabs and the language switcher, then the
- * current page: the home page (/, also for unknown paths), a screen (/analysis, /play, /profile), or a
+ * current page: the home page (/, also for unknown paths), a screen (/analysis, /play, /profile), the
+ * move animations (/animations), or a
  * legal page (/privacy, /terms: only its heading and text, from the SEO config).
  * The screens stay mounted on other routes (hidden), so the imported game and its review, the game
  * being played, or the collected profile survive switching tabs. Play and profile mount on their
@@ -38,6 +42,8 @@ export function Root() {
   const isPlay = page === 'play';
   const isLegal = LEGAL_PAGES.includes(page);
   const isHome = page === 'home';
+  const isAnimations = page === 'animations';
+  const nav = useNavFit();
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [profileVisited, setProfileVisited] = useState(isProfile);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
@@ -55,53 +61,44 @@ export function Root() {
     else hit();
   }, [isPlay, isProfile, page]);
 
-  const tab = ({ isActive }: { isActive: boolean }) =>
-    `px-3 py-1 rounded-md text-sm font-medium transition-colors ${
-      isActive ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
-    }`;
-
   return (
     // overflow-x-clip: effects reaching past the board (BlunderCube) never add a horizontal scrollbar
     <div className="min-h-screen overflow-x-clip bg-gray-900 flex flex-col items-center p-4 gap-4">
-      {/* The logo (home link) and the screen tabs on the left, language and settings on the right */}
+      {/* The logo (home link) and the screen tabs on the left, language and settings on the right (and
+          the tabs' menu, when they don't fit) */}
       {/* Sticky: it reaches past the page padding (-mx-4 -mt-4) so its solid background covers the page
           scrolling under it; no backdrop blur, a filter that is costly on phones */}
       <header className="sticky top-0 z-30 self-stretch -mx-4 -mt-4 -mb-2 px-4 pt-4 pb-2 bg-gray-900 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+        <div className="flex-1 flex items-center gap-2 sm:gap-4 min-w-0">
           <NavLink to={withLang('/')} end className="shrink-0 rounded-md p-0.5" aria-label={t('nav.home')} title={t('nav.home')}>
             {/* The mark alone on narrow screens, mark and wordmark from sm up */}
             <img src={markUrl} alt="" width={28} height={28} className="h-7 w-7 sm:hidden" />
             <img src={lockupUrl} alt="" width={132} height={28} className="hidden sm:block h-7 w-auto" />
           </NavLink>
-          <nav className="flex gap-0.5 p-0.5 bg-gray-800 rounded-lg" aria-label={t('nav.screens')}>
-            <NavLink to={withLang('/analysis')} className={tab}>
-              {t('nav.analysis')}
-            </NavLink>
-            <NavLink to={withLang('/play')} className={tab}>
-              {t('nav.play')}
-            </NavLink>
-            <NavLink to={withLang('/profile')} className={tab}>
-              {t('nav.profile')}
-            </NavLink>
-          </nav>
+          <NavTabs fits={nav.fits} boxRef={nav.boxRef} measureRef={nav.measureRef} />
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* relative: the settings panel opens from this group's right edge (the screen's) */}
+        <div className="relative flex items-center gap-1.5 shrink-0">
           {/* Below sm the language is in the settings menu: logo, tabs, language and gear don't fit in 360px */}
           <LanguageSwitcher className="hidden sm:block" />
           <SettingsMenu />
+          {/* The screen tabs collapsed when they don't fit, in the corner */}
+          {!nav.fits && <NavMenu menuRef={nav.menuRef} />}
         </div>
       </header>
       {/* The page's heading from the SEO config (edited in the admin panel), in the current language */}
       <h1 className="w-full text-center text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">
         {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
       </h1>
+      {/* The animations page starts with its intro (what the cards are, how to play them) */}
+      {isAnimations && <SeoIntro page={page} />}
 
       {/* The screens fill at least the rest of the first screen, so the text below starts under the
           fold and doesn't jump while a lazy screen loads (layout shift). The analysis and play screens
           are centered vertically; the home page and the profile start at the top */}
       <div
         className={`w-full flex flex-col items-center gap-4 ${isLegal ? '' : 'min-h-[calc(100svh-6rem)]'} ${
-          isProfile || isHome ? 'justify-start' : 'justify-center'
+          isProfile || isHome || isAnimations ? 'justify-start' : 'justify-center'
         }`}
       >
         <LandingScreen hidden={!isHome} />
@@ -109,6 +106,11 @@ export function Root() {
         {playVisited && (
           <Suspense fallback={isPlay && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
             <PlayScreen hidden={!isPlay} />
+          </Suspense>
+        )}
+        {isAnimations && (
+          <Suspense fallback={<p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+            <AnimationsScreen />
           </Suspense>
         )}
         {profileVisited && (
@@ -123,7 +125,8 @@ export function Root() {
           <Route path="*" element={null} />
         </Routes>
       </div>
-      <SeoContent page={page} legal={isLegal} />
+      {/* The animations page shows its intro under the heading and its text under the cards */}
+      {!isAnimations && <SeoContent page={page} legal={isLegal} />}
       <SiteFooter onPrivacy={counterId() === null ? undefined : () => setIsPrivacyOpen(true)} />
       <MotionDialog />
       <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} hidden={isMotionAsked} />

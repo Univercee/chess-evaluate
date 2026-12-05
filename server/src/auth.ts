@@ -49,10 +49,42 @@ export function purgeExpiredSessions(db: Db) {
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
 }
 
+/** The session token from the request's Cookie header */
+export function readSessionCookie(request: FastifyRequest): string | undefined {
+  for (const part of (request.headers.cookie ?? '').split(';')) {
+    const at = part.indexOf('=');
+    if (at < 0 || part.slice(0, at).trim() !== SESSION_COOKIE) continue;
+    try {
+      return decodeURIComponent(part.slice(at + 1).trim());
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+/** Set-Cookie value for the session; maxAge 0 clears it. The token is base64url, so it needs no encoding */
+export function sessionCookie(token: string, maxAge: number, secure: boolean) {
+  return `${SESSION_COOKIE}=${token}; Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+}
+
+/** Counts attempts per client within a fixed window: true while the client is within the limit */
+export function attemptLimiter(max: number, windowMs: number) {
+  const clients = new Map<string, { count: number; resetAt: number }>();
+  return (key: string) => {
+    const now = Date.now();
+    for (const [client, entry] of clients) if (entry.resetAt <= now) clients.delete(client);
+    const entry = clients.get(key) ?? { count: 0, resetAt: now + windowMs };
+    entry.count++;
+    clients.set(key, entry);
+    return entry.count <= max;
+  };
+}
+
 /** preHandler for the admin API: 401 without a valid session */
 export function requireSession(db: Db) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!isValidSession(db, request.cookies[SESSION_COOKIE])) {
+    if (!isValidSession(db, readSessionCookie(request))) {
       await reply.code(401).send({ error: 'Требуется вход' });
     }
   };
