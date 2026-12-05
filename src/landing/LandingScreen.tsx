@@ -65,12 +65,16 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
           </h2>
           <p className="mt-2 max-w-2xl mx-auto text-gray-400">{t('landing.showcaseText')}</p>
         </div>
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] gap-6 items-start">
-          {/* Room above and to the right: the blunder's barrier rises past the board */}
-          <div className="bg-gray-800/70 border border-gray-700/60 rounded-xl px-6 pt-16 pb-6">
+        {/* From lg: the board's column is as wide as the board (sized by the window's height,
+            ShowcaseGame), the cards fill the rest, so the row spans the page like the blocks below */}
+        <div className="grid lg:grid-cols-[auto_minmax(16rem,1fr)] gap-6 items-start">
+          {/* The board spans the card edge to edge, at its top (below lg the card is at most 480px
+              wide, as the board); the blunder's barrier rises past it, over the card's edges */}
+          <div className="w-full max-w-[480px] mx-auto lg:max-w-none bg-gray-800/70 border border-gray-700/60 rounded-xl pb-5">
             <ShowcaseGame onClassShown={setShownClass} />
           </div>
-          <div className="flex flex-col gap-4">
+          {/* Under the board (below lg) as wide as its card */}
+          <div className="w-full max-w-[480px] mx-auto lg:max-w-none flex flex-col gap-4">
             {MOMENTS.map((moment) => {
               const isShown = shownClass === moment.moveClass;
               return (

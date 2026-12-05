@@ -132,8 +132,8 @@ const INTRO_MS = 220;
 /** Length of the way out when `hideAfterMs` is given: the pop-up and the tint played backwards
  * (kb-outro, kb-tint-out in index.css; the tint's 250 ms is the longer) */
 const OUTRO_MS = 250;
-/** On the analysis board: how long the badges stay before fading out */
-export const KING_BADGES_SHOWN_MS = INTRO_MS + OUTRO_MS;
+/** On the analysis board: how long the badges stay, after popping up, before fading out (705 ms) */
+export const KING_BADGES_SHOWN_MS = Math.round(1.5 * (INTRO_MS + OUTRO_MS));
 
 interface KingBadgesProps {
   /** Position on the board */

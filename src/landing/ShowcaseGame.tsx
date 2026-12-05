@@ -25,11 +25,12 @@ const AFTER_EFFECTS_MS = 500;
 /** Before the first move, and on the final position before starting over */
 const FIRST_MOVE_MS = 900;
 const END_PAUSE_MS = 3500;
-const MAX_BOARD = 480;
+/** The board's largest size, from lg (the frame's width below, set in CSS, decides) */
+const MAX_BOARD = 600;
 /** Legall mates on the last move */
 const OUTCOME: GameOutcome = { winner: 'w', termination: 'checkmate' };
 const NO_ARROWS: [] = [];
-const BOARD_STYLE = { borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)', background: QUAKE_BOARD_BACKGROUND };
+const BOARD_STYLE = { background: QUAKE_BOARD_BACKGROUND };
 
 /** The final position, for the result badges */
 const END_POSITION = new Chess(FENS[FENS.length - 1]);
@@ -140,8 +141,10 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
 
   return (
     <div className="flex flex-col items-center gap-3 w-full">
-      {/* Square reserved before the board is measured, so nothing below shifts (CLS) */}
-      <div ref={frameRef} className="w-full max-w-[480px] aspect-square">
+      {/* Square reserved before the board is measured, so nothing below shifts (CLS). From lg its
+          width sets the board's column: up to 600px, less on a short window so the controls below
+          fit on the screen too (header, move, buttons and title take ~15rem) */}
+      <div ref={frameRef} className="w-full aspect-square lg:w-[min(600px,max(360px,calc(100svh_-_15rem)))]">
         {boardWidth > 0 && (
           <div className="relative" style={{ width: boardWidth, height: boardWidth }}>
             <QuakeContext.Provider value={fx.tiles}>
@@ -217,7 +220,7 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
           {soundHome ? <Volume2 className="w-4 h-4" aria-hidden /> : <VolumeX className="w-4 h-4" aria-hidden />}
         </button>
       </div>
-      <p className="text-xs text-gray-500 text-center">{t('landing.gameTitle')}</p>
+      <p className="px-4 text-xs text-gray-500 text-center">{t('landing.gameTitle')}</p>
     </div>
   );
 }
