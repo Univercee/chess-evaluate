@@ -8,6 +8,7 @@ const PAGES = [
   { id: 'analysis', label: 'Анализ', path: 'analysis' },
   { id: 'play', label: 'Играть', path: 'play' },
   { id: 'profile', label: 'Профиль', path: 'profile' },
+  { id: 'animations', label: 'Анимации', path: 'animations' },
   { id: 'privacy', label: 'Конфиденциальность', path: 'privacy' },
   { id: 'terms', label: 'Условия', path: 'terms' },
 ] as const;

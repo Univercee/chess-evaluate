@@ -108,6 +108,29 @@
         "text": "## 使用方法\n输入 Chess.com 或 Lichess 用户名，选择 1 至 12 个月的时间范围。对局通过平台的公开 API 下载，统计在你的浏览器中计算。\n\n## 统计内容\n- 胜、和、负：总计、按执子颜色和按时间控制，以及等级分变化\n- 等级分曲线和活跃度\n- 执白和执黑最常用的开局及其得分\n- 失利原因：将杀、认输、超时\n- 对阵较弱、相当和较强对手的战绩\n- 连胜连败、平均对局长度和最近对局列表\n\n## 找到需要提高的地方\n看看哪些开局能得分、哪些在失分，然后在棋盘上打开任意一盘，用引擎完整复盘。"
       }
     },
+    "animations": {
+      "en": {
+        "title": "Chess Move Animations: Earthshake, Iaido, Sealing Barrier",
+        "description": "How Checkblade's game review animates the moves that decide a game: Earthshake for a brilliant move, Iaido for the only move, Sealing barrier for a blunder.",
+        "heading": "Move animations",
+        "intro": "When Checkblade reviews a game, the moves that decide it get their own animation on the board, with sound. Press Play on a card to play the animation.",
+        "text": "## On your own games\nImport a game from Chess.com or Lichess, or paste a PGN, and start the review: the animations play as you step through the moves. They can be turned off in the settings, and the site follows your device's reduced motion setting.\n\n## How the animations are made\nThey are not videos or GIFs: the animations are drawn right in your browser, on the same board where you look at the game, and start the moment the move is shown.\n\n## Sound\nEach effect has a sound of its own: the sounds are synthesized in your browser after your first click on the page, or are real recordings.\n\n## Smooth and out of the way\nThe animations only move the board's layers, so they run smoothly on phones too. The big effects play when you step forward through the game; while you skim quickly or step back, only the badges are shown."
+      },
+      "ru": {
+        "title": "Анимации шахматных ходов: Earthshake, Iaido, Sealing barrier",
+        "description": "Как разбор партии на Checkblade оживляет решающие ходы: Earthshake для блестящего хода, Iaido для единственного, Sealing barrier для зевка.",
+        "heading": "Анимации ходов",
+        "intro": "Когда Checkblade разбирает партию, решающие ходы получают свою анимацию на доске и звук. Нажмите «Показать» на карточке, чтобы проиграть анимацию.",
+        "text": "## На ваших партиях\nЗагрузите партию с Chess.com или Lichess или вставьте PGN и запустите разбор: анимации играют, когда вы идёте по ходам. Их можно выключить в настройках, а сайт учитывает настройку уменьшения движения на вашем устройстве.\n\n## Как устроены анимации\nЭто не видео и не GIF: анимации рисуются прямо в браузере, на той же доске, где вы смотрите партию, и запускаются в момент, когда показывается ход.\n\n## Звук\nУ каждого эффекта свой звук: звуки синтезируются в браузере после первого нажатия на странице или используются реальные записи.\n\n## Плавно и без лишнего\nАнимации двигают только слои доски, поэтому идут плавно и на телефонах. Большие эффекты играют, когда вы делаете шаг вперёд по партии; при быстром пролистывании и шагах назад остаются только значки."
+      },
+      "zh": {
+        "title": "国际象棋着法动画：Earthshake、Iaido、Sealing barrier",
+        "description": "看看 Checkblade 的对局复盘如何为决定胜负的着法配上动画：妙着是 Earthshake，唯一着法是 Iaido，大错是 Sealing barrier。",
+        "heading": "着法动画",
+        "intro": "Checkblade 复盘对局时，决定胜负的着法会在棋盘上播放专属动画和音效。点击卡片上的“播放”即可播放动画。",
+        "text": "## 用在你自己的对局上\n从 Chess.com 或 Lichess 导入对局，或粘贴 PGN，然后开始复盘：逐步浏览着法时动画就会播放。动画可以在设置中关闭，网站也会遵循设备的“减少动态效果”设置。\n\n## 动画是如何制作的\n它们不是视频也不是 GIF：动画直接在你的浏览器中、在你查看对局的同一个棋盘上绘制，在着法显示的那一刻开始播放。\n\n## 声音\n每种效果都有自己的声音：声音在你第一次点击页面后由浏览器合成，或使用真实的录音。\n\n## 流畅且不打扰\n动画只移动棋盘的图层，因此在手机上也很流畅。向前逐步浏览对局时会播放大型效果；快速翻看或后退时只显示标记。"
+      }
+    },
     "privacy": {
       "en": {
         "title": "Privacy Policy — Checkblade",

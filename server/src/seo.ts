@@ -6,7 +6,7 @@ import { Db, getSetting, putSetting } from './db.js';
  * SEO settings of the public site: the same shape as seo.defaults.json at the repository root,
  * which the site's build reads (seo-plugin.js) from GET /api/seo. The admin panel edits them.
  */
-export const PAGES = ['home', 'analysis', 'play', 'profile', 'privacy', 'terms'] as const;
+export const PAGES = ['home', 'analysis', 'play', 'profile', 'animations', 'privacy', 'terms'] as const;
 export const LANGUAGES = ['en', 'ru', 'zh'] as const;
 /** Lengths search engines show in full; longer texts are allowed but flagged in the admin panel */
 export const TITLE_LIMIT = 60;
@@ -63,7 +63,7 @@ export const seoSchema = z.object({
     boosty: supportLink(/^(www\.)?boosty\.to$/, 'https://boosty.to/имя'),
     patreon: supportLink(/^(www\.)?patreon\.com$/, 'https://www.patreon.com/имя'),
   }),
-  pages: z.object({ home: languages, analysis: languages, play: languages, profile: languages, privacy: languages, terms: languages }),
+  pages: z.object({ home: languages, analysis: languages, play: languages, profile: languages, animations: languages, privacy: languages, terms: languages }),
 });
 
 export type SeoSettings = z.infer<typeof seoSchema>;

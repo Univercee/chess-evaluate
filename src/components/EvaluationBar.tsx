@@ -4,6 +4,8 @@ import { StockfishScore } from '../hooks/useStockfish';
 
 interface EvaluationBarProps {
   score: StockfishScore | null;
+  /** 25px on phones (useBoardLayout), 40px otherwise */
+  width?: number;
   height: number;
   currentMove: Color;
   /** Result of a finished game; replaces the engine score */
@@ -16,7 +18,9 @@ interface EvaluationBarProps {
  * Vertical evaluation bar showing position advantage
  * Similar to chess.com and lichess.org evaluation bars
  */
-function EvaluationBarComponent({ score, height, currentMove, result, flipped = false }: EvaluationBarProps) {
+function EvaluationBarComponent({ score, width = 40, height, currentMove, result, flipped = false }: EvaluationBarProps) {
+  // The narrow bar: smaller text, a thinner border and a smaller radius
+  const compact = width < 40;
   // Stockfish scores are relative to the side to move; normalize to White's perspective
   const whiteScore = score && {
     ...score,
@@ -54,7 +58,8 @@ function EvaluationBarComponent({ score, height, currentMove, result, flipped = 
 
     const pawns = whiteScore.value / 100;
     const sign = pawns > 0 ? '+' : '';
-    return `${sign}${pawns.toFixed(1)}`;
+    // "+12.3" doesn't fit the narrow bar: whole pawns from 10 up
+    return `${sign}${pawns.toFixed(compact && Math.abs(pawns) >= 10 ? 0 : 1)}`;
   };
 
   // Determine text color based on background
@@ -71,8 +76,8 @@ function EvaluationBarComponent({ score, height, currentMove, result, flipped = 
 
   return (
     <div 
-      className="relative bg-gray-800 rounded-lg overflow-hidden border-2 border-gray-700"
-      style={{ width: '40px', height: `${height}px` }}
+      className={`relative bg-gray-800 overflow-hidden border-gray-700 ${compact ? 'rounded border' : 'rounded-lg border-2'}`}
+      style={{ width: `${width}px`, height: `${height}px` }}
     >
       {/* White's part over Black's: resized by a transform, so the compositor animates it without layout */}
       <div className="absolute inset-0 bg-gray-900" />
@@ -83,7 +88,7 @@ function EvaluationBarComponent({ score, height, currentMove, result, flipped = 
 
       {/* Score text */}
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className={`text-xs font-bold ${textColor} drop-shadow-lg`}>
+        <span className={`${compact ? 'text-[9px] tracking-tighter' : 'text-xs'} font-bold ${textColor} drop-shadow-lg`}>
           {scoreText}
         </span>
       </div>
@@ -99,6 +104,7 @@ function EvaluationBarComponent({ score, height, currentMove, result, flipped = 
  * move of its own position (useDisplayedScore), so currentMove never changes ahead of the score.
  */
 const isSameScore = (prev: EvaluationBarProps, next: EvaluationBarProps) =>
+  prev.width === next.width &&
   prev.height === next.height &&
   prev.currentMove === next.currentMove &&
   prev.result === next.result &&

@@ -51,7 +51,7 @@ describe("loadSeoConfig", () => {
     const current = { home: { en: {} }, analysis: { en: {} } };
     expect(migratePages(current)).toBe(current);
     expect(migratePages(undefined)).toBeUndefined();
-    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile", "privacy", "terms"]);
+    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile", "animations", "privacy", "terms"]);
   });
 
   it("an og:image alt saved as one string stays the English one; the other languages take the defaults", () => {

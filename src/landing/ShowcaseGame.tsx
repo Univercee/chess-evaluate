@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
-import { Chess, Move } from 'chess.js';
+import { Chess } from 'chess.js';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { KingBadges } from '../components/KingBadges';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
@@ -17,7 +17,7 @@ import { useMoveFx } from '../fx/useMoveFx';
 import { t, useLanguage } from '../i18n';
 import type { MoveClass } from '../review/classify';
 import { whenPageReady } from './pageReady';
-import showcase from './showcaseGame.json';
+import { FENS, GAME } from './showcase';
 
 /** Pause between moves, at least; a move with long effects waits for them */
 const STEP_MS = 1300;
@@ -31,13 +31,6 @@ const OUTCOME: GameOutcome = { winner: 'w', termination: 'checkmate' };
 const NO_ARROWS: [] = [];
 const BOARD_STYLE = { borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)', background: QUAKE_BOARD_BACKGROUND };
 
-// The game and its review, computed once by scripts/showcase-review.mjs (no engine on the home page)
-const GAME: { moves: Move[]; classes: MoveClass[] } = (() => {
-  const chess = new Chess();
-  chess.loadPgn(showcase.pgn);
-  return { moves: chess.history({ verbose: true }), classes: showcase.classes as MoveClass[] };
-})();
-const FENS = [new Chess().fen(), ...GAME.moves.map((move) => move.after)];
 /** The final position, for the result badges */
 const END_POSITION = new Chess(FENS[FENS.length - 1]);
 

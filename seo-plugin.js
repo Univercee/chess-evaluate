@@ -23,7 +23,7 @@ import { parseSeoText } from "./src/seoText.ts";
  */
 
 // privacy and terms: the legal pages, their whole content is the page text
-export const PAGES = { home: "", analysis: "analysis", play: "play", profile: "profile", privacy: "privacy", terms: "terms" };
+export const PAGES = { home: "", analysis: "analysis", play: "play", profile: "profile", animations: "animations", privacy: "privacy", terms: "terms" };
 export const LANGUAGES = ["en", "ru", "zh"];
 const OTHER_LANGUAGES = LANGUAGES.filter((lang) => lang !== "en");
 

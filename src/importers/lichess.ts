@@ -25,16 +25,17 @@ export const lichessSource: GameSource = {
     const user = await response.json();
     if (user.disabled) throw new UserNotFoundError();
 
-    // Every month from account creation to now, newest first (UTC, matching fetchGames bounds)
+    // Every month from account creation to now, newest first, in the visitor's time zone (as the
+    // dates shown, and fetchGames' bounds)
     const archives: Archive[] = [];
     const created = new Date(user.createdAt ?? Date.now());
     const now = new Date();
-    for (let y = now.getUTCFullYear(), m = now.getUTCMonth(); ; m--) {
+    for (let y = now.getFullYear(), m = now.getMonth(); ; m--) {
       if (m < 0) {
         m = 11;
         y--;
       }
-      if (y < created.getUTCFullYear() || (y === created.getUTCFullYear() && m < created.getUTCMonth())) break;
+      if (y < created.getFullYear() || (y === created.getFullYear() && m < created.getMonth())) break;
       archives.push({ year: y, month: m + 1 });
     }
 
@@ -42,8 +43,9 @@ export const lichessSource: GameSource = {
   },
 
   async fetchGames(username, archive, cursor) {
-    const monthStart = Date.UTC(archive.year, archive.month - 1, 1);
-    const monthEnd = Date.UTC(archive.year, archive.month, 1) - 1;
+    // Local midnight on the 1st: the month as the visitor counts it
+    const monthStart = new Date(archive.year, archive.month - 1, 1).getTime();
+    const monthEnd = new Date(archive.year, archive.month, 1).getTime() - 1;
     const params = new URLSearchParams({
       since: String(monthStart),
       until: String(cursor ?? monthEnd),

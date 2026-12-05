@@ -42,7 +42,9 @@ export function SettingsMenu() {
   }, [isOpen]);
 
   return (
-    <div ref={rootRef} className="relative">
+    // Not positioned itself: the panel is placed by the header's right-hand group (Root), so it opens
+    // from the screen's edge, also when the tabs' menu stands right of the gear
+    <div ref={rootRef}>
       <button
         ref={buttonRef}
         onClick={() => setIsOpen((open) => !open)}
@@ -59,7 +61,7 @@ export function SettingsMenu() {
         <div
           role="dialog"
           aria-label={t('settings.title')}
-          className="absolute right-0 mt-1 z-30 w-64 py-2 bg-gray-800 border border-gray-700 rounded-lg shadow-xl flex flex-col gap-1"
+          className="absolute right-0 top-full mt-1 z-30 w-64 max-w-[calc(100vw-2rem)] py-2 bg-gray-800 border border-gray-700 rounded-lg shadow-xl flex flex-col gap-1"
         >
           <div className="sm:hidden flex items-center justify-between gap-2 px-3 pb-2 mb-1 border-b border-gray-700 text-xs text-gray-400">
             <span>{t('app.language')}</span>

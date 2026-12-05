@@ -28,6 +28,7 @@ test.describe('pages', () => {
     ['/analysis', 'analysis'],
     ['/play', 'play'],
     ['/profile', 'profile'],
+    ['/animations', 'animations'],
     ['/privacy', 'privacy'],
     ['/terms', 'terms'],
   ] as const) {
@@ -53,6 +54,7 @@ test.describe('pages', () => {
     ['/?lang=ru', 'home', 'ru', 'og-image.ru.png'],
     ['/play?lang=zh', 'play', 'zh', 'og-image.zh.png'],
     ['/privacy?lang=ru', 'privacy', 'ru', 'og-image.ru.png'],
+    ['/animations?lang=zh', 'animations', 'zh', 'og-image.zh.png'],
   ] as const) {
     test(`${path}: the static HTML is in that language (crawlers without JavaScript, link previews)`, async ({ request }) => {
       const response = await request.get(path);
@@ -105,10 +107,73 @@ test.describe('pages', () => {
     await expect(page).toHaveTitle(seo.pages.terms.ru.title);
   });
 
+  test('the header shows every tab when they fit, otherwise one menu with all of them', async ({ page }) => {
+    const nav = page.getByRole('banner').getByRole('navigation', { name: 'Screens' });
+    await page.goto('/');
+    for (const name of ['Analysis', 'Play', 'Profile', 'Animations']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+    await expect(nav.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+
+    await page.setViewportSize({ width: 360, height: 740 });
+    await expect(nav.getByRole('link')).toHaveCount(0);
+    await nav.getByRole('button', { name: 'Menu' }).click();
+    await nav.getByRole('link', { name: 'Animations', exact: true }).click();
+    await expect(page).toHaveURL(/\/animations$/);
+    // A choice closes it
+    await expect(nav.getByRole('link')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  });
+
   test('an unknown path answers 404 and still opens the app', async ({ page }) => {
     const response = await page.goto('/no-such-page');
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.home.en.heading);
+  });
+});
+
+test.describe('animations page', () => {
+  /** A demo card (its board mounts once it comes near the screen) */
+  const card = (page: Page, moveClass: string) => page.locator(`article[data-demo="${moveClass}"]`);
+  // first(): while the iaido cut runs, a tile it crosses is drawn as two clipped copies
+  const piece = (page: Page, moveClass: string, square: string, code: string) =>
+    page.locator(`[data-boardid="demo-${moveClass}"] [data-square="${square}"] [data-piece="${code}"]`).first();
+
+  test('from the home page, each effect plays its move and goes back, one at a time', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'All animations' }).click();
+    await expect(page).toHaveURL(/\/animations$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.animations.en.heading);
+    // The animation's name is the card's heading, its move class under it
+    for (const [moveClass, name, label] of [
+      ['brilliant', 'Earthshake', 'Brilliant'],
+      ['only', 'Iaido', 'Only move'],
+      ['blunder', 'Sealing barrier', 'Blunder'],
+    ]) {
+      await expect(card(page, moveClass).getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+      await expect(card(page, moveClass).getByText(label, { exact: true })).toBeVisible();
+    }
+
+    // 5.Nxe5: the knight goes from f3 to e5, then the board goes back to the position before
+    await card(page, 'brilliant').scrollIntoViewIfNeeded();
+    await expect(piece(page, 'brilliant', 'f3', 'wN')).toBeVisible();
+    await card(page, 'brilliant').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(piece(page, 'brilliant', 'e5', 'wN')).toBeVisible({ timeout: 5000 });
+    await expect(piece(page, 'brilliant', 'f3', 'wN')).toBeVisible({ timeout: 10_000 });
+    await expect(card(page, 'brilliant').getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+
+    // Starting another card puts the playing one back: 5...Bxd1 while 6.Bxf7+ plays
+    await card(page, 'only').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(piece(page, 'only', 'f7', 'wB')).toBeVisible({ timeout: 5000 });
+    await card(page, 'blunder').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(piece(page, 'blunder', 'd1', 'bB')).toBeVisible({ timeout: 5000 });
+    await expect(piece(page, 'only', 'c4', 'wB')).toBeVisible();
+  });
+
+  test('is in the footer', async ({ page }) => {
+    await page.goto('/play?lang=ru');
+    await page.getByRole('navigation', { name: 'Разделы сайта' }).getByRole('link', { name: 'Анимации' }).click();
+    await expect(page).toHaveURL(/\/animations\?lang=ru$/);
+    await expect(page).toHaveTitle(seo.pages.animations.ru.title);
+    await expect(card(page, 'only').getByRole('button', { name: 'Показать' })).toBeVisible();
   });
 });
 

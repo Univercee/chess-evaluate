@@ -2,6 +2,7 @@ import { memo, FormEvent, useEffect, useRef, useState } from 'react';
 import { Chess, validateFen } from 'chess.js';
 import { ChevronDown, ChevronLeft, Download, UserRound } from 'lucide-react';
 import { getLocale, t, useLanguage } from '../i18n';
+import { TimeClassIcon, timeClassLabel } from './TimeClassIcon';
 import { chessComSource } from '../importers/chesscom';
 import { lichessSource } from '../importers/lichess';
 import { PreparedGame, prepareImportedGame } from '../importers/prepareGame';
@@ -518,6 +519,9 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
             <div ref={listRef} className={`relative ${listClass}`}>
               {games.map((game, index) => {
                 const isLoaded = game === loadedGame;
+                // The searched player first, whatever their color; the squares tell the colors
+                const ownerIsBlack = game.black.username?.toLowerCase() === owner.toLowerCase();
+                const sides = ownerIsBlack ? (['b', 'w'] as const) : (['w', 'b'] as const);
                 return (
                   <button
                     key={index}
@@ -528,14 +532,24 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
                     }`}
                   >
                     <div className="text-sm text-white font-medium break-words">
-                      {playerName(game.white, t('player.white'))}
-                      <span className="text-gray-500 font-normal"> {game.white.rating}</span>
-                      <span className="text-gray-500 font-normal"> – </span>
-                      {playerName(game.black, t('player.black'))}
-                      <span className="text-gray-500 font-normal"> {game.black.rating}</span>
+                      {sides.map((side, i) => {
+                        const player = side === 'w' ? game.white : game.black;
+                        return (
+                          <span key={side}>
+                            {i > 0 && <span className="text-gray-500 font-normal"> – </span>}
+                            <span
+                              className={`inline-block w-2.5 h-2.5 mr-1.5 align-[-1px] rounded-sm border border-gray-500 ${side === 'w' ? 'bg-gray-100' : 'bg-gray-950'}`}
+                              aria-label={t(side === 'w' ? 'player.white' : 'player.black')}
+                            />
+                            {playerName(player, t(side === 'w' ? 'player.white' : 'player.black'))}
+                            <span className="text-gray-500 font-normal"> {player.rating}</span>
+                          </span>
+                        );
+                      })}
                     </div>
-                    <div className="text-xs text-gray-400">
-                      {[game.timeClass, formatGameDate(game)].filter(Boolean).join(' · ')}
+                    <div className="flex items-center gap-1.5 text-xs text-gray-400">
+                      <TimeClassIcon timeClass={game.timeClass} />
+                      {[game.timeClass && timeClassLabel(game.timeClass), formatGameDate(game)].filter(Boolean).join(' · ')}
                     </div>
                   </button>
                 );
