@@ -1,5 +1,6 @@
 import { createContext, forwardRef, ReactNode, useContext, useLayoutEffect, useRef } from 'react';
-import { BOARD_ANIMATION_MS } from './boardConfig';
+import { BOARD_ANIMATION_MS, IMPACT_HOP_MS, IMPACT_PUSH_MS, IMPACT_WAVE_AT } from './boardConfig';
+import { landingHop, landingMs, wavePush } from '../fx/impact';
 import { displayCell, sliceLine, tileParts } from '../fx/slice';
 
 /**
@@ -16,7 +17,9 @@ import { displayCell, sliceLine, tileParts } from '../fx/slice';
  *   src/fx/slice.ts): at the blade's strike (IaidoSlash) the board darkens, then the two sides slide
  *   apart along the cut, hold, close and brighten again. A tile the line crosses is shown as its two
  *   clipped pieces. The moved piece's square is cut too, but the piece itself is drawn apart, above
- *   them, whole, still and lit.
+ *   them, whole, still and lit;
+ * - an impact (a brilliant knight's prelude) moves only the pieces: the shockwave pushes each away
+ *   from the knight as its ring passes (src/fx/impact.ts), and they hop when the knight lands.
  *
  * Kept cheap (iPhones): React doesn't touch the tiles for an animation. It starts when the piece has
  * landed (useMoveFx), and every tile is animated by Web Animations of transform and opacity only, so
@@ -79,14 +82,28 @@ export interface Slice {
   keep: string[];
 }
 
+/**
+ * The knight's impact (a prelude, before the move: started at the showing): the shockwave pushes the
+ * pieces away from the knight as its ring reaches them, and they hop when the knight lands. Only the
+ * pieces move, not the squares.
+ */
+export interface Impact {
+  kind: 'impact';
+  id: number;
+  /** The knight's move */
+  from: string;
+  to: string;
+  flipped: boolean;
+}
+
 /** How far each side slides along the cut, and apart across it, in squares */
 const SLICE_SLIDE = 0.2;
 const SLICE_GAP = 0.05;
 
 /** What the tiles animate */
-export type TileFx = Quake | Slice;
+export type TileFx = Quake | Slice | Impact;
 /** A tile animation before it is started (the id is given then) */
-export type TileFxSpec = Omit<Quake, 'id'> | Omit<Slice, 'id'>;
+export type TileFxSpec = Omit<Quake, 'id'> | Omit<Slice, 'id'> | Omit<Impact, 'id'>;
 
 export const QuakeContext = createContext<TileFx | null>(null);
 
@@ -225,6 +242,87 @@ function playSlice(tile: HTMLElement, fx: Slice, square: string, size: number): 
   };
 }
 
+/** The image of a square's piece (not react-chessboard's element, whose transform is its slide) */
+const pieceImage = (tile: HTMLElement) => tile.querySelector<HTMLElement | SVGElement>('[data-piece] > *');
+
+/** Starts a square's part in the knight's impact; times are from the showing */
+function playImpact(tile: HTMLElement, fx: Impact, square: string, size: number): () => void {
+  const animations: Animation[] = [];
+  const outer = tile.parentElement;
+  // A moving piece is drawn over the squares around it
+  const lift = () => outer && (outer.style.zIndex = '1');
+
+  // The wave: pushed away from the knight, tipped back, then a small rebound and still
+  const push = wavePush(fx.from, square, fx.flipped);
+  const before = pieceImage(tile);
+  if (push && before) {
+    const d = size * 0.14 * push.strength;
+    const tilt = 9 * push.strength * (push.x >= 0 ? 1 : -1);
+    const at = (k: number, r: number) =>
+      `translate(${(push.x * d * k).toFixed(1)}px, ${(push.y * d * k).toFixed(1)}px) rotate(${(tilt * r).toFixed(2)}deg)`;
+    lift();
+    animations.push(
+      before.animate(
+        [
+          { transform: at(0, 0), easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)' },
+          { offset: 0.18, transform: at(1, 1), easing: 'ease-in-out' },
+          { offset: 0.55, transform: at(-0.25, -0.35), easing: 'ease-in-out' },
+          { offset: 0.8, transform: at(0.08, 0.1) },
+          { transform: at(0, 0) },
+        ],
+        { duration: IMPACT_PUSH_MS, delay: IMPACT_WAVE_AT + push.delayMs }
+      )
+    );
+  }
+
+  // The landing (the knight dashes once the wave's pushes are over): the knight squashes a little, the
+  // others hop, later and lower farther away. The position has changed by then, so the piece is looked
+  // up at that moment
+  const knightSquash = () => {
+    const piece = pieceImage(tile);
+    if (!piece) return;
+    lift();
+    const at = { transformOrigin: '50% 90%' };
+    animations.push(
+      piece.animate(
+        [
+          { ...at, transform: 'scale(1, 1)', easing: 'ease-out' },
+          { ...at, offset: 0.3, transform: 'scale(1.1, 0.86)', easing: 'ease-in-out' },
+          { ...at, offset: 0.65, transform: 'scale(0.97, 1.04)' },
+          { ...at, transform: 'scale(1, 1)' },
+        ],
+        { duration: IMPACT_HOP_MS }
+      )
+    );
+  };
+  const pieceHop = () => {
+    const piece = pieceImage(tile);
+    if (!piece) return;
+    lift();
+    const hop = landingHop(fx.to, square);
+    const h = size * 0.16 * hop.strength;
+    animations.push(
+      piece.animate(
+        [
+          { transform: 'translateY(0px)', easing: 'cubic-bezier(0.2, 0.7, 0.4, 1)' },
+          { offset: 0.35, transform: `translateY(${-h}px)`, easing: 'cubic-bezier(0.6, 0, 0.8, 0.4)' },
+          { offset: 0.62, transform: 'translateY(0px)', easing: 'ease-out' },
+          { offset: 0.8, transform: `translateY(${-h * 0.22}px)`, easing: 'ease-in' },
+          { transform: 'translateY(0px)' },
+        ],
+        { duration: IMPACT_HOP_MS, delay: hop.delayMs }
+      )
+    );
+  };
+  const landing = setTimeout(square === fx.to ? knightSquash : pieceHop, landingMs(fx.from, fx.flipped));
+
+  return () => {
+    clearTimeout(landing);
+    animations.forEach((a) => a.cancel());
+    if (outer) outer.style.zIndex = '';
+  };
+}
+
 /**
  * A square as a tile (react-chessboard customSquare). Keep this component stable (defined at module
  * level): the tiles' animation comes in through QuakeContext.
@@ -240,7 +338,12 @@ export const QuakeSquare = forwardRef<HTMLDivElement, SquareProps>(function Quak
   useLayoutEffect(() => {
     const tile = tileRef.current;
     if (!fx || !tile?.animate) return;
-    const stop = fx.kind === 'quake' ? playQuake(tile, fx, square, size) : playSlice(tile, fx, square, size);
+    const stop =
+      fx.kind === 'quake'
+        ? playQuake(tile, fx, square, size)
+        : fx.kind === 'slice'
+          ? playSlice(tile, fx, square, size)
+          : playImpact(tile, fx, square, size);
     tile.dataset.fx = fx.kind; // for the E2E tests
     return () => {
       stop();

@@ -1,4 +1,5 @@
 import { BADGE_INTRO_MS, BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { DASH_SOUND_EARLY_MS, impactLeadMs, impactMs, IMPACT_MAX_LEAD_MS, IMPACT_MS } from './impact';
 import { QUAKE_MS, SLICE_MS, SLICE_STRIKE_AT } from '../components/QuakeBoard';
 import type { FxEffect, FxPack } from './types';
 
@@ -30,6 +31,33 @@ export const EFFECT_META: Record<string, FxEffect> = {
     durationMs: BOARD_ANIMATION_MS + BADGE_INTRO_MS,
     sounds: [{ cue: 'barrier', atMs: 0 }],
   },
+  // Before the move: the knight's eye, its burst, the impact frame, the shockwave, the dash
+  impact: {
+    id: 'impact',
+    label: 'fx.impact',
+    description: 'fx.impactText',
+    weight: 'major',
+    // A brilliant move's other big animation: not both
+    replaces: ['quake'],
+    // At the longest; per move, the knight dashes once the pieces the wave pushed are still
+    leadMs: IMPACT_MAX_LEAD_MS,
+    durationMs: IMPACT_MS,
+    sounds: [
+      { cue: 'impact', atMs: 0 },
+      { cue: 'dash', atMs: IMPACT_MAX_LEAD_MS - DASH_SOUND_EARLY_MS },
+    ],
+    timing: ({ from, flipped }) => {
+      const lead = impactLeadMs(from, flipped);
+      return {
+        leadMs: lead,
+        durationMs: impactMs(from, flipped),
+        sounds: [
+          { cue: 'impact', atMs: 0 },
+          { cue: 'dash', atMs: lead - DASH_SOUND_EARLY_MS },
+        ],
+      };
+    },
+  },
 };
 
 export const PACKS: Record<string, FxPack> = {
@@ -40,6 +68,7 @@ export const PACKS: Record<string, FxPack> = {
     rules: [
       { when: {}, effects: ['tint', 'badge'] },
       { when: { classes: ['brilliant'] }, effects: ['badge-intro', 'quake'] },
+      { when: { classes: ['brilliant'], pieces: ['n'] }, effects: ['impact'] },
       { when: { classes: ['only'] }, effects: ['badge-intro', 'iaido'] },
       { when: { classes: ['blunder'] }, effects: ['badge-intro', 'barrier'] },
     ],

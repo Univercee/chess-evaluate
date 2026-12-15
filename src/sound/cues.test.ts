@@ -65,7 +65,7 @@ describe('classCue', () => {
 describe('sounds of animations', () => {
   it('are known cues of big effects, and start while their animation runs', () => {
     const sounds = Object.values(EFFECT_META).flatMap((effect) => (effect.sounds ?? []).map((s) => ({ ...s, effect })));
-    expect(sounds.map((s) => s.cue).sort()).toEqual(['barrier', 'quake', 'slash']);
+    expect(sounds.map((s) => s.cue).sort()).toEqual(['barrier', 'dash', 'impact', 'quake', 'slash']);
     for (const { cue, atMs, effect } of sounds) {
       expect(CUES).toContain(cue);
       expect(atMs).toBeLessThan(effect.durationMs!);

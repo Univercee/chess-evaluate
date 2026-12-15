@@ -108,6 +108,7 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
     actions: move ? moveActions(move) : [],
     outcome: index === GAME.moves.length ? OUTCOME : undefined,
     settleMs: fx.settleMs,
+    leadMs: fx.leadMs,
   });
 
   useEffect(() => onClassShown?.(moveClass), [moveClass, onClassShown]);
@@ -151,7 +152,8 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
               <Chessboard
                 key={run}
                 id="showcase"
-                position={FENS[index]}
+                // During the move's prelude the position before it
+                position={FENS[fx.leading ? index - 1 : index]}
                 boardWidth={boardWidth}
                 animationDuration={BOARD_ANIMATION_MS}
                 arePiecesDraggable={false}

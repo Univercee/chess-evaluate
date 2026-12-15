@@ -131,11 +131,11 @@ test.describe('pages', () => {
 });
 
 test.describe('animations page', () => {
-  /** A demo card (its board mounts once it comes near the screen) */
-  const card = (page: Page, moveClass: string) => page.locator(`article[data-demo="${moveClass}"]`);
+  /** A demo card, by its effect (its board mounts once it comes near the screen) */
+  const card = (page: Page, effect: string) => page.locator(`article[data-demo="${effect}"]`);
   // first(): while the iaido cut runs, a tile it crosses is drawn as two clipped copies
-  const piece = (page: Page, moveClass: string, square: string, code: string) =>
-    page.locator(`[data-boardid="demo-${moveClass}"] [data-square="${square}"] [data-piece="${code}"]`).first();
+  const piece = (page: Page, effect: string, square: string, code: string) =>
+    page.locator(`[data-boardid="demo-${effect}"] [data-square="${square}"] [data-piece="${code}"]`).first();
 
   test('from the home page, each effect plays its move and goes back, one at a time', async ({ page }) => {
     await page.goto('/');
@@ -143,29 +143,48 @@ test.describe('animations page', () => {
     await expect(page).toHaveURL(/\/animations$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.animations.en.heading);
     // The animation's name is the card's heading, its move class under it
-    for (const [moveClass, name, label] of [
-      ['brilliant', 'Earthshake', 'Brilliant'],
-      ['only', 'Iaido', 'Only move'],
-      ['blunder', 'Sealing barrier', 'Blunder'],
+    for (const [effect, name, label] of [
+      ['quake', 'Earthshake', 'Brilliant'],
+      ['impact', 'Impact', 'Brilliant'],
+      ['iaido', 'Iaido', 'Only move'],
+      ['barrier', 'Sealing barrier', 'Blunder'],
     ]) {
-      await expect(card(page, moveClass).getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
-      await expect(card(page, moveClass).getByText(label, { exact: true })).toBeVisible();
+      await expect(card(page, effect).getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+      await expect(card(page, effect).getByText(label, { exact: true })).toBeVisible();
     }
+    // The pieces each one is played for: the knight has the impact, the others the earthshake
+    const pieces = (effect: string) => card(page, effect).getByRole('list', { name: 'Pieces' }).getByRole('img');
+    await expect(pieces('impact')).toHaveCount(1);
+    await expect(pieces('impact').first()).toHaveAccessibleName('Knight');
+    await expect(pieces('quake')).toHaveCount(5);
+    await expect(card(page, 'quake').getByRole('img', { name: 'Knight', exact: true })).toHaveCount(0);
+    await expect(pieces('iaido')).toHaveCount(6);
 
-    // 5.Nxe5: the knight goes from f3 to e5, then the board goes back to the position before
-    await card(page, 'brilliant').scrollIntoViewIfNeeded();
-    await expect(piece(page, 'brilliant', 'f3', 'wN')).toBeVisible();
-    await card(page, 'brilliant').getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(piece(page, 'brilliant', 'e5', 'wN')).toBeVisible({ timeout: 5000 });
-    await expect(piece(page, 'brilliant', 'f3', 'wN')).toBeVisible({ timeout: 10_000 });
-    await expect(card(page, 'brilliant').getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+    // 5.Nxe5: the knight goes from f3 to e5 at once, then the board goes back to the position before
+    await card(page, 'quake').scrollIntoViewIfNeeded();
+    await expect(piece(page, 'quake', 'f3', 'wN')).toBeVisible();
+    await card(page, 'quake').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(piece(page, 'quake', 'e5', 'wN')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[data-fx="impact"]')).toHaveCount(0);
+    await expect(card(page, 'quake').locator('[data-fx="quake"]').first()).toBeAttached();
+    await expect(piece(page, 'quake', 'f3', 'wN')).toBeVisible({ timeout: 10_000 });
+    await expect(card(page, 'quake').getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+
+    // The impact: the knight waits on f3 through its prelude, then dashes to e5
+    await card(page, 'impact').getByRole('button', { name: 'Play', exact: true }).click();
+    // Its overlay, and the tiles pushing the pieces
+    await expect(card(page, 'impact').locator('[data-fx="impact"]').first()).toBeAttached();
+    await expect(card(page, 'impact').locator('[data-fx="quake"]')).toHaveCount(0);
+    await expect(piece(page, 'impact', 'f3', 'wN')).toBeVisible();
+    await expect(piece(page, 'impact', 'e5', 'wN')).toBeVisible({ timeout: 5000 });
+    await expect(piece(page, 'impact', 'f3', 'wN')).toBeVisible({ timeout: 10_000 });
 
     // Starting another card puts the playing one back: 5...Bxd1 while 6.Bxf7+ plays
-    await card(page, 'only').getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(piece(page, 'only', 'f7', 'wB')).toBeVisible({ timeout: 5000 });
-    await card(page, 'blunder').getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(piece(page, 'blunder', 'd1', 'bB')).toBeVisible({ timeout: 5000 });
-    await expect(piece(page, 'only', 'c4', 'wB')).toBeVisible();
+    await card(page, 'iaido').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(piece(page, 'iaido', 'f7', 'wB')).toBeVisible({ timeout: 5000 });
+    await card(page, 'barrier').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(piece(page, 'barrier', 'd1', 'bB')).toBeVisible({ timeout: 5000 });
+    await expect(piece(page, 'iaido', 'c4', 'wB')).toBeVisible();
   });
 
   test('is in the footer', async ({ page }) => {
@@ -173,7 +192,7 @@ test.describe('animations page', () => {
     await page.getByRole('navigation', { name: 'Разделы сайта' }).getByRole('link', { name: 'Анимации' }).click();
     await expect(page).toHaveURL(/\/animations\?lang=ru$/);
     await expect(page).toHaveTitle(seo.pages.animations.ru.title);
-    await expect(card(page, 'only').getByRole('button', { name: 'Показать' })).toBeVisible();
+    await expect(card(page, 'iaido').getByRole('button', { name: 'Показать' })).toBeVisible();
   });
 });
 
@@ -263,9 +282,10 @@ test.describe('move effects', () => {
     await paste(page, 'PGN', OPERA_PGN);
     await page.getByRole('button', { name: 'Start game review' }).click();
     await expect(page.getByText('Accuracy', { exact: true })).toBeVisible({ timeout: 200_000 });
-    const quaking = page.locator('[data-fx="quake"]');
+    // 10.Nxb5 is a knight's brilliant move: the impact (in place of the earthshake)
+    const quaking = page.locator('[data-fx="impact"]');
 
-    // Quick steps to move 18 (light): then a single step forward onto 10.Nxb5 (brilliant) shakes the board
+    // Quick steps to move 18 (light): then a single step forward onto 10.Nxb5 (brilliant) plays the impact
     for (let i = 0; i < 18; i++) await page.getByRole('button', { name: 'Next move' }).click();
     await expect(quaking).toHaveCount(0);
     await page.waitForTimeout(500);
@@ -543,16 +563,17 @@ test.describe('sound', () => {
     await sound.click();
     await expect(sound).toHaveAttribute('aria-pressed', 'true');
     await page.waitForTimeout(2500);
-    // 5.Nxe5, the brilliant queen sacrifice (a capture), then 5...Bxd1, the blunder (a capture too)
+    // 5.Nxe5, the brilliant queen sacrifice (a capture, by a knight: the impact, no earthshake), then
+    // 5...Bxd1, the blunder (a capture too)
     while ((await page.getByText('5. Nxe5', { exact: true }).count()) === 0) {
       await taken(page);
       await next.click();
       await page.waitForTimeout(400);
     }
-    expect((await taken(page)).sort()).toEqual(['brilliant', 'capture', 'quake']);
+    expect((await taken(page)).sort()).toEqual(['brilliant', 'capture', 'dash', 'impact']);
     await next.click();
     await page.waitForTimeout(400);
-    // The quake's wave ended with its move; the blunder brings its own
+    // The impact ended with its move; the blunder brings its own
     expect((await taken(page)).sort()).toEqual(['barrier', 'blunder', 'capture']);
     // Nothing more once the effects are over
     await page.waitForTimeout(300);

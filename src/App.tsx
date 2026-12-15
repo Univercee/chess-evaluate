@@ -325,6 +325,7 @@ function App({ hidden = false }: AppProps) {
     actions: lastMove ? moveActions(lastMove) : [],
     outcome,
     settleMs: moveFx.settleMs,
+    leadMs: moveFx.leadMs,
     dropped,
   });
 
@@ -346,11 +347,13 @@ function App({ hidden = false }: AppProps) {
   const onPieceDragEnd = useStableCallback(tapMove.onPieceDragEnd);
   const onGameLoad = useStableCallback(handleGameLoad);
   const hasGame = !!importedGame;
+  // During the move's prelude the board still shows the position before it
+  const boardFen = moveFx.leading && lastGameMove ? lastGameMove.move.before : fen;
   const chessboard = useMemo(
     () => (
       <Chessboard
         // Empty board until a game is imported
-        position={hasGame ? fen : EMPTY_POSITION}
+        position={hasGame ? boardFen : EMPTY_POSITION}
         animationDuration={BOARD_ANIMATION_MS}
         boardWidth={boardWidth}
         boardOrientation={boardFlipped ? 'black' : 'white'}
@@ -360,7 +363,7 @@ function App({ hidden = false }: AppProps) {
         onPieceDragBegin={onPieceDragBegin}
         onPieceDragEnd={onPieceDragEnd}
         // Nothing to move until a game is imported (playing is on the Play screen)
-        arePiecesDraggable={hasGame}
+        arePiecesDraggable={hasGame && !moveFx.leading}
         customSquareStyles={squareStyles}
         // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
         customSquare={QuakeSquare as any}
@@ -368,7 +371,7 @@ function App({ hidden = false }: AppProps) {
         customBoardStyle={BOARD_STYLE}
       />
     ),
-    [hasGame, fen, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd]
+    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd]
   );
 
   const board = (

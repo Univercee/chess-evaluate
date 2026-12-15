@@ -1,5 +1,6 @@
 import { BlunderCube } from '../components/BlunderCube';
 import { IaidoSlash } from '../components/IaidoSlash';
+import { KnightImpact } from '../components/KnightImpact';
 import { MoveBadge, MoveBadgeIntro } from '../components/BoardMoveBadge';
 import { MOVE_CLASS_META } from '../components/MoveClassBadge';
 import { EFFECT_META, PACKS } from './packs';
@@ -56,5 +57,11 @@ export const EFFECTS: Record<string, FxEffect> = {
   barrier: {
     ...EFFECT_META.barrier,
     overlay: ({ boardWidth }) => <BlunderCube size={boardWidth} />,
+  },
+  // A brilliant knight move, before it is played: the knight's eye, an impact frame, a shockwave, the dash
+  impact: {
+    ...EFFECT_META.impact,
+    tiles: ({ from, to, flipped }) => ({ kind: 'impact', from, to, flipped }),
+    overlay: ({ from, to, boardWidth, flipped }) => <KnightImpact from={from} to={to} boardWidth={boardWidth} flipped={flipped} />,
   },
 };

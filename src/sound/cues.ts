@@ -22,6 +22,8 @@ export const CUES = [
   'quake',
   'slash',
   'barrier',
+  'impact',
+  'dash',
 ] as const;
 export type Cue = (typeof CUES)[number];
 
