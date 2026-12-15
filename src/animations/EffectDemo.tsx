@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Play } from 'lucide-react';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
+import { PieceIcon } from '../components/PieceIcon';
+import { effectPieces } from './demos';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from '../components/QuakeBoard';
 import { moveActions, moveFxContext } from '../fx/context';
-import { EFFECT_META } from '../fx/packs';
+import { EFFECT_META, PACKS } from '../fx/packs';
+import { matchingEffectIds } from '../fx/resolve';
 import type { FxSettings } from '../fx/prefs';
 import { useMoveFx } from '../fx/useMoveFx';
 import { t, useLanguage } from '../i18n';
@@ -18,6 +21,8 @@ import { useMoveSound } from '../sound/useMoveSound';
 /** The move's final position stays this long after its effects, then the board goes back */
 const HOLD_MS = 1200;
 const NO_ARROWS: [] = [];
+/** The pieces' faint glow next to the card's name */
+const PIECE_GLOW = { filter: 'drop-shadow(0 0 3px rgba(255, 255, 255, 0.28))' };
 const BOARD_STYLE = { background: QUAKE_BOARD_BACKGROUND };
 /** The page shows every effect of the classic pack, whatever the visitor chose in the settings */
 const SHOW_ALL: Partial<FxSettings> = { level: 'all', pack: 'classic', disabled: [] };
@@ -26,6 +31,8 @@ export interface EffectDemoProps {
   moveClass: MoveClass;
   /** The effect's id in EFFECT_META: its name and description */
   effect: string;
+  /** The pack's effects this card leaves out */
+  without?: string[];
   /** This card is the one playing (one at a time) */
   active: boolean;
   onStart: () => void;
@@ -39,7 +46,7 @@ export interface EffectDemoProps {
  * mate), and Play makes the move with its effects and sounds, as the review shows them, then goes back.
  * The board mounts once the card comes near the screen.
  */
-export function EffectDemo({ moveClass, effect, active, onStart, onDone, sound }: EffectDemoProps) {
+export function EffectDemo({ moveClass, effect, without, active, onStart, onDone, sound }: EffectDemoProps) {
   useLanguage();
   const frameRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
@@ -54,6 +61,7 @@ export function EffectDemo({ moveClass, effect, active, onStart, onDone, sound }
   const move = GAME.moves[moveIndex];
   const index = isAfter ? moveIndex + 1 : moveIndex;
   const meta = EFFECT_META[effect];
+  const pieces = useMemo(() => effectPieces(moveClass, effect), [moveClass, effect]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -72,9 +80,9 @@ export function EffectDemo({ moveClass, effect, active, onStart, onDone, sound }
   const fx = useMoveFx(
     isShown && boardWidth > 0 ? moveFxContext(move, moveClass, { boardWidth, flipped: false, runKey: String(run), intensity: 'full' }) : null,
     active && sound,
-    SHOW_ALL
+    without ? { ...SHOW_ALL, disabled: without } : SHOW_ALL
   );
-  useMoveSound({ game: String(reset), ply: index, fen: FENS[index], active: active && sound, actions: moveActions(move), settleMs: fx.settleMs });
+  useMoveSound({ game: String(reset), ply: index, fen: FENS[index], active: active && sound, actions: moveActions(move), settleMs: fx.settleMs, leadMs: fx.leadMs });
 
   // Back to the position before the move once everything is over, or when another card starts
   useEffect(() => {
@@ -101,7 +109,10 @@ export function EffectDemo({ moveClass, effect, active, onStart, onDone, sound }
     if (sound) {
       // The first click on the page makes the sounds: wait for this move's, so it is heard whole
       setIsLoading(true);
-      const cues = [moveCue(moveActions(move)), classCue(moveClass, 'full'), ...(meta.sounds ?? []).map((s) => s.cue)];
+      // The sounds of every effect the card plays (its own and the pack's others for this move)
+      const effects = matchingEffectIds(PACKS.classic, moveFxContext(move, moveClass, { boardWidth, flipped: false, runKey: '', intensity: 'full' }));
+      const sounds = effects.filter((id) => !without?.includes(id)).flatMap((id) => (EFFECT_META[id]?.sounds ?? []).map((s) => s.cue));
+      const cues = [moveCue(moveActions(move)), classCue(moveClass, 'full'), ...sounds];
       await whenReady(cues.filter((cue) => cue !== null));
       setIsLoading(false);
     }
@@ -113,7 +124,7 @@ export function EffectDemo({ moveClass, effect, active, onStart, onDone, sound }
   const isBusy = isLoading || isShown;
 
   return (
-    <article data-demo={moveClass} className="bg-gray-800/70 border border-gray-700/60 rounded-xl flex flex-col gap-5">
+    <article data-demo={effect} className="bg-gray-800/70 border border-gray-700/60 rounded-xl flex flex-col gap-5">
       {/* The board spans the card edge to edge, at its top; the blunder's barrier rises past it,
           over the card's top and right edges */}
       <div className="w-full">
@@ -124,8 +135,9 @@ export function EffectDemo({ moveClass, effect, active, onStart, onDone, sound }
               <QuakeContext.Provider value={fx.tiles}>
                 <Chessboard
                   key={reset}
-                  id={`demo-${moveClass}`}
-                  position={FENS[index]}
+                  id={`demo-${effect}`}
+                  // During the move's prelude the position before it
+                  position={FENS[fx.leading ? moveIndex : index]}
                   boardWidth={boardWidth}
                   animationDuration={BOARD_ANIMATION_MS}
                   arePiecesDraggable={false}
@@ -145,7 +157,20 @@ export function EffectDemo({ moveClass, effect, active, onStart, onDone, sound }
       <div className="flex-1 flex flex-col gap-3 px-5 pb-5">
         {/* The animation's name (the same in every language), then the class of move it plays for */}
         <div>
-          <h2 className="text-2xl font-display font-bold tracking-wide text-white">{t(meta.label)}</h2>
+          {/* The name, and at the right edge the pieces whose moves of that class get it (named for screen
+              readers), level with its first line: a long name wraps in the room left, the pieces stay put */}
+          <div className="flex items-start gap-3">
+            <h2 className="min-w-0 flex-1 break-words text-2xl font-display font-bold tracking-wide text-white">{t(meta.label)}</h2>
+            <ul className="mt-[3px] flex shrink-0 items-center" aria-label={t('animations.pieces')}>
+              {/* Close together, overlapping a little, each with a faint white glow (a still filter:
+                  nothing here animates) */}
+              {pieces.map((piece) => (
+                <li key={piece} className="-ml-1.5 first:ml-0">
+                  <PieceIcon piece={piece} size={26} style={PIECE_GLOW} />
+                </li>
+              ))}
+            </ul>
+          </div>
           <p className="mt-1.5 flex items-center gap-2 text-sm font-semibold" style={{ color: moveClassTextColor(moveClass) }}>
             <MoveClassBadge moveClass={moveClass} size={20} animated={isShown} />
             {t(MOVE_CLASS_META[moveClass].label)}

@@ -54,6 +54,14 @@ export interface FxEffect {
   replaces?: string[];
   /** How long it runs from the move (ms); the home page's player waits for it */
   durationMs?: number;
+  /**
+   * A prelude (ms): it plays before the move, while the board still shows the position before it, then
+   * the piece moves; every other effect, and the move's own sound, waits that long. Its own layers,
+   * sounds and duration are timed from the showing. Only when it applies from the showing's start.
+   */
+  leadMs?: number;
+  /** Timings that depend on the move (they replace leadMs, durationMs, sounds for it) */
+  timing?: (ctx: MoveFxContext) => Partial<Pick<FxEffect, 'leadMs' | 'durationMs' | 'sounds'>>;
   /** The animation's own sounds, started `atMs` after the move (src/sound/). A class's sound isn't here: see classCue */
   sounds?: { cue: Cue; atMs: number }[];
   squareStyles?: (ctx: MoveFxContext) => Record<string, CSSProperties>;

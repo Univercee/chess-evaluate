@@ -258,6 +258,37 @@ const RECIPES: Record<Cue, Recipe> = {
       s.swell(330, 0.15, 0.16, 0.72, 1.2);
     },
   },
+  // The knight's impact, before the move (KnightImpact; times follow IMPACT_* in boardConfig.ts): the
+  // eye's rising "kiiin", its small burst (0.26 s), the impact frame's hard hit with a ring for the red
+  // cross (0.33, 0.4) and the shockwave's rush (0.66); the dash and the move's knock are their own
+  impact: {
+    length: 1.15,
+    peak: 0.5,
+    draw: (s) => {
+      // The eye: two close high pitches beating, sliding up
+      s.noise(0, 0.12, 2500, 0.15, { to: 8000, q: 1.2, attack: 0.05 });
+      s.tone(0.02, 0.3, 2900, 0.14, { to: 3520, attack: 0.08 });
+      s.tone(0.02, 0.3, 2915, 0.12, { to: 3537, attack: 0.08 });
+      // The burst: a short pop
+      s.noise(0.26, 0.16, 2600, 0.45, { to: 400, type: 'lowpass', attack: 0.003 });
+      s.tone(0.26, 0.14, 220, 0.35, { to: 80, attack: 0.003 });
+      // The impact frame: a heavy, dry hit, a crack on top, and the cross's ring
+      s.tone(0.33, 0.5, 95, 1, { to: 34, attack: 0.002 });
+      s.noise(0.33, 0.05, 3200, 0.7, { q: 0.8, attack: 0.001 });
+      s.knock(0.33, 0.55, 1.4);
+      s.bell(0.4, 0.45, 2637, 0.12);
+      s.bell(0.42, 0.4, 3951, 0.07);
+      // The shockwave: a rush rising and falling, with a low swell under it
+      s.noise(0.66, 0.42, 300, 0.55, { to: 2600, q: 0.7, attack: 0.12 });
+      s.tone(0.66, 0.4, 60, 0.4, { to: 40, attack: 0.06 });
+    },
+  },
+  // The knight's dash after its impact (when depends on the move: impactLeadMs), a quick high swish
+  dash: {
+    length: 0.2,
+    peak: 0.3,
+    draw: (s) => s.noise(0, 0.18, 1800, 0.45, { to: 7000, q: 1.4, attack: 0.06 }),
+  },
 };
 
 /** One recorded hit. `rate`: higher and shorter above 1 */

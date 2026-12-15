@@ -5,6 +5,8 @@ import { moveActions, moveFxContext } from './context';
 import { FAST_STEP_MS, navigationIntensity } from './navigation';
 import { EFFECT_META as EFFECTS, PACKS } from './packs';
 import { matchingEffectIds, packEffectIds, resolveEffects, ruleMatches } from './resolve';
+import { BOARD_ANIMATION_MS, IMPACT_LEAD_MS, IMPACT_PUSH_MS, IMPACT_WAVE_AT } from '../components/boardConfig';
+import { DASH_SOUND_EARLY_MS, IMPACT_MAX_LEAD_MS, IMPACT_MS, impactLeadMs, impactMs, landingHop, landingMs, WAVE_MS, waveReachMs, wavePush } from './impact';
 import { displayCell, movedPieceSquares, sliceLine, sliceSegment, tileParts } from './slice';
 import type { FxPack, FxPrefs, MoveFxContext } from './types';
 
@@ -61,6 +63,15 @@ describe('the classic pack', () => {
     ['mistake', ['tint', 'badge']],
   ] as const)('%s → %j', (moveClass, expected) => {
     expect(shown(classic, ctx({ moveClass }))).toEqual(expected);
+  });
+
+  it('a brilliant knight move has the impact, a prelude before the move, in place of the earthshake', () => {
+    expect(shown(classic, ctx({ moveClass: 'brilliant', piece: 'n' }))).toEqual(['tint', 'badge-intro', 'impact']);
+    expect(shown(classic, ctx({ moveClass: 'brilliant', piece: 'n' }), prefs({ disabled: ['impact'] }))).toEqual(['tint', 'badge-intro', 'quake']);
+    expect(EFFECTS.impact.leadMs).toBeGreaterThan(0);
+    expect(EFFECTS.impact.durationMs).toBeGreaterThan(EFFECTS.impact.leadMs!);
+    expect(shown(classic, ctx({ moveClass: 'only', piece: 'n' }))).toEqual(['tint', 'badge-intro', 'iaido']);
+    expect(shown(classic, ctx({ moveClass: 'brilliant', piece: 'n', intensity: 'light' }))).toEqual(['tint', 'badge']);
   });
 
   it('the intro stands in for the corner badge, which comes back when the intro is off', () => {
@@ -192,5 +203,58 @@ describe('the iaido cut (slice.ts)', () => {
     expect(movedPieceSquares('d8', false)).toEqual(['d8']);
     expect(movedPieceSquares('c1', true)).toEqual(['c1', 'd1']);
     expect(movedPieceSquares('g8', true)).toEqual(['g8', 'f8']);
+  });
+});
+
+describe('the impact\'s pieces', () => {
+  it('the shockwave reaches nearer pieces first, and never the knight', () => {
+    expect(wavePush('f3', 'f3', false)).toBeNull();
+    const near = wavePush('f3', 'g3', false)!;
+    const far = wavePush('f3', 'a8', false)!;
+    expect(near.delayMs).toBeLessThan(far.delayMs);
+    expect(near.strength).toBeGreaterThan(far.strength);
+    expect(far.delayMs).toBeLessThanOrEqual(WAVE_MS);
+    // Away from the knight, as displayed: g3 is to its right, or to its left on a flipped board
+    expect(near.x).toBeCloseTo(1);
+    expect(wavePush('f3', 'g3', true)!.x).toBeCloseTo(-1);
+    expect(wavePush('f3', 'f8', false)!.y).toBeCloseTo(-1);
+  });
+
+  it('the ring is timed by its easing', () => {
+    expect(waveReachMs(0)).toBe(0);
+    const times = [1, 2, 4, 6, 9].map((d) => waveReachMs(d)!);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(waveReachMs(100)).toBeNull();
+  });
+
+  it('pieces hop later and lower farther from the landing square', () => {
+    const near = landingHop('e5', 'e6');
+    const far = landingHop('e5', 'a1');
+    expect(near.delayMs).toBeLessThan(far.delayMs);
+    expect(near.strength).toBeGreaterThan(far.strength);
+  });
+});
+
+describe('the impact\'s dash', () => {
+  it('waits for the last push of the wave to end; the pieces hop as the knight lands', () => {
+    for (const from of ['f3', 'a1', 'd4', 'h8']) {
+      const lead = impactLeadMs(from, false);
+      expect(lead).toBeGreaterThanOrEqual(IMPACT_LEAD_MS);
+      expect(lead).toBeLessThanOrEqual(IMPACT_MAX_LEAD_MS);
+      for (const square of ['a1', 'a8', 'h1', 'h8', 'e4', 'b7']) {
+        const push = wavePush(from, square, false);
+        if (push) expect(lead).toBeGreaterThanOrEqual(IMPACT_WAVE_AT + push.delayMs + IMPACT_PUSH_MS);
+      }
+      expect(landingMs(from, false)).toBe(lead + BOARD_ANIMATION_MS);
+      expect(impactMs(from, false)).toBeLessThanOrEqual(IMPACT_MS);
+    }
+    // A knight in the middle dashes sooner than one in a corner
+    expect(impactLeadMs('d4', false)).toBeLessThan(impactLeadMs('a1', false));
+  });
+
+  it('the effect takes the move\'s timings, the dash heard as the knight goes', () => {
+    const timing = EFFECTS.impact.timing!(ctx({ from: 'f3', to: 'e5', piece: 'n', moveClass: 'brilliant' }));
+    expect(timing.leadMs).toBe(impactLeadMs('f3', false));
+    expect(timing.sounds?.find((s) => s.cue === 'dash')?.atMs).toBe(impactLeadMs('f3', false) - DASH_SOUND_EARLY_MS);
   });
 });

@@ -4,7 +4,6 @@ import { AnalyzeCta } from '../components/AnalyzeCta';
 import { SeoBlocks } from '../components/SeoContent';
 import { getLanguage, t, useLanguage } from '../i18n';
 import { setMotionChoice, useMotion } from '../motion';
-import type { MoveClass } from '../review/classify';
 import { getSeoTexts } from '../seo';
 import { parseSeoText, SeoBlock } from '../seoText';
 import { useSoundSettings } from '../sound/prefs';
@@ -25,7 +24,7 @@ function splitLead(blocks: SeoBlock[]) {
  */
 export function AnimationsScreen() {
   useLanguage();
-  const [playing, setPlaying] = useState<MoveClass | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
   const { soundOn } = useSoundSettings();
   const motion = useMotion();
   const stop = useCallback(() => setPlaying(null), []);
@@ -53,13 +52,14 @@ export function AnimationsScreen() {
 
       {/* One column on phones, two on tablets, three on desktops */}
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {DEMOS.map(({ moveClass, effect }) => (
+        {DEMOS.map(({ moveClass, effect, without }) => (
           <EffectDemo
-            key={moveClass}
+            key={effect}
             moveClass={moveClass}
             effect={effect}
-            active={playing === moveClass}
-            onStart={() => setPlaying(moveClass)}
+            without={without}
+            active={playing === effect}
+            onStart={() => setPlaying(effect)}
             onDone={stop}
             sound={soundOn}
           />

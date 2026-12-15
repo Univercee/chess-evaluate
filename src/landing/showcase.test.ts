@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EFFECT_META, PACKS } from '../fx/packs';
-import { DEMOS } from '../animations/demos';
+import { DEMOS, effectPieces } from '../animations/demos';
 import { FENS, GAME, firstMoveOf } from './showcase';
 
 describe('the showcase game', () => {
@@ -24,5 +24,14 @@ describe('the animations page', () => {
       expect(EFFECT_META[effect]).toBeDefined();
       expect(PACKS.classic.rules.some((rule) => rule.when.classes?.includes(moveClass) && rule.effects.includes(effect))).toBe(true);
     }
+  });
+
+  it('names the pieces each effect is played for', () => {
+    expect(effectPieces('brilliant', 'quake')).toEqual(['p', 'b', 'r', 'q', 'k']);
+    expect(effectPieces('brilliant', 'impact')).toEqual(['n']);
+    expect(effectPieces('only', 'iaido')).toEqual(['p', 'n', 'b', 'r', 'q', 'k']);
+    expect(effectPieces('blunder', 'barrier')).toEqual(['p', 'n', 'b', 'r', 'q', 'k']);
+    // Every card has at least one
+    for (const { moveClass, effect } of DEMOS) expect(effectPieces(moveClass, effect).length).toBeGreaterThan(0);
   });
 });

@@ -14,12 +14,14 @@ interface MoveSoundOptions extends ShownPosition {
   outcome?: GameOutcome;
   /** When the move's own effects and sounds are over (useMoveFx): the end of the game waits for them */
   settleMs?: number;
+  /** The move's prelude (useMoveFx): the piece moves, and sounds, after it */
+  leadMs?: number;
   /** Set by the board's drop handler: a dragged piece is already there, so it sounds at once */
   dropped?: MutableRefObject<boolean>;
 }
 
 /** The sounds of a board: its moves and the end of its game. Keeps no state, so it never re-renders */
-export function useMoveSound({ game, ply, fen, active, actions, outcome, settleMs = 0, dropped }: MoveSoundOptions) {
+export function useMoveSound({ game, ply, fen, active, actions, outcome, settleMs = 0, leadMs = 0, dropped }: MoveSoundOptions) {
   useEffect(() => {
     if (!active) return;
     const unlisten = listen();
@@ -39,7 +41,7 @@ export function useMoveSound({ game, ply, fen, active, actions, outcome, settleM
     if (dropped) dropped.current = false;
     if (!sound || !active) return;
     const now = performance.now();
-    const delayMs = wasDropped ? 0 : BOARD_ANIMATION_MS;
+    const delayMs = wasDropped ? 0 : leadMs + BOARD_ANIMATION_MS;
     if (now - lastAt.current >= MIN_MOVE_GAP_MS) {
       lastAt.current = now;
       play(sound.cue, { delayMs, volume: sound.volume });

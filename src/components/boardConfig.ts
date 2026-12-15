@@ -13,3 +13,21 @@ export const BOARD_ANIMATION_MS = 120;
  */
 export const BADGE_INTRO_MS = 1100;
 export const BADGE_INTRO_MOVE = 0.55;
+
+/**
+ * The knight's impact (KnightImpact, keyframes ik-* in index.css; a brilliant knight move), a prelude
+ * played before the move while the board still shows the position before it: the knight's eye lights up
+ * red and bursts, an ink "impact frame" flashes over the board with a red cross on the eye, a shockwave
+ * runs out from the knight, then the knight dashes to its square (the board's own slide). Times in ms
+ * from the showing. The knight dashes at IMPACT_LEAD_MS at the earliest, later when the pieces the wave
+ * pushed take longer to settle (src/fx/impact.ts: impactLeadMs); everything else of the move waits for it.
+ */
+export const IMPACT_BURST_AT = 260;
+export const IMPACT_FRAME_AT = 330;
+export const IMPACT_FRAME_MS = 260;
+export const IMPACT_FLARE_AT = 400;
+export const IMPACT_WAVE_AT = 660;
+export const IMPACT_LEAD_MS = 840;
+/** A piece pushed by the shockwave, and the pieces' hop when the knight lands (QuakeBoard) */
+export const IMPACT_PUSH_MS = 460;
+export const IMPACT_HOP_MS = 380;
