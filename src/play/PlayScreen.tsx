@@ -50,7 +50,10 @@ import { useMoveSound } from '../sound/useMoveSound';
 /** The bot never answers faster than this, so its move is visible as a reply */
 const MIN_BOT_DELAY_MS = 400;
 
-const BOARD_STYLE = { borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)' };
+const BOARD_STYLE = {
+  borderRadius: '4px',
+  boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+};
 
 /** Time left (ms) right now, for a clock that had `left` when it started running at `since` */
 const timeLeft = (left: number, since: number | null) => Math.max(0, left - (since === null ? 0 : Date.now() - since));
@@ -301,7 +304,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   // The board re-renders only when something on it changes (not with hints or settings): its
   // handlers are stable and the arrow is drawn apart
   const onDrop = useStableCallback((from: string, to: string) => {
-    dropped.current = onPieceDrop(from, to);
+    dropped.current = tapMove.onPieceDrop(from, to);
     return dropped.current;
   });
   const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick(square));
@@ -402,12 +405,13 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
         onSquareClick={onSquareClick}
         onPieceDragBegin={onPieceDragBegin}
         onPieceDragEnd={onPieceDragEnd}
+        isDraggablePiece={tapMove.isDraggablePiece}
         customSquareStyles={tapMove.squareStyles}
         arePiecesDraggable={!isOver}
         customBoardStyle={BOARD_STYLE}
       />
     ),
-    [fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd]
+    [fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
   );
 
   const renderPlayer = (player: PlayerInfo) => (

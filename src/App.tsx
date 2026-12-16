@@ -339,7 +339,7 @@ function App({ hidden = false }: AppProps) {
   // rendering 64 squares each time dropped frames of the effects on phones. So its handlers are
   // stable, and the arrows are drawn apart (BoardArrows).
   const onPieceDrop = useStableCallback((from: string, to: string) => {
-    dropped.current = makeVariationMove(from, to);
+    dropped.current = tapMove.onPieceDrop(from, to);
     return dropped.current;
   });
   const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick(square));
@@ -362,6 +362,7 @@ function App({ hidden = false }: AppProps) {
         onSquareClick={onSquareClick}
         onPieceDragBegin={onPieceDragBegin}
         onPieceDragEnd={onPieceDragEnd}
+        isDraggablePiece={tapMove.isDraggablePiece}
         // Nothing to move until a game is imported (playing is on the Play screen)
         arePiecesDraggable={hasGame && !moveFx.leading}
         customSquareStyles={squareStyles}
@@ -371,7 +372,7 @@ function App({ hidden = false }: AppProps) {
         customBoardStyle={BOARD_STYLE}
       />
     ),
-    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd]
+    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
   );
 
   const board = (
