@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
-import { Play } from 'lucide-react';
+import { Check, Play } from 'lucide-react';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
 import type { PieceSymbol } from 'chess.js';
@@ -137,8 +137,11 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
 
   const filterState = filterPiece ? pieces.find((entry) => entry.piece === filterPiece) : undefined;
   const usedForAll = pieces.every((entry) => entry.state === 'used');
-  const secondary =
-    'inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-sm transition-colors disabled:opacity-50 disabled:hover:bg-gray-700 disabled:cursor-not-allowed';
+  /** A choice toggle: equal width, its label centered and wrapping the same way on every card */
+  const toggle = (pressed: boolean) =>
+    `w-full inline-flex items-center justify-center gap-1.5 min-h-10 px-2 py-1.5 rounded-lg border text-sm leading-tight text-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+      pressed ? 'border-glow bg-gray-700 text-white' : 'border-gray-600 text-gray-200 enabled:hover:bg-gray-700'
+    }`;
 
   const moveLabel = `${Math.floor(moveIndex / 2) + 1}.${moveIndex % 2 === 1 ? '..' : ''} ${move.san}`;
   const isBusy = isLoading || isShown;
@@ -200,36 +203,44 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
         <p className="text-xs text-gray-500">
           <span className="font-mono text-gray-300">{moveLabel}</span> · {t('animations.example')}
         </p>
-        <div className="mt-auto pt-1 flex flex-col items-start gap-2">
+        {/* The same layout on every card and in every language: Play across the card, then two toggles
+            of equal width whose labels don't change with their state (pressed: it plays there) */}
+        <div className="mt-auto pt-1 flex flex-col gap-2">
           <button
             onClick={start}
             disabled={isBusy}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-steel-blue hover:bg-steel-blue-dark text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:hover:bg-steel-blue"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 rounded-lg bg-steel-blue hover:bg-steel-blue-dark text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:hover:bg-steel-blue"
           >
             <Play className="w-4 h-4" aria-hidden />
             {t('animations.play')}
           </button>
           {/* Which moves get it: the piece from the filter, or every piece it can play for */}
-          <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => filterState && onChoose([filterState.piece], filterState.state === 'used')}
-            disabled={!filterState}
-            title={filterState ? undefined : t('animations.chooseHint')}
-            className={secondary}
-          >
-            {!filterState
-              ? t('animations.choose')
-              : t(filterState.state === 'used' ? 'animations.removeFor' : 'animations.chooseFor').replace('{piece}', pieceFor(filterState.piece))}
-          </button>
-          <button
-            onClick={() => onChoose(
-              pieces.map((entry) => entry.piece),
-              usedForAll
-            )}
-            className={secondary}
-          >
-            {t(usedForAll ? 'animations.removeAll' : 'animations.chooseAll')}
-          </button>
+          <p className="mt-1 text-xs text-gray-400" id={`use-${effect}`}>
+            {t('animations.useIn')}
+          </p>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby={`use-${effect}`}>
+            <button
+              onClick={() => filterState && onChoose([filterState.piece], filterState.state === 'used')}
+              disabled={!filterState}
+              aria-pressed={filterState?.state === 'used'}
+              title={!filterState ? t('animations.chooseHint') : filterState.state === 'used' ? t('animations.pressedHint') : undefined}
+              className={toggle(filterState?.state === 'used')}
+            >
+              {filterState?.state === 'used' && <Check className="w-4 h-4 shrink-0" aria-hidden />}
+              {filterState ? t('animations.forPiece').replace('{piece}', pieceFor(filterState.piece)) : t('animations.forAnyPiece')}
+            </button>
+            <button
+              onClick={() => onChoose(
+                pieces.map((entry) => entry.piece),
+                usedForAll
+              )}
+              aria-pressed={usedForAll}
+              title={usedForAll ? t('animations.pressedHint') : undefined}
+              className={toggle(usedForAll)}
+            >
+              {usedForAll && <Check className="w-4 h-4 shrink-0" aria-hidden />}
+              {t('animations.forAll')}
+            </button>
           </div>
         </div>
       </div>

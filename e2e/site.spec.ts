@@ -205,26 +205,33 @@ test.describe('animations page', () => {
 
   test('choosing an animation for pieces, with a notification, kept after a reload', async ({ page }) => {
     await page.goto('/animations');
-    // Without a piece in the filter, only "for all" can be used
-    await expect(card(page, 'quake').getByRole('button', { name: 'Choose', exact: true })).toBeDisabled();
-    await card(page, 'quake').getByRole('button', { name: 'For all available pieces' }).click();
+    // Without a piece in the filter, only "for all" can be used; the earthshake doesn't play for the knight yet
+    const forAll = (effect: string) => card(page, effect).getByRole('button', { name: 'For all pieces' });
+    await expect(card(page, 'quake').getByRole('button', { name: 'For a piece', exact: true })).toBeDisabled();
+    await expect(forAll('quake')).toHaveAttribute('aria-pressed', 'false');
+    await expect(forAll('impact')).toHaveAttribute('aria-pressed', 'true');
+    await forAll('quake').click();
     const status = page.getByRole('status');
     await expect(status).toContainText('Earthshake chosen');
     await expect(status).toContainText('Crimson Eye no longer plays for: knight');
     await expect(card(page, 'quake').locator('li[data-piece-state="used"]')).toHaveCount(6);
     await expect(card(page, 'impact').locator('li[data-piece-state="other"]')).toHaveCount(1);
-    await expect(card(page, 'quake').getByRole('button', { name: 'Remove for all pieces' })).toBeVisible();
+    await expect(forAll('quake')).toHaveAttribute('aria-pressed', 'true');
+    await expect(forAll('impact')).toHaveAttribute('aria-pressed', 'false');
 
     await page.reload();
     await expect(card(page, 'impact').locator('li[data-piece-state="other"]')).toHaveCount(1);
 
     // Back to Crimson Eye for the knight, from the filter
     await page.getByRole('group', { name: 'Piece' }).getByRole('button', { name: 'Knight' }).click();
-    await card(page, 'impact').getByRole('button', { name: 'Choose for the knight' }).click();
+    const forKnight = card(page, 'impact').getByRole('button', { name: 'For the knight' });
+    await expect(forKnight).toHaveAttribute('aria-pressed', 'false');
+    await forKnight.click();
     await expect(page.getByRole('status')).toContainText('Earthshake no longer plays for: knight');
     await expect(card(page, 'impact').locator('li[data-piece-state="used"]')).toHaveCount(1);
-    // And none at all for it
-    await card(page, 'impact').getByRole('button', { name: 'Remove for the knight' }).click();
+    await expect(forKnight).toHaveAttribute('aria-pressed', 'true');
+    // Pressed again: none at all for it
+    await forKnight.click();
     await expect(page.getByRole('status')).toContainText('Crimson Eye removed');
     await expect(card(page, 'impact').locator('li[data-piece-state="none"]')).toHaveCount(1);
     await expect(card(page, 'quake').getByRole('img', { name: 'Knight', exact: true })).toHaveAttribute('title', 'Knight: no animation');
