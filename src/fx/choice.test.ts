@@ -34,6 +34,14 @@ describe('defaults', () => {
     expect(defaultChoice(PACKS.minimal, 'brilliant', 'n')).toBe(null);
     expect(effectiveChoice(classic, {}, 'brilliant', 'n')).toBe('impact');
   });
+
+  it('the whole table: Iaido and Sealing barrier for every piece, Crimson Eye for the knight, Earthshake for the others', () => {
+    for (const piece of ['p', 'n', 'b', 'r', 'q', 'k'] as const) {
+      expect(defaultChoice(classic, 'only', piece)).toBe('iaido');
+      expect(defaultChoice(classic, 'blunder', piece)).toBe('barrier');
+      expect(defaultChoice(classic, 'brilliant', piece)).toBe(piece === 'n' ? 'impact' : 'quake');
+    }
+  });
 });
 
 describe('choosing', () => {
