@@ -218,6 +218,19 @@ test.describe('home page', () => {
     await expect(page.getByText('5. Nxe5', { exact: true })).toBeVisible();
     await expect(page.locator('p[aria-live="polite"]').getByText('Brilliant', { exact: true })).toBeVisible();
     await expect(page.locator('[data-square="e5"]:visible [data-piece="wN"]')).toBeVisible();
+
+    // Back and forward at a normal pace, twice: each time the impact's prelude plays, the knight waiting
+    // on f3 for it, then it dashes to e5 (a move shown again is a new showing, its prelude not yet played)
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole('button', { name: 'Previous move' }).click();
+      await page.waitForTimeout(600);
+      await page.getByRole('button', { name: 'Next move' }).click();
+      await expect(page.locator('[data-fx="impact"]').first()).toBeAttached();
+      await page.waitForTimeout(400);
+      await expect(page.locator('[data-square="f3"]:visible [data-piece="wN"]')).toBeVisible();
+      await expect(page.locator('[data-square="e5"]:visible [data-piece="wN"]')).toBeVisible({ timeout: 3000 });
+      await page.waitForTimeout(2000);
+    }
   });
 
   test('the main button opens the analysis screen', async ({ page }) => {
