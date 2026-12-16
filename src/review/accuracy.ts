@@ -1,84 +1,60 @@
 /**
  * Accuracy and an approximate game rating per side, from the win-% lost on each move.
  *
- * - Move accuracy uses the formula Lichess publishes for its accuracy metric
- *   (https://lichess.org/page/accuracy): 103.1668·e^(-0.04354·loss) - 3.1669.
- * - Side accuracy is our own simplification: the mean of the arithmetic and harmonic means of the
- *   move accuracies (the harmonic mean weighs blunders heavily).
- * - Game rating (our own scheme; Chess.com doesn't publish its "game rating" formula):
- *   - without the player's rating (pasted PGN/FEN, games from the Play tab): accuracy → rating by
- *     RATING_TABLE;
- *   - with it (Chess.com / Lichess imports): the player's rating, moved by POINTS_PER_PERCENT for
- *     every accuracy point above or below what the table expects at that rating, at most
- *     MAX_ADJUSTMENT either way.
- *   RATING_TABLE was calibrated on real games (players rated ~950-1500 average ~85% accuracy with
- *   the review's search); above ~1500 its points are extrapolated. A single game is noisy
- *   (±300-400), which is why a known rating is used as the anchor.
+ * Both are calibrated on Chess.com's game review (40 sides of 20 rapid games, players rated
+ * ~950-1530; Chess.com doesn't publish its formulas), with scripts/rating-calibration.mjs:
+ * - move accuracy has the shape of the Lichess formula (https://lichess.org/page/accuracy),
+ *   103.1668·e^(-k·loss) - 3.1668, with a steeper k (0.12 instead of 0.04354): Chess.com punishes
+ *   errors much more;
+ * - side accuracy is the plain mean of the move accuracies, leaving out each side's first
+ *   OPENING_MOVES (Chess.com doesn't count book moves; the review has no opening book). Off by
+ *   ~4.5 points from Chess.com's (it was ~9 with the Lichess curve and the harmonic mean);
+ * - game rating is linear in the accuracy, and with the player's rating (Chess.com / Lichess
+ *   imports) also in that: RATING_PER_PERCENT per accuracy point plus PLAYER_WEIGHT of the
+ *   rating, otherwise from the accuracy alone. Off by ~290 (~320 without the player's rating) on
+ *   games left out of the fit; a single game is that noisy for Chess.com's own estimate too.
+ *   Outside the calibrated ratings it is extrapolated.
  */
 
 /** Fewer evaluated moves than this give no estimate */
 const MIN_MOVES = 5;
+/** Each side's first moves, left out of its accuracy (as Chess.com leaves out book moves) */
+const OPENING_MOVES = 2;
+/** How fast a move's accuracy falls with its win-% loss */
+const ACCURACY_DECAY = 0.12;
 
 export function moveAccuracy(loss: number): number {
-  const accuracy = 103.1668 * Math.exp(-0.04354 * Math.max(0, loss)) - 3.1669;
+  const accuracy = 103.1668 * Math.exp(-ACCURACY_DECAY * Math.max(0, loss)) - 3.1668;
   return Math.max(0, Math.min(100, accuracy));
 }
 
-/** Accuracy (0-100) of one side, or null with too few evaluated moves */
+/** Accuracy (0-100) of one side, from its moves in order, or null with too few evaluated moves */
 export function sideAccuracy(losses: number[]): number | null {
   if (losses.length < MIN_MOVES) return null;
-  const accuracies = losses.map(moveAccuracy);
-  const mean = accuracies.reduce((sum, a) => sum + a, 0) / accuracies.length;
-  // A move with 0 % accuracy would make the harmonic mean 0; count it as 1 %
-  const harmonic = accuracies.length / accuracies.reduce((sum, a) => sum + 1 / Math.max(1, a), 0);
-  return (mean + harmonic) / 2;
+  const accuracies = losses.slice(OPENING_MOVES).map(moveAccuracy);
+  return accuracies.reduce((sum, a) => sum + a, 0) / accuracies.length;
 }
 
-/** Accuracy → rating anchors, interpolated linearly (extrapolated past the ends) */
-const RATING_TABLE: [accuracy: number, rating: number][] = [
-  [50, 300],
-  [60, 500],
-  [70, 700],
-  [80, 1000],
-  [85, 1250],
-  [90, 1550],
-  [95, 2000],
-  [98, 2500],
-];
+/** Game rating from the accuracy alone: RATING_BASE + RATING_PER_PERCENT × accuracy */
+const RATING_PER_PERCENT = 56;
+const RATING_BASE = -2950;
+/** With the player's rating: that share of it, plus the accuracy's part */
+const PLAYER_WEIGHT = 0.75;
+const RATING_BASE_WITH_PLAYER = -3950;
 const MIN_RATING = 100;
 const MAX_RATING = 3200;
-/** With a known rating: Elo per accuracy point above / below the expected accuracy */
-const POINTS_PER_PERCENT = 25;
-const MAX_ADJUSTMENT = 400;
-
-/** Piecewise-linear y(x) through `points` (sorted by x), continuing the end segments' slope */
-function interpolate(points: [number, number][], x: number): number {
-  // Segment containing x: the first point at or past it (the last segment past the end, the first before the start)
-  const found = points.findIndex(([px]) => px >= x);
-  const i = found === -1 ? points.length - 1 : Math.max(found, 1);
-  const [x0, y0] = points[i - 1];
-  const [x1, y1] = points[i];
-  return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0);
-}
 
 const roundRating = (rating: number) => Math.round(Math.max(MIN_RATING, Math.min(MAX_RATING, rating)) / 50) * 50;
 
 /** Rating that the accuracy alone suggests */
 export function estimateRating(accuracy: number): number {
-  return roundRating(interpolate(RATING_TABLE, accuracy));
+  return roundRating(RATING_BASE + RATING_PER_PERCENT * accuracy);
 }
 
-/** Accuracy the table expects at a rating */
-export function expectedAccuracy(rating: number): number {
-  const inverse = RATING_TABLE.map(([accuracy, r]) => [r, accuracy] as [number, number]);
-  return Math.max(0, Math.min(100, interpolate(inverse, rating)));
-}
-
-/** Game rating: from the player's rating when known, otherwise from the accuracy alone */
+/** Game rating: with the player's rating when known, otherwise from the accuracy alone */
 export function gameRating(accuracy: number, playerRating?: number): number {
   if (!playerRating) return estimateRating(accuracy);
-  const adjustment = POINTS_PER_PERCENT * (accuracy - expectedAccuracy(playerRating));
-  return roundRating(playerRating + Math.max(-MAX_ADJUSTMENT, Math.min(MAX_ADJUSTMENT, adjustment)));
+  return roundRating(RATING_BASE_WITH_PLAYER + RATING_PER_PERCENT * accuracy + PLAYER_WEIGHT * playerRating);
 }
 
 export interface SideSummary {
