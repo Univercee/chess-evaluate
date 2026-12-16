@@ -33,7 +33,8 @@ export type Goal =
   | 'play_end'
   | 'profile_collect'
   | 'language'
-  | 'motion_choice';
+  | 'motion_choice'
+  | 'fx_choice';
 
 let consent: Consent = readConsent();
 const listeners = new Set<() => void>();

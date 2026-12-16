@@ -18,6 +18,7 @@ export const GOALS: { id: string; name: string }[] = [
   { id: 'profile_collect', name: 'Профиль: сбор статистики' },
   { id: 'language', name: 'Смена языка' },
   { id: 'motion_choice', name: 'Анимации: выбор при уменьшении движения' },
+  { id: 'fx_choice', name: 'Анимации: выбор анимации для фигур' },
 ];
 
 export class MetrikaError extends Error {

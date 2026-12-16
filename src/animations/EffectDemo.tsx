@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Play } from 'lucide-react';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
-import { PieceIcon } from '../components/PieceIcon';
-import { effectPieces } from './demos';
+import type { PieceSymbol } from 'chess.js';
+import { PieceIcon, pieceName } from '../components/PieceIcon';
+import type { PieceState } from './demos';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from '../components/QuakeBoard';
 import { moveActions, moveFxContext } from '../fx/context';
 import { EFFECT_META, PACKS } from '../fx/packs';
 import { matchingEffectIds } from '../fx/resolve';
 import type { FxSettings } from '../fx/prefs';
 import { useMoveFx } from '../fx/useMoveFx';
-import { t, useLanguage } from '../i18n';
+import { t, type TranslationKey, useLanguage } from '../i18n';
 import { FENS, GAME, firstMoveOf } from '../landing/showcase';
 import type { MoveClass } from '../review/classify';
 import { classCue, moveCue } from '../sound/cues';
@@ -25,7 +26,7 @@ const NO_ARROWS: [] = [];
 const PIECE_GLOW = { filter: 'drop-shadow(0 0 3px rgba(255, 255, 255, 0.28))' };
 const BOARD_STYLE = { background: QUAKE_BOARD_BACKGROUND };
 /** The page shows every effect of the classic pack, whatever the visitor chose in the settings */
-const SHOW_ALL: Partial<FxSettings> = { level: 'all', pack: 'classic', disabled: [] };
+const SHOW_ALL: Partial<FxSettings> = { level: 'all', pack: 'classic', disabled: [], choices: {} };
 
 export interface EffectDemoProps {
   moveClass: MoveClass;
@@ -39,6 +40,21 @@ export interface EffectDemoProps {
   onDone: () => void;
   /** Sound on (the global switch) */
   sound: boolean;
+  /** Every piece the effect can play for, and whether it plays for it now */
+  pieces: PieceState[];
+  /** The piece chosen in the page's filter, if any */
+  filterPiece: PieceSymbol | null;
+  /** Choose this animation for those pieces (remove: no animation for them) */
+  onChoose: (pieces: PieceSymbol[], remove: boolean) => void;
+}
+
+/** A piece's name after "for" (Russian takes the genitive) */
+export const pieceFor = (piece: PieceSymbol) => t(`pieceFor.${piece}` as TranslationKey);
+
+/** A piece's tooltip: "Knight: Crimson Eye", "Knight: no animation" */
+function pieceTitle(entry: PieceState): string {
+  const what = entry.state === 'used' ? t('animations.pieceUsed') : entry.state === 'none' ? t('animations.pieceNone') : t(EFFECT_META[entry.other].label);
+  return `${pieceName(entry.piece)}: ${what}`;
 }
 
 /**
@@ -46,7 +62,7 @@ export interface EffectDemoProps {
  * mate), and Play makes the move with its effects and sounds, as the review shows them, then goes back.
  * The board mounts once the card comes near the screen.
  */
-export function EffectDemo({ moveClass, effect, without, active, onStart, onDone, sound }: EffectDemoProps) {
+export function EffectDemo({ moveClass, effect, without, active, onStart, onDone, sound, pieces, filterPiece, onChoose }: EffectDemoProps) {
   useLanguage();
   const frameRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
@@ -61,7 +77,6 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
   const move = GAME.moves[moveIndex];
   const index = isAfter ? moveIndex + 1 : moveIndex;
   const meta = EFFECT_META[effect];
-  const pieces = useMemo(() => effectPieces(moveClass, effect), [moveClass, effect]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -120,6 +135,11 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
     setIsAfter(true);
   };
 
+  const filterState = filterPiece ? pieces.find((entry) => entry.piece === filterPiece) : undefined;
+  const usedForAll = pieces.every((entry) => entry.state === 'used');
+  const secondary =
+    'inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-sm transition-colors disabled:opacity-50 disabled:hover:bg-gray-700 disabled:cursor-not-allowed';
+
   const moveLabel = `${Math.floor(moveIndex / 2) + 1}.${moveIndex % 2 === 1 ? '..' : ''} ${move.san}`;
   const isBusy = isLoading || isShown;
 
@@ -164,9 +184,10 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
             <ul className="mt-[3px] flex shrink-0 items-center" aria-label={t('animations.pieces')}>
               {/* Close together, overlapping a little, each with a faint white glow (a still filter:
                   nothing here animates) */}
-              {pieces.map((piece) => (
-                <li key={piece} className="-ml-1.5 first:ml-0">
-                  <PieceIcon piece={piece} size={26} style={PIECE_GLOW} />
+              {/* Bright where this animation plays now, dimmed where another one or none does */}
+              {pieces.map((entry) => (
+                <li key={entry.piece} data-piece-state={entry.state} className={`-ml-1.5 first:ml-0 ${entry.state === 'used' ? '' : 'opacity-35'}`}>
+                  <PieceIcon piece={entry.piece} size={26} style={PIECE_GLOW} title={pieceTitle(entry)} />
                 </li>
               ))}
             </ul>
@@ -179,7 +200,7 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
         <p className="text-xs text-gray-500">
           <span className="font-mono text-gray-300">{moveLabel}</span> · {t('animations.example')}
         </p>
-        <div className="mt-auto pt-1">
+        <div className="mt-auto pt-1 flex flex-col items-start gap-2">
           <button
             onClick={start}
             disabled={isBusy}
@@ -188,6 +209,28 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
             <Play className="w-4 h-4" aria-hidden />
             {t('animations.play')}
           </button>
+          {/* Which moves get it: the piece from the filter, or every piece it can play for */}
+          <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => filterState && onChoose([filterState.piece], filterState.state === 'used')}
+            disabled={!filterState}
+            title={filterState ? undefined : t('animations.chooseHint')}
+            className={secondary}
+          >
+            {!filterState
+              ? t('animations.choose')
+              : t(filterState.state === 'used' ? 'animations.removeFor' : 'animations.chooseFor').replace('{piece}', pieceFor(filterState.piece))}
+          </button>
+          <button
+            onClick={() => onChoose(
+              pieces.map((entry) => entry.piece),
+              usedForAll
+            )}
+            className={secondary}
+          >
+            {t(usedForAll ? 'animations.removeAll' : 'animations.chooseAll')}
+          </button>
+          </div>
         </div>
       </div>
     </article>
