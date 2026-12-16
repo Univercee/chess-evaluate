@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { FxLevel } from './types';
+import type { FxChoices, FxLevel } from './types';
 import { useMotion } from '../motion';
 
 /**
@@ -10,10 +10,15 @@ export interface FxSettings {
   level: FxLevel;
   pack: string;
   disabled: string[];
+  /** The big animation chosen per "class:piece" (src/fx/choice.ts) */
+  choices: FxChoices;
 }
 
 export const DEFAULT_PACK = 'classic';
-const KEYS = { level: 'fxLevel', pack: 'fxPack', disabled: 'fxDisabled' } as const;
+const KEYS = { level: 'fxLevel', pack: 'fxPack', disabled: 'fxDisabled', choices: 'fxChoices' } as const;
+
+const isChoices = (v: unknown) =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((id) => id === null || typeof id === 'string');
 
 function read<T>(key: string, fallback: T, valid: (value: unknown) => boolean): T {
   try {
@@ -29,6 +34,7 @@ let settings: FxSettings = {
   level: read<FxLevel>(KEYS.level, 'all', (v) => v === 'all' || v === 'major' || v === 'off'),
   pack: read(KEYS.pack, DEFAULT_PACK, (v) => typeof v === 'string'),
   disabled: read<string[]>(KEYS.disabled, [], (v) => Array.isArray(v) && v.every((id) => typeof id === 'string')),
+  choices: read<FxChoices>(KEYS.choices, {}, isChoices),
 };
 const listeners = new Set<() => void>();
 
@@ -48,6 +54,9 @@ export const setFxLevel = (level: FxLevel) => update({ level });
 export const setFxPack = (pack: string) => update({ pack });
 export const toggleFxEffect = (id: string) =>
   update({ disabled: settings.disabled.includes(id) ? settings.disabled.filter((d) => d !== id) : [...settings.disabled, id] });
+
+export const setFxChoices = (choices: FxChoices) => update({ choices });
+export const getFxSettings = () => settings;
 
 export function useFxSettings(): FxSettings {
   return useSyncExternalStore(

@@ -52,6 +52,11 @@ export interface FxEffect {
   icon?: boolean;
   /** Effects this one stands in for when both apply (the intro ends as the corner badge) */
   replaces?: string[];
+  /**
+   * A move's big animation the visitor can choose (the animations page): the classes and pieces it can
+   * play for. For each pair "class × piece" one of them plays, or none (FxPrefs.choices, choice.ts).
+   */
+  choice?: { classes: MoveClass[]; pieces: PieceSymbol[] };
   /** How long it runs from the move (ms); the home page's player waits for it */
   durationMs?: number;
   /**
@@ -95,5 +100,10 @@ export interface FxPrefs {
   pack: string;
   /** Effects the user turned off */
   disabled: string[];
+  /** The animation chosen per "class:piece" (choiceKey), null for none; a pair not listed has the pack's */
+  choices?: FxChoices;
   reducedMotion: boolean;
 }
+
+/** The visitor's choices of a move's big animation, by choiceKey ("brilliant:n"); null: no animation */
+export type FxChoices = Record<string, string | null>;

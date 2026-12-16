@@ -1,6 +1,7 @@
 import type { PieceSymbol } from 'chess.js';
-import { EFFECT_META, PACKS } from '../fx/packs';
-import { resolveEffects } from '../fx/resolve';
+import { availablePieces, effectiveChoice } from '../fx/choice';
+import { PACKS } from '../fx/packs';
+import type { FxChoices, FxPack } from '../fx/types';
 import type { MoveClass } from '../review/classify';
 
 /**
@@ -16,19 +17,18 @@ export const DEMOS: { moveClass: MoveClass; effect: string; without?: string[] }
   { moveClass: 'blunder', effect: 'barrier' },
 ];
 
-const ALL_PIECES: PieceSymbol[] = ['p', 'n', 'b', 'r', 'q', 'k'];
-
-/**
- * The pieces whose moves of that class get the effect in a review (the classic pack, every animation
- * on, a move played forward): e.g. the earthshake for every piece but the knight, which has the impact
- */
+/** The pieces whose moves of that class the effect can play for (Earthshake: every piece, the knight too) */
 export function effectPieces(moveClass: MoveClass, effect: string): PieceSymbol[] {
-  return ALL_PIECES.filter((piece) =>
-    resolveEffects(
-      PACKS.classic,
-      { from: 'e2', to: 'e4', piece, color: 'w', actions: [], moveClass, boardWidth: 400, flipped: false, runKey: '', intensity: 'full' },
-      { level: 'all', pack: 'classic', disabled: [], reducedMotion: false },
-      EFFECT_META
-    ).some((shown) => shown.id === effect)
-  );
+  return availablePieces(effect, moveClass);
+}
+
+/** Per available piece, whether the effect plays for it now, or another animation (its id), or none */
+export type PieceState = { piece: PieceSymbol; state: 'used' } | { piece: PieceSymbol; state: 'other'; other: string } | { piece: PieceSymbol; state: 'none' };
+
+export function pieceStates(moveClass: MoveClass, effect: string, choices: FxChoices, pack: FxPack = PACKS.classic): PieceState[] {
+  return effectPieces(moveClass, effect).map((piece) => {
+    const current = effectiveChoice(pack, choices, moveClass, piece);
+    if (current === effect) return { piece, state: 'used' };
+    return current === null ? { piece, state: 'none' } : { piece, state: 'other', other: current };
+  });
 }

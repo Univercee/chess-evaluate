@@ -22,7 +22,7 @@ const NAMES: Record<PieceSymbol, TranslationKey> = { p: 'piece.p', n: 'piece.n',
 export const pieceName = (piece: PieceSymbol) => t(NAMES[piece]);
 
 /** A white piece, named for screen readers and in a tooltip. Call useLanguage() in the component using it */
-export function PieceIcon({ piece, size, style }: { piece: PieceSymbol; size: number; style?: CSSProperties }) {
+export function PieceIcon({ piece, size, style, title }: { piece: PieceSymbol; size: number; style?: CSSProperties; title?: string }) {
   const name = pieceName(piece);
-  return <img src={URLS[piece]} width={size} height={size} alt={name} title={name} draggable={false} className="block select-none" style={style} />;
+  return <img src={URLS[piece]} width={size} height={size} alt={name} title={title ?? name} draggable={false} className="block select-none" style={style} />;
 }

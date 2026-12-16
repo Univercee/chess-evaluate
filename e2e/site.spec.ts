@@ -152,13 +152,15 @@ test.describe('animations page', () => {
       await expect(card(page, effect).getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
       await expect(card(page, effect).getByText(label, { exact: true })).toBeVisible();
     }
-    // The pieces each one is played for: the knight has the impact, the others the earthshake
+    // The pieces each one can play for: the earthshake every piece, the impact the knight
     const pieces = (effect: string) => card(page, effect).getByRole('list', { name: 'Pieces' }).getByRole('img');
     await expect(pieces('impact')).toHaveCount(1);
     await expect(pieces('impact').first()).toHaveAccessibleName('Knight');
-    await expect(pieces('quake')).toHaveCount(5);
-    await expect(card(page, 'quake').getByRole('img', { name: 'Knight', exact: true })).toHaveCount(0);
+    await expect(pieces('quake')).toHaveCount(6);
     await expect(pieces('iaido')).toHaveCount(6);
+    // By default the knight has the impact: dimmed on the earthshake's card
+    await expect(card(page, 'quake').locator('li[data-piece-state="other"]')).toHaveCount(1);
+    await expect(card(page, 'quake').getByRole('img', { name: 'Knight', exact: true })).toHaveAttribute('title', 'Knight: Crimson Eye');
 
     // 5.Nxe5: the knight goes from f3 to e5 at once, then the board goes back to the position before
     await card(page, 'quake').scrollIntoViewIfNeeded();
@@ -185,6 +187,54 @@ test.describe('animations page', () => {
     await card(page, 'barrier').getByRole('button', { name: 'Play', exact: true }).click();
     await expect(piece(page, 'barrier', 'd1', 'bB')).toBeVisible({ timeout: 5000 });
     await expect(piece(page, 'iaido', 'c4', 'wB')).toBeVisible();
+  });
+
+  test('the filter shows the animations a move and piece can have', async ({ page }) => {
+    await page.goto('/animations');
+    const filter = page.getByRole('group', { name: 'Filter animations' });
+    await filter.getByRole('group', { name: 'Move' }).getByRole('button', { name: 'Brilliant' }).click();
+    await filter.getByRole('group', { name: 'Piece' }).getByRole('button', { name: 'Knight' }).click();
+    await expect(page.locator('article[data-demo]')).toHaveCount(2);
+    await expect(card(page, 'quake')).toBeVisible();
+    await expect(card(page, 'impact')).toBeVisible();
+    await filter.getByRole('group', { name: 'Piece' }).getByRole('button', { name: 'Bishop' }).click();
+    await expect(page.locator('article[data-demo]')).toHaveCount(1);
+    await filter.getByRole('group', { name: 'Move' }).getByRole('button', { name: 'All', exact: true }).click();
+    await expect(page.locator('article[data-demo]')).toHaveCount(3);
+  });
+
+  test('choosing an animation for pieces, with a notification, kept after a reload', async ({ page }) => {
+    await page.goto('/animations');
+    // Without a piece in the filter, only "for all" can be used; the earthshake doesn't play for the knight yet
+    const forAll = (effect: string) => card(page, effect).getByRole('button', { name: 'For all pieces' });
+    await expect(card(page, 'quake').getByRole('button', { name: 'For a piece', exact: true })).toBeDisabled();
+    await expect(forAll('quake')).toHaveAttribute('aria-pressed', 'false');
+    await expect(forAll('impact')).toHaveAttribute('aria-pressed', 'true');
+    await forAll('quake').click();
+    const status = page.getByRole('status');
+    await expect(status).toContainText('Earthshake chosen');
+    await expect(status).toContainText('Crimson Eye no longer plays for: knight');
+    await expect(card(page, 'quake').locator('li[data-piece-state="used"]')).toHaveCount(6);
+    await expect(card(page, 'impact').locator('li[data-piece-state="other"]')).toHaveCount(1);
+    await expect(forAll('quake')).toHaveAttribute('aria-pressed', 'true');
+    await expect(forAll('impact')).toHaveAttribute('aria-pressed', 'false');
+
+    await page.reload();
+    await expect(card(page, 'impact').locator('li[data-piece-state="other"]')).toHaveCount(1);
+
+    // Back to Crimson Eye for the knight, from the filter
+    await page.getByRole('group', { name: 'Piece' }).getByRole('button', { name: 'Knight' }).click();
+    const forKnight = card(page, 'impact').getByRole('button', { name: 'For the knight' });
+    await expect(forKnight).toHaveAttribute('aria-pressed', 'false');
+    await forKnight.click();
+    await expect(page.getByRole('status')).toContainText('Earthshake no longer plays for: knight');
+    await expect(card(page, 'impact').locator('li[data-piece-state="used"]')).toHaveCount(1);
+    await expect(forKnight).toHaveAttribute('aria-pressed', 'true');
+    // Pressed again: none at all for it
+    await forKnight.click();
+    await expect(page.getByRole('status')).toContainText('Crimson Eye removed');
+    await expect(card(page, 'impact').locator('li[data-piece-state="none"]')).toHaveCount(1);
+    await expect(card(page, 'quake').getByRole('img', { name: 'Knight', exact: true })).toHaveAttribute('title', 'Knight: no animation');
   });
 
   test('is in the footer', async ({ page }) => {
