@@ -205,7 +205,7 @@ export function KingBadges({ board, outcome, boardWidth, flipped, animate, after
               role="img"
               aria-label={label}
               title={label}
-              className={`absolute z-[7] ${leaving ? 'kb-tint-out' : intro ? 'kb-tint' : ''}`}
+              className={`absolute z-[7] pointer-events-none ${leaving ? 'kb-tint-out' : intro ? 'kb-tint' : ''}`}
               style={{ left: squareLeft, top: squareTop, width: cell, height: cell, background: SQUARE_COLORS[kind], animationDelay: delay }}
             />
             <div

@@ -52,6 +52,8 @@ const BOARD_STYLE = {
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
   background: QUAKE_BOARD_BACKGROUND,
+  // Two quick taps on nearby squares (a move in two taps) aren't a double-tap zoom on iOS
+  touchAction: 'manipulation',
 };
 
 /** Navigation state that opens a game on the analysis screen (sent by the profile and Play screens) */

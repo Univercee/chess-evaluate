@@ -53,6 +53,8 @@ const MIN_BOT_DELAY_MS = 400;
 const BOARD_STYLE = {
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+  // Two quick taps on nearby squares (a move in two taps) aren't a double-tap zoom on iOS
+  touchAction: 'manipulation',
 };
 
 /** Time left (ms) right now, for a clock that had `left` when it started running at `since` */
