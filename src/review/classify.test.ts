@@ -225,6 +225,53 @@ describe('classifyMove: brilliant and only move', () => {
     expect(classifyMove(ctx(endgame, 'd2d7', onlyStrong, evalOf(['e8d7', cp(-50)])))).toBe('brilliant');
   });
 
+  describe('a piece the opponent could already win is not sacrificed again', () => {
+    // 6...Nh6 7.Bxh6 Qh4+: Black didn't take the bishop back, and 8.Ng3 blocks the check.
+    // Qxh6 only takes back the knight's worth: White was a knight up, not giving anything
+    const beforeCheck = 'rn1qkb1r/pbpp1ppp/4p2B/1B2P3/3P4/5P2/PPP1N1PP/RN1QK2R b KQkq - 0 7';
+    const check = 'rn2kb1r/pbpp1ppp/4p2B/1B2P3/3P3q/5P2/PPP1N1PP/RN1QK2R w KQkq - 1 8';
+    const blockBest = evalOf(['e2g3', cp(130)], ['g2g3', cp(60)]);
+    const takeBack = evalOf(['h4h6', cp(-130)]);
+
+    it('a capture taken back a move late', () => {
+      expect(classifyMove(ctx(check, 'e2g3', blockBest, takeBack, { previousFen: beforeCheck }))).toBe('best');
+      // Without the earlier position (the first moves) the rule can't tell
+      expect(classifyMove(ctx(check, 'e2g3', blockBest, takeBack))).toBe('brilliant');
+    });
+
+    it('however many moves the opponent puts it off (7.Bxh6 Bb4+ 8.c3 Qh4+ 9.Ng3)', () => {
+      const beforeSecondCheck = 'rn1qk2r/pbpp1ppp/4p2B/1B2P3/1b1P4/2P2P2/PP2N1PP/RN1QK2R b KQkq - 0 8';
+      const secondCheck = 'rn2k2r/pbpp1ppp/4p2B/1B2P3/1b1P3q/2P2P2/PP2N1PP/RN1QK2R w KQkq - 1 9';
+      expect(classifyMove(ctx(secondCheck, 'e2g3', blockBest, takeBack, { previousFen: beforeSecondCheck }))).toBe('best');
+    });
+
+    it('a piece offered earlier and still not taken', () => {
+      // 3.Ng5 offered the knight to the queen, 3...a6 declined; 4.d3 leaves it there
+      const offered = 'r1bqkbnr/pppp1ppp/2n5/4p1N1/4P3/8/PPPP1PPP/RNBQKB1R b KQkq - 3 3';
+      const declined = 'r1bqkbnr/1ppp1ppp/p1n5/4p1N1/4P3/8/PPPP1PPP/RNBQKB1R w KQkq - 0 4';
+      const before = evalOf(['d2d3', cp(40)], ['f1c4', cp(35)]);
+      expect(classifyMove(ctx(declined, 'd2d3', before, evalOf(['h7h6', cp(-40)]), { previousFen: offered }))).toBe('best');
+    });
+
+    it('a piece the opponent just attacked and the move leaves is a sacrifice', () => {
+      // 3...e4 attacks the knight on f3; 4.d4 leaves it
+      const beforeAttack = 'r1bqkbnr/pppp1ppp/2n5/4p3/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 3 3';
+      const attacked = 'r1bqkbnr/pppp1ppp/2n5/8/4p3/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 4';
+      const before = evalOf(['d2d4', cp(40)], ['f3g5', cp(35)]);
+      expect(classifyMove(ctx(attacked, 'd2d4', before, evalOf(['e4f3', cp(-40)]), { previousFen: beforeAttack }))).toBe(
+        'brilliant'
+      );
+    });
+
+    it('a piece the move leaves undefended is a sacrifice', () => {
+      // The knight on g5 was defended by the h4 pawn (Qxg5 hxg5 lost the queen); 5.h5 takes that away
+      const defended = 'r1bqkbnr/pppp1ppp/2n5/4p1N1/4P2P/8/PPPP1PP1/RNBQKB1R b KQkq - 0 4';
+      const now = 'r1bqkbnr/1ppp1ppp/p1n5/4p1N1/4P2P/8/PPPP1PP1/RNBQKB1R w KQkq - 0 5';
+      const before = evalOf(['h4h5', cp(40)], ['d2d3', cp(35)]);
+      expect(classifyMove(ctx(now, 'h4h5', before, evalOf(['h7h6', cp(-40)]), { previousFen: defended }))).toBe('brilliant');
+    });
+  });
+
   it('only move: every alternative is at least 10 win-% worse', () => {
     const before = evalOf(['f1b5', cp(50)], ['f1c4', cp(-150)]);
     expect(classifyMove(ctx(ITALIAN, 'f1b5', before, evalOf(['a7a6', cp(-50)])))).toBe('only');

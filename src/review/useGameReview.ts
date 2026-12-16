@@ -133,6 +133,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
           before,
           after,
           previousMove: history[ply - 2],
+          previousFen: ply >= 2 ? fens[ply - 2] : undefined,
           previousClass: classes[ply - 2],
           drawnAfter: drawn[ply],
         };
