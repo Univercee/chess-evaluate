@@ -7,8 +7,13 @@
 //   npm run build && npx --prefix server tsx scripts/rating-calibration.mjs refs.json [--pgn games.pgn] [--out data.json]
 //
 // The games come from the Chess.com archive (fetched from the site's page, as the importer does), or,
-// with --pgn, from a PGN file with them (Chess.com's download of the month: its headers give the
-// players, ratings, result and end time).
+// with --pgn (repeatable), from PGN files with them (Chess.com's download of a month, or the archive's
+// games: the headers give the players, ratings, result and end time); then the month doesn't matter.
+//
+// A reference may also give the move classes it counts per side ("classes": { "w": {...}, "b": {...} },
+// keyed by our class names: brilliant, only, best, excellent, good, inaccuracy, mistake, miss, blunder;
+// "book" is counted as best). Where the counts differ, the table lists our moves of that class (or,
+// when we have fewer, the likeliest candidates) to look at.
 //
 // refs.json: { "player": "name", "month": "2026/12",
 //              "games": [{ "opponent": "name", "w": [accuracy, rating], "b": [accuracy, rating] }] }
@@ -28,7 +33,7 @@ const args = process.argv.slice(2);
 const option = (name) => (args.indexOf(name) >= 0 ? args[args.indexOf(name) + 1] : null);
 const refsPath = args.find((a, i) => !a.startsWith("--") && !["--out", "--pgn"].includes(args[i - 1]));
 const outPath = option("--out");
-const pgnPath = option("--pgn");
+const pgnPaths = args.filter((_, i) => args[i - 1] === "--pgn");
 if (!refsPath) throw new Error("Usage: rating-calibration.mjs refs.json [--out data.json]");
 // A file saved by Windows tools may start with a byte order mark
 const refs = JSON.parse(readFileSync(refsPath, "utf8").replace(/^\uFEFF/, ""));
@@ -58,6 +63,44 @@ function gamesFromPgn(text) {
     });
 }
 
+/** Classes whose counts are compared, and how far ours may be off before the moves are listed */
+const COMPARED = { brilliant: 0, only: 0, blunder: 0, miss: 0, mistake: 0 };
+
+/** Per side: our class counts next to the reference's, and the moves behind each difference */
+function printClasses(data) {
+  const rows = data.filter((r) => r.refClasses);
+  if (rows.length === 0) return;
+  console.log("\nClasses (ours/reference) where they differ:");
+  const totals = {};
+  for (const r of rows) {
+    const lines = [];
+    for (const cls of Object.keys(COMPARED)) {
+      const ours = r.plies.filter((p) => p.cls === cls);
+      const theirs = r.refClasses[cls] ?? 0;
+      totals[cls] ??= { ours: 0, theirs: 0, extra: 0, missing: 0 };
+      totals[cls].ours += ours.length;
+      totals[cls].theirs += theirs;
+      if (ours.length === theirs) continue;
+      if (ours.length > theirs) totals[cls].extra += ours.length - theirs;
+      else totals[cls].missing += theirs - ours.length;
+      const fmt = (p) => `${p.move} (${p.cls}, loss ${p.loss === null ? "-" : p.loss.toFixed(1)}, best ${p.best ?? "-"}, after ${p.previous ?? "-"})`;
+      const listed =
+        ours.length > theirs
+          ? ours
+          : // Candidates: the biggest losses among the other moves (for brilliant and only, the best moves)
+            r.plies
+              .filter((p) => p.cls !== cls && p.loss !== null)
+              .filter((p) => (cls === "miss" ? ["blunder", "mistake", "miss"].includes(p.previous) : true))
+              .sort((a, b) => (["brilliant", "only"].includes(cls) ? a.loss - b.loss : b.loss - a.loss))
+              .slice(0, Math.max(3, theirs - ours.length));
+      lines.push(`    ${cls} ${ours.length}/${theirs}: ${ours.length > theirs ? "ours" : "candidates"} ${listed.map(fmt).join("; ")}`);
+    }
+    if (lines.length > 0) console.log(`  ${r.game} ${r.color}\n${lines.join("\n")}`);
+  }
+  console.log("\nTotals (ours/reference, extra, missing):");
+  for (const [cls, t] of Object.entries(totals)) console.log(`  ${cls.padEnd(10)} ${t.ours}/${t.theirs}  +${t.extra} -${t.missing}`);
+}
+
 const endTime = (game) => new Date(game.end_time * 1000).toISOString().slice(0, 16);
 const lower = (name) => name.toLowerCase();
 
@@ -70,7 +113,8 @@ function match(games) {
       (g) =>
         g.rules === "chess" &&
         [g.white.username, g.black.username].map(lower).includes(lower(ref.opponent)) &&
-        (!ref.end || endTime(g) === ref.end)
+        (!ref.end || endTime(g) === ref.end) &&
+        (pgnPaths.length > 0 || !refs.month || endTime(g).slice(0, 7) === refs.month.replace("/", "-"))
     );
     if (found.length === 1) chosen.push({ ref, game: found[0] });
     else
@@ -102,7 +146,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 800));
   const browser = await chromium.launch();
   let games;
-  if (pgnPath) games = gamesFromPgn(readFileSync(pgnPath, "utf8"));
+  if (pgnPaths.length > 0) games = pgnPaths.flatMap((path) => gamesFromPgn(readFileSync(path, "utf8")));
   else {
     // From the site's page, as the importer does: Chess.com answers scripts outside a browser with a page
     const page = await browser.newPage();
@@ -122,6 +166,7 @@ try {
       const result = await review(browser, game.pgn);
       const chess = new Chess();
       chess.loadPgn(game.pgn);
+      const history = chess.history();
       const ratings = { w: game.white.rating, b: game.black.rating };
       const sides = summarizeSides(result.losses, 0, ratings);
       const plain = summarizeSides(result.losses, 0);
@@ -149,7 +194,17 @@ try {
           inaccuracies: count("inaccuracy"),
           mistakes: count("mistake") + count("miss"),
           blunders: count("blunder"),
+          refClasses: ref.classes?.[color] ?? null,
           losses,
+          plies: result.classes
+            .map((cls, i) => ({
+              move: `${Math.floor(i / 2) + 1}${i % 2 ? "..." : "."} ${history[i]}`,
+              cls,
+              loss: result.losses[i],
+              best: result.bestMoves[i]?.san ?? null,
+              previous: i > 0 ? result.classes[i - 1] : null,
+            }))
+            .filter((_, i) => i % 2 === (color === "w" ? 0 : 1)),
         });
       }
       console.log(`reviewed ${ref.opponent} (${chess.history().length} plies)`);
@@ -161,6 +216,7 @@ try {
         `${r.game.padEnd(17)} ${r.color}     ${fmt(r.accuracy, 1).padStart(5)}/${fmt(r.ref.accuracy, 1).padEnd(6)} ${fmt(r.ratingNow).padStart(5)}/${String(r.ref.rating).padEnd(8)} ${fmt(r.ratingNow - r.ref.rating).padStart(5)}  ${String(r.playerRating).padStart(6)}  ${String(r.moves).padStart(5)}  ${String(r.result).padStart(3)}  ${fmt(r.meanLoss, 2).padStart(8)}  ${r.inaccuracies}/${r.mistakes}/${r.blunders}    ${fmt(r.opponentAccuracy, 1)}`
       );
     }
+    printClasses(data);
     const rmse = (key) => Math.sqrt(data.reduce((s, r) => s + (r[key] - r.ref.rating) ** 2, 0) / data.length);
     console.log(`\nRMSE rating: ${rmse("ratingNow").toFixed(0)} (anchored on the player's rating), ${rmse("ratingNoAnchor").toFixed(0)} (accuracy alone)`);
     if (outPath) {
