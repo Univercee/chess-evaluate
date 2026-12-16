@@ -145,7 +145,7 @@ test.describe('animations page', () => {
     // The animation's name is the card's heading, its move class under it
     for (const [effect, name, label] of [
       ['quake', 'Earthshake', 'Brilliant'],
-      ['impact', 'Impact', 'Brilliant'],
+      ['impact', 'Crimson Eye', 'Brilliant'],
       ['iaido', 'Iaido', 'Only move'],
       ['barrier', 'Sealing barrier', 'Blunder'],
     ]) {
