@@ -152,12 +152,11 @@ test.describe('animations page', () => {
       await expect(card(page, effect).getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
       await expect(card(page, effect).getByText(label, { exact: true })).toBeVisible();
     }
-    // The pieces each one is played for: the knight has the impact, the others the earthshake
+    // The pieces each one can play for: the earthshake every piece, the impact the knight
     const pieces = (effect: string) => card(page, effect).getByRole('list', { name: 'Pieces' }).getByRole('img');
     await expect(pieces('impact')).toHaveCount(1);
     await expect(pieces('impact').first()).toHaveAccessibleName('Knight');
-    await expect(pieces('quake')).toHaveCount(5);
-    await expect(card(page, 'quake').getByRole('img', { name: 'Knight', exact: true })).toHaveCount(0);
+    await expect(pieces('quake')).toHaveCount(6);
     await expect(pieces('iaido')).toHaveCount(6);
 
     // 5.Nxe5: the knight goes from f3 to e5 at once, then the board goes back to the position before

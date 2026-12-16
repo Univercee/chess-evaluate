@@ -26,8 +26,8 @@ describe('the animations page', () => {
     }
   });
 
-  it('names the pieces each effect is played for', () => {
-    expect(effectPieces('brilliant', 'quake')).toEqual(['p', 'b', 'r', 'q', 'k']);
+  it('names the pieces each effect can be played for', () => {
+    expect(effectPieces('brilliant', 'quake')).toEqual(['p', 'n', 'b', 'r', 'q', 'k']);
     expect(effectPieces('brilliant', 'impact')).toEqual(['n']);
     expect(effectPieces('only', 'iaido')).toEqual(['p', 'n', 'b', 'r', 'q', 'k']);
     expect(effectPieces('blunder', 'barrier')).toEqual(['p', 'n', 'b', 'r', 'q', 'k']);

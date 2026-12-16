@@ -1,7 +1,10 @@
 import { BADGE_INTRO_MS, BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { DASH_SOUND_EARLY_MS, impactLeadMs, impactMs, IMPACT_MAX_LEAD_MS, IMPACT_MS } from './impact';
 import { QUAKE_MS, SLICE_MS, SLICE_STRIKE_AT } from '../components/QuakeBoard';
+import type { PieceSymbol } from 'chess.js';
 import type { FxEffect, FxPack } from './types';
+
+const ALL_PIECES: PieceSymbol[] = ['p', 'n', 'b', 'r', 'q', 'k'];
 
 /**
  * The effects' descriptions (what they are, their weight, what they replace, how long they run)
@@ -21,13 +24,14 @@ export const EFFECT_META: Record<string, FxEffect> = {
     replaces: ['badge'],
     durationMs: BOARD_ANIMATION_MS + BADGE_INTRO_MS,
   },
-  quake: { id: 'quake', label: 'fx.quake', description: 'fx.quakeText', weight: 'major', durationMs: QUAKE_MS, sounds: [{ cue: 'quake', atMs: BOARD_ANIMATION_MS }] },
-  iaido: { id: 'iaido', label: 'fx.iaido', description: 'fx.iaidoText', weight: 'major', durationMs: SLICE_MS, sounds: [{ cue: 'slash', atMs: SLICE_STRIKE_AT }] },
+  quake: { id: 'quake', label: 'fx.quake', description: 'fx.quakeText', weight: 'major', choice: { classes: ['brilliant'], pieces: ALL_PIECES }, durationMs: QUAKE_MS, sounds: [{ cue: 'quake', atMs: BOARD_ANIMATION_MS }] },
+  iaido: { id: 'iaido', label: 'fx.iaido', description: 'fx.iaidoText', weight: 'major', choice: { classes: ['only'], pieces: ALL_PIECES }, durationMs: SLICE_MS, sounds: [{ cue: 'slash', atMs: SLICE_STRIKE_AT }] },
   barrier: {
     id: 'barrier',
     label: 'fx.barrier',
     description: 'fx.barrierText',
     weight: 'major',
+    choice: { classes: ['blunder'], pieces: ALL_PIECES },
     durationMs: BOARD_ANIMATION_MS + BADGE_INTRO_MS,
     sounds: [{ cue: 'barrier', atMs: 0 }],
   },
@@ -37,6 +41,7 @@ export const EFFECT_META: Record<string, FxEffect> = {
     label: 'fx.impact',
     description: 'fx.impactText',
     weight: 'major',
+    choice: { classes: ['brilliant'], pieces: ['n'] },
     // A brilliant move's other big animation: not both
     replaces: ['quake'],
     // At the longest; per move, the knight dashes once the pieces the wave pushed are still
