@@ -30,7 +30,8 @@ const refsPath = args.find((a, i) => !a.startsWith("--") && !["--out", "--pgn"].
 const outPath = option("--out");
 const pgnPath = option("--pgn");
 if (!refsPath) throw new Error("Usage: rating-calibration.mjs refs.json [--out data.json]");
-const refs = JSON.parse(readFileSync(refsPath, "utf8"));
+// A file saved by Windows tools may start with a byte order mark
+const refs = JSON.parse(readFileSync(refsPath, "utf8").replace(/^\uFEFF/, ""));
 
 const LOSSES = ["checkmated", "resigned", "timeout", "abandoned", "lose"];
 
