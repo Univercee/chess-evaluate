@@ -56,18 +56,21 @@ export function useMoveFx(ctx: MoveFxContext | null, sound = false, override?: P
   // A prelude plays only if it applied when the move was first shown: a class arriving later (the
   // review ends) doesn't take the move back to play it before
   const wantedLead = Math.max(0, ...resolved.map((effect) => effect.leadMs ?? 0));
-  const start = useRef<{ key: string | null; lead: number }>({ key: null, lead: 0 });
-  if (start.current.key !== runKey) start.current = { key: runKey, lead: wantedLead };
+  // Each showing is numbered: a runKey can come back (the home page's game steps back to a move and
+  // forward again), and what was over for the last showing (the prelude, the effects) isn't for this one
+  const start = useRef<{ key: string | null; lead: number; showing: number }>({ key: null, lead: 0, showing: 0 });
+  if (start.current.key !== runKey) start.current = { key: runKey, lead: wantedLead, showing: start.current.showing + 1 };
+  const showing = start.current.showing;
   const leadMs = Math.min(start.current.lead, wantedLead);
   const effects = leadMs > 0 ? resolved : resolved.filter((effect) => !effect.leadMs);
-  const [leadDoneKey, setLeadDoneKey] = useState<string | null>(null);
-  const leading = leadMs > 0 && leadDoneKey !== runKey;
+  const [leadDone, setLeadDone] = useState(0);
+  const leading = leadMs > 0 && leadDone !== showing;
   useEffect(() => {
     if (!leading) return;
-    const timer = setTimeout(() => setLeadDoneKey(runKey), leadMs);
+    const timer = setTimeout(() => setLeadDone(showing), leadMs);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runKey, leading]);
+  }, [showing, leading]);
   /** When an effect's own timeline starts: the prelude at the showing, the others after it */
   const offset = (effect: FxEffect) => (effect.leadMs ? 0 : leadMs);
 
@@ -129,18 +132,18 @@ export function useMoveFx(ctx: MoveFxContext | null, sound = false, override?: P
   const heardMs = cue && sound ? leadMs + BOARD_ANIMATION_MS + CLASS_AFTER_MOVE_MS + (CLASS_CUE_MS[cue] ?? 0) : 0;
   const busyMs = Math.max(durationMs, heardMs);
   const settleMs = busyMs > 0 ? busyMs + END_GAP_MS : 0;
-  const [settledKey, setSettledKey] = useState<string | null>(null);
-  const settled = settleMs === 0 || settledKey === runKey;
+  const [settledShowing, setSettledShowing] = useState(0);
+  const settled = settleMs === 0 || settledShowing === showing;
   useEffect(() => {
     if (settled) {
-      setSettledKey(runKey);
+      setSettledShowing(showing);
       return;
     }
-    const timer = setTimeout(() => setSettledKey(runKey), settleMs);
+    const timer = setTimeout(() => setSettledShowing(showing), settleMs);
     return () => clearTimeout(timer);
     // Timed from the showing: a change of settings meanwhile doesn't start it over
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runKey]);
+  }, [showing]);
 
   // Kept stable between renders of the same move, so the board doesn't repaint its squares
   const effectIds = effects.map((effect) => effect.id).join(' ');

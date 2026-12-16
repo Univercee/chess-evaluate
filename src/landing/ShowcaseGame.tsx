@@ -7,7 +7,6 @@ import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from '../components/QuakeBoard';
 import { moveActions, moveFxContext } from '../fx/context';
-import type { GameOutcome } from '../outcome';
 import { preview } from '../sound/engine';
 import { setSound, useSoundSettings } from '../sound/prefs';
 import { useMoveSound } from '../sound/useMoveSound';
@@ -17,7 +16,7 @@ import { useMoveFx } from '../fx/useMoveFx';
 import { t, useLanguage } from '../i18n';
 import type { MoveClass } from '../review/classify';
 import { whenPageReady } from './pageReady';
-import { FENS, GAME } from './showcase';
+import { FENS, GAME, OUTCOME } from './showcase';
 
 /** Pause between moves, at least; a move with long effects waits for them */
 const STEP_MS = 1300;
@@ -28,7 +27,6 @@ const END_PAUSE_MS = 3500;
 /** The board's largest size, from lg (the frame's width below, set in CSS, decides) */
 const MAX_BOARD = 600;
 /** Legall mates on the last move */
-const OUTCOME: GameOutcome = { winner: 'w', termination: 'checkmate' };
 const NO_ARROWS: [] = [];
 const BOARD_STYLE = { background: QUAKE_BOARD_BACKGROUND };
 

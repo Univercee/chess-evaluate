@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -17,10 +18,21 @@ export default defineConfig(async ({ mode }) => {
   // The release version (package.json, bumped by release-please), shown in the footer
   const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
+  // A local build for a video (brand/impact-preview.mjs) can put another game on the home page:
+  // SHOWCASE_GAME=path/to/game.json (written by scripts/showcase-review.mjs --out). Never set for deploys
+  const showcaseGame = process.env.SHOWCASE_GAME ? resolve(process.env.SHOWCASE_GAME) : null;
+  const swapShowcase = {
+    name: "showcase-game",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (showcaseGame && source === "./showcaseGame.json" && importer?.replace(/\\/g, "/").endsWith("src/landing/showcase.ts")) return showcaseGame;
+    },
+  };
+
   return {
     base,
     define: { __APP_VERSION__: JSON.stringify(version) },
-    plugins: [react(), tailwindcss(), seo(seoConfig, siteUrl)],
+    plugins: [swapShowcase, react(), tailwindcss(), seo(seoConfig, siteUrl)],
     server: {
       host: "0.0.0.0",
       port: 3000,
