@@ -3,11 +3,18 @@
 // to src/landing/showcaseGame.json, which the home page plays back without running an engine.
 //
 //   npm run build && node scripts/showcase-review.mjs            # compare the candidates
+//   node scripts/showcase-review.mjs evergreen lasker            # only these
 //   node scripts/showcase-review.mjs --write opera               # save one
+//   node scripts/showcase-review.mjs --write evergreen --out posts/impact/game.json   # save it elsewhere
+//
+// Each candidate's brilliant knight moves are listed too: the impact (a knight's brilliant move) plays only
+// for those.
 //
 // Rerun it (and commit the JSON) when the classification rules change (review CACHE_VERSION).
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { Chess } from "chess.js";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { chromium } from "playwright-core";
 
 const PORT = 4330;
@@ -50,6 +57,34 @@ const GAMES = {
     year: 1912,
     pgn: "1. d4 e6 2. Nf3 f5 3. Nc3 Nf6 4. Bg5 Be7 5. Bxf6 Bxf6 6. e4 fxe4 7. Nxe4 b6 8. Ne5 O-O 9. Bd3 Bb7 10. Qh5 Qe7 11. Qxh7+ Kxh7 12. Nxf6+ Kh6 13. Neg4+ Kg5 14. h4+ Kf4 15. g3+ Kf3 16. Be2+ Kg2 17. Rh2+ Kg1 18. Kd2# 1-0",
   },
+  steinitz: {
+    white: "Wilhelm Steinitz",
+    black: "Curt von Bardeleben",
+    event: "Hastings",
+    year: 1895,
+    pgn: "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4 exd4 6. cxd4 Bb4+ 7. Nc3 d5 8. exd5 Nxd5 9. O-O Be6 10. Bg5 Be7 11. Bxd5 Bxd5 12. Nxd5 Qxd5 13. Bxe7 Nxe7 14. Re1 f6 15. Qe2 Qd7 16. Rac1 c6 17. d5 cxd5 18. Nd4 Kf7 19. Ne6 Rhc8 20. Qg4 g6 21. Ng5+ Ke8 22. Rxe7+ Kf8 23. Rf7+ Kg8 24. Rg7+ Kh8 25. Rxh7+ 1-0",
+  },
+  fischer: {
+    white: "Donald Byrne",
+    black: "Bobby Fischer",
+    event: "New York",
+    year: 1956,
+    pgn: "1. Nf3 Nf6 2. c4 g6 3. Nc3 Bg7 4. d4 O-O 5. Bf4 d5 6. Qb3 dxc4 7. Qxc4 c6 8. e4 Nbd7 9. Rd1 Nb6 10. Qc5 Bg4 11. Bg5 Na4 12. Qa3 Nxc3 13. bxc3 Nxe4 14. Bxe7 Qb6 15. Bc4 Nxc3 16. Bc5 Rfe8+ 17. Kf1 Be6 18. Bxb6 Bxc4+ 19. Kg1 Ne2+ 20. Kf1 Nxd4+ 21. Kg1 Ne2+ 22. Kf1 Nc3+ 23. Kg1 axb6 24. Qb4 Ra4 25. Qxb6 Nxd1 26. h3 Rxa2 27. Kh2 Nxf2 28. Re1 Rxe1 29. Qd8+ Bf8 30. Nxe1 Bd5 31. Nf3 Ne4 32. Qb8 b5 33. h4 h5 34. Ne5 Kg7 35. Kg1 Bc5+ 36. Kf1 Ng3+ 37. Ke1 Bb4+ 38. Kd1 Bb3+ 39. Kc1 Ne2+ 40. Kb1 Nc3+ 41. Kc1 Rc2# 0-1",
+  },
+  friedliver: {
+    white: "Fried Liver Attack",
+    black: "(opening line)",
+    event: "Italian Game",
+    year: 1614,
+    pgn: "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7 Kxf7 7. Qf3+ Ke6 8. Nc3 Ncb4 9. a3 Nxc2+ 10. Kd1 Nxa1 11. Nxd5 Kd6 12. d4 c6 13. Bf4 exf4 14. Nxf4 *",
+  },
+  friedtrap: {
+    white: "Fried Liver Attack",
+    black: "the 7...Kg8 trap",
+    event: "Italian Game",
+    year: 1614,
+    pgn: "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7 Kxf7 7. Qf3+ Kg8 8. Bxd5+ Qxd5 9. Qxd5+ Be6 10. Qxe6# 1-0",
+  },
   evergreen: {
     white: "Adolf Anderssen",
     black: "Jean Dufresne",
@@ -77,8 +112,12 @@ const server = spawn(process.execPath, ["e2e/static-server.mjs", "dist", String(
 try {
   await new Promise((resolve) => setTimeout(resolve, 800));
   const browser = await chromium.launch();
-  const write = process.argv.indexOf("--write");
-  const ids = write >= 0 ? [process.argv[write + 1]] : Object.keys(GAMES);
+  const args = process.argv.slice(2);
+  const write = args.indexOf("--write");
+  const outAt = args.indexOf("--out");
+  const out = outAt >= 0 ? args[outAt + 1] : "src/landing/showcaseGame.json";
+  const named = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--write" && args[i - 1] !== "--out");
+  const ids = write >= 0 ? [args[write + 1]] : named.length > 0 ? named : Object.keys(GAMES);
   for (const id of ids) {
     if (!GAMES[id]) throw new Error(`Unknown game "${id}": ${Object.keys(GAMES).join(", ")}`);
     const classes = await review(browser, id);
@@ -86,10 +125,19 @@ try {
     for (const c of classes) counts[c] = (counts[c] ?? 0) + 1;
     console.log(`${id}: ${JSON.stringify(counts)}`);
     console.log(`  ${classes.map((c, i) => `${i + 1}:${c}`).join(" ")}`);
+    const chess = new Chess();
+    chess.loadPgn(GAMES[id].pgn);
+    const moves = chess.history({ verbose: true });
+    const knights = moves
+      .map((move, i) => ({ move, i }))
+      .filter(({ move, i }) => move.piece === "n" && classes[i] === "brilliant")
+      .map(({ move, i }) => `ply ${i + 1} (${Math.floor(i / 2) + 1}${i % 2 ? "..." : "."} ${move.san}, ${moves.length - i - 1} plies after)`);
+    console.log(`  brilliant knight moves: ${knights.join(", ") || "none"}`);
     if (write >= 0) {
       const { pgn, ...info } = GAMES[id];
-      writeFileSync("src/landing/showcaseGame.json", JSON.stringify({ id, ...info, pgn, classes }, null, 2) + "\n");
-      console.log("Saved src/landing/showcaseGame.json");
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, JSON.stringify({ id, ...info, pgn, classes }, null, 2) + "\n");
+      console.log(`Saved ${out}`);
     }
   }
   await browser.close();

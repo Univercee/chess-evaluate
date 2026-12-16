@@ -1,5 +1,7 @@
 import { Chess, Move } from 'chess.js';
+import type { GameOutcome } from '../outcome';
 import type { MoveClass } from '../review/classify';
+// A local build for a video can swap this file for another game (SHOWCASE_GAME, vite.config.js)
 import showcase from './showcaseGame.json';
 
 /**
@@ -12,6 +14,9 @@ export const GAME: { moves: Move[]; classes: MoveClass[] } = (() => {
   chess.loadPgn(showcase.pgn);
   return { moves: chess.history({ verbose: true }), classes: showcase.classes as MoveClass[] };
 })();
+
+/** How the game ended: mate unless the file says otherwise (a game won by resignation) */
+export const OUTCOME: GameOutcome = ((showcase as { outcome?: GameOutcome }).outcome) ?? { winner: 'w', termination: 'checkmate' };
 
 /** Every position of the game: FENS[i] is the position after i moves */
 export const FENS = [new Chess().fen(), ...GAME.moves.map((move) => move.after)];
