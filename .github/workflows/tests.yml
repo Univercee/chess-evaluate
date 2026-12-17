@@ -1,7 +1,7 @@
 name: Tests
 
-# Reusable: called by ci.yml (branches, pull requests) and by both deploy workflows, whose deploy
-# jobs wait for it. Unit tests of the site and the admin API (Vitest), then E2E in Chromium (Playwright).
+# Reusable: called by ci.yml (pull requests) and once per push to master by deploy-site.yml, whose
+# deploys of the site and the admin server wait for it. Unit tests of the site and the admin API (Vitest), then E2E in Chromium (Playwright).
 on:
   workflow_call:
 

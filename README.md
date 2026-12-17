@@ -63,8 +63,8 @@ The site and the admin server run on one VPS with Docker and nginx; GitHub Actio
 | Workflow | Runs on | Does |
 |---|---|---|
 | `ci.yml` | pull requests, by hand | typecheck, build and tests of the site and the admin server |
-| `deploy-site.yml` | pushes to `master` that touch the site, by hand, "Publish" in the admin panel | builds the site and uploads it over SSH; nginx serves it |
-| `deploy-admin.yml` | pushes to `master` that touch `server/`, by hand | builds the admin server image, pushes it to GHCR, restarts it over SSH |
+| `deploy-site.yml` | pushes to `master`, by hand, "Publish" in the admin panel | on a push: runs the tests once, then deploys what the push changed (the site and/or the admin server); builds the site and uploads it over SSH, nginx serves it |
+| `deploy-admin.yml` | called by `deploy-site.yml` when a push touches `server/`, by hand | builds the admin server image, pushes it to GHCR, restarts it over SSH |
 
 ### Server setup (once)
 Other sites already served by nginx on the server are not affected: each domain is its own nginx site.

@@ -1,19 +1,19 @@
-name: Deploy site
+name: Deploy
 
-# Builds the site and publishes it to the VPS over SSH, where nginx serves it (deploy/nginx-site.conf).
-# Runs on pushes to master, by hand, and when "Publish" is pressed in the admin panel.
+# Every push to master: finds what it changed, runs the tests once, then deploys the site (built and
+# published to the VPS over SSH, where nginx serves it: deploy/nginx-site.conf) and/or the admin server
+# (deploy-admin.yml, called from here), each only when its files changed. A merge touching both, such
+# as a release, is tested once. Also runs by hand and when "Publish" is pressed in the admin panel:
+# then it only deploys the site.
 on:
   push:
     branches: [master]
-    # Changes that don't affect the site (the admin server has its own workflow)
+    # Changes that deploy nothing
     paths-ignore:
-      - server/**
-      - deploy/compose.admin.yml
-      - deploy/nginx-admin.conf
       - Caddyfile
       - docker-compose.yml
+      - deploy/nginx-admin.conf
       - .github/workflows/ci.yml
-      - .github/workflows/deploy-admin.yml
       - .github/workflows/release-please.yml
       - release-please-config.json
       - .release-please-manifest.json
@@ -23,23 +23,78 @@ on:
 permissions:
   contents: read
 
-# One deployment at a time; let an in-progress one finish
-concurrency:
-  group: deploy-site
-  cancel-in-progress: false
-
 jobs:
-  # Tests gate the deploy on pushes. A manual run or "Publish" in the admin panel skips them: that code
+  # What the push changed: the site (anything but the admin server, its deploy files and root
+  # Markdown) and the admin server (server/, the SEO defaults it serves, its deploy files)
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.diff.outputs.site }}
+      admin: ${{ steps.diff.outputs.admin }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            printf 'site=true\nadmin=false\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          site=false
+          admin=false
+          # An unknown previous commit: deploy both
+          if ! files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null)"; then
+            site=true
+            admin=true
+          fi
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              server/*|seo.defaults.json|deploy/compose.admin.yml|deploy/social-tunnel.sh|.github/workflows/deploy-admin.yml|.github/actions/ssh-setup/*)
+                admin=true ;;
+            esac
+            case "$f" in
+              server/*|deploy/compose.admin.yml|deploy/social-tunnel.sh|deploy/nginx-admin.conf|Caddyfile|docker-compose.yml) ;;
+              .github/workflows/ci.yml|.github/workflows/deploy-admin.yml|.github/workflows/release-please.yml) ;;
+              release-please-config.json|.release-please-manifest.json) ;;
+              */*) site=true ;;
+              *.md) ;;
+              *) site=true ;;
+            esac
+          done <<< "${files:-}"
+          echo "site=$site admin=$admin"
+          printf 'site=%s\nadmin=%s\n' "$site" "$admin" >> "$GITHUB_OUTPUT"
+
+  # Tests gate the deploys on pushes. A manual run or "Publish" in the admin panel skips them: that code
   # was already tested when it was pushed, and publishing SEO changes stays quick
   tests:
-    if: github.event_name == 'push'
+    needs: changes
+    if: github.event_name == 'push' && (needs.changes.outputs.site == 'true' || needs.changes.outputs.admin == 'true')
     uses: ./.github/workflows/tests.yml
+
+  admin:
+    needs: [changes, tests]
+    if: ${{ !cancelled() && needs.changes.outputs.admin == 'true' && needs.tests.result == 'success' }}
+    uses: ./.github/workflows/deploy-admin.yml
+    permissions:
+      contents: read
+      packages: write
+    secrets: inherit
 
   # A single job: variables and secrets of "production" are only available to jobs that run in it
   deploy:
-    needs: tests
-    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
+    needs: [changes, tests]
+    if: ${{ !cancelled() && needs.changes.outputs.site == 'true' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
+    # One site deployment at a time; let an in-progress one finish
+    concurrency:
+      group: deploy-site
+      cancel-in-progress: false
     environment:
       name: production
       url: ${{ vars.SITE_URL }}
