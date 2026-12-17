@@ -14,6 +14,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Typecheck, unit tests and E2E (which builds the site and the admin server)
+  # Whether the pull request changes anything besides Markdown (README, CLAUDE.md, docs)
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: diff
+        run: |
+          set -euo pipefail
+          code=true
+          # A pull request is checked out as its merge commit: the first parent is its base
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qvE '\.md$'; then
+            code=false
+            echo "Only Markdown changed: the tests are skipped"
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  # Typecheck, unit tests and E2E (which builds the site and the admin server). Skipped jobs count
+  # as passed for the required checks, which is why they skip inside tests.yml, not here
   tests:
+    needs: changes
     uses: ./.github/workflows/tests.yml
+    with:
+      run: ${{ needs.changes.outputs.code == 'true' }}

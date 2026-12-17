@@ -5,12 +5,19 @@ name: Tests
 # admin server (Vitest); E2E in Chromium (Playwright), which also builds both.
 on:
   workflow_call:
+    inputs:
+      # false: the jobs are skipped (a pull request changing only Markdown), still reported to the
+      # required checks under their names
+      run:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   unit:
+    if: inputs.run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,6 +36,7 @@ jobs:
         working-directory: server
 
   e2e:
+    if: inputs.run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
