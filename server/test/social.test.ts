@@ -514,6 +514,10 @@ describe('social: profiles and statistics', () => {
       expect(stats.totals).toContainEqual({ label: 'Просмотры', value: 900 });
       expect(stats.posts).toEqual([expect.objectContaining({ title: 'Разбор', views: 400, likes: 20, comments: 4, url: 'https://www.youtube.com/watch?v=v9' })]);
       expect(stats.byDay).toEqual([{ date: new Date().toISOString().slice(0, 10), followers: 15 }]);
+
+      // The cards' history: YouTube's views are the channel's, its likes those of the videos published from here
+      const history = (await app.inject({ method: 'GET', url: '/api/admin/social/history?days=30', headers: { cookie } })).json();
+      expect(history).toEqual({ youtube: { byDay: [{ date: new Date().toISOString().slice(0, 10), followers: 15, views: 900, likes: 20 }] } });
     } finally {
       await close();
     }

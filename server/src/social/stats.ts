@@ -6,12 +6,13 @@ import { freshAccount } from './oauth.js';
 import { publishedIds } from './posts.js';
 import { telegramChannel, telegramMembers } from './telegram.js';
 import { tiktokUser, tiktokVideoStats } from './tiktok.js';
-import { vkCommunity, vkProfile, vkStats, VkStats } from './vk.js';
+import { vkCommunity, vkPostStats, vkProfile, vkStats, VkStats } from './vk.js';
 import { youtubeChannel, youtubeVideoStats } from './youtube.js';
 
 /**
- * Statistics of the linked networks. Every network's follower count is recorded daily (housekeeping),
- * which draws its history: Telegram's Bot API gives nothing else. VK has its own statistics
+ * Statistics of the linked networks. Every network's follower count, views and likes are recorded
+ * daily (housekeeping, and the Social tab's cards on a day without one), which draws their history:
+ * Telegram's Bot API gives nothing but followers. VK has its own statistics
  * (stats.get); YouTube, TikTok and Instagram give account totals and the numbers of each post we
  * published there. Upstream answers are cached for CACHE_MS, like Metrica's.
  */
@@ -19,10 +20,29 @@ const CACHE_MS = 10 * 60 * 1000;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-function putSnapshot(db: Db, network: string, value: unknown, day = today()) {
+/** Merged into the day's snapshot: a follower count taken alone keeps the day's views and likes */
+function putSnapshot(db: Db, network: string, value: Partial<Snapshot>, day = today()) {
+  const row = db.prepare('SELECT json FROM social_snapshots WHERE network = ? AND day = ?').get(network, day) as { json: string } | undefined;
+  const merged = { ...(row ? (JSON.parse(row.json) as object) : {}), ...value };
   db.prepare(
     'INSERT INTO social_snapshots (network, day, json) VALUES (?, ?, ?) ON CONFLICT(network, day) DO UPDATE SET json = excluded.json'
-  ).run(network, day, JSON.stringify(value));
+  ).run(network, day, JSON.stringify(merged));
+}
+
+/** A day of a network: views and likes are null where it gives none (and on days before they were recorded) */
+export interface Snapshot {
+  followers: number;
+  views: number | null;
+  likes: number | null;
+}
+
+function history(db: Db, network: string, days: number): ({ date: string } & Snapshot)[] {
+  const from = new Date(Date.now() - (days - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const rows = db.prepare('SELECT day, json FROM social_snapshots WHERE network = ? AND day >= ? ORDER BY day').all(network, from) as { day: string; json: string }[];
+  return rows.map((row) => {
+    const value = JSON.parse(row.json) as { followers?: number; members?: number; views?: number | null; likes?: number | null };
+    return { date: row.day, followers: value.followers ?? value.members ?? 0, views: value.views ?? null, likes: value.likes ?? null };
+  });
 }
 
 function snapshots(db: Db, network: string, days: number): { date: string; followers: number }[] {
@@ -66,13 +86,74 @@ async function followers(db: Db, settings: SocialSettings, network: Network): Pr
   }
 }
 
-/** Daily: today's follower counts of the linked networks (a failure is logged, not thrown) */
+const sum = (values: (number | null | undefined)[]) => values.reduce<number>((total, v) => total + (v ?? 0), 0);
+
+/**
+ * A network's numbers now: followers, and views and likes as account totals where the network gives
+ * them (YouTube's views, TikTok's likes), else summed over the posts published from the panel
+ */
+export async function accountNumbers(db: Db, settings: SocialSettings, network: Network): Promise<Snapshot> {
+  const account = await freshAccount(db, settings, network);
+  const token = account.tokens.access;
+  const ours = publishedIds(db, network, 50).map((p) => p.id);
+  switch (network) {
+    case 'telegram':
+      return { followers: await telegramMembers(telegramChannel(account)), views: null, likes: null };
+    case 'vk': {
+      const community = vkCommunity(account);
+      const [profile, posts] = await Promise.all([vkProfile(community), vkPostStats(community, ours)]);
+      return { followers: profile.members, views: sum(posts.map((p) => p.views)), likes: sum(posts.map((p) => p.likes)) };
+    }
+    case 'youtube': {
+      const [channel, videos] = await Promise.all([youtubeChannel(token), youtubeVideoStats(token, ours)]);
+      return { followers: Number(channel.statistics?.subscriberCount ?? 0), views: Number(channel.statistics?.viewCount ?? 0), likes: sum(videos.map((v) => v.likes)) };
+    }
+    case 'tiktok': {
+      const [user, videos] = await Promise.all([tiktokUser(token), tiktokVideoStats(token, ours)]);
+      return { followers: user.follower_count ?? 0, views: sum(videos.map((v) => v.views)), likes: user.likes_count ?? 0 };
+    }
+    case 'instagram': {
+      const [profile, media] = await Promise.all([instagramProfile(token, account.accountId), instagramMediaStats(token, ours)]);
+      return { followers: profile.followers_count ?? 0, views: null, likes: sum(media.map((m) => m.likes)) };
+    }
+  }
+}
+
+/** Daily: today's numbers of the linked networks (a failure is logged, not thrown) */
 export async function takeSnapshots(db: Db, settings: SocialSettings, log: (err: unknown) => void = () => {}) {
   for (const network of NETWORKS) {
     const account = getAccount(db, settings, network);
     if (!account || account.needsReconnect) continue;
-    await followers(db, settings, network).then((count) => putSnapshot(db, network, { followers: count }), log);
+    await accountNumbers(db, settings, network).then((numbers) => putSnapshot(db, network, numbers), log);
   }
+}
+
+export interface NetworkHistory {
+  byDay: ({ date: string } & Snapshot)[];
+  /** Today's numbers couldn't be taken */
+  error?: string;
+}
+
+/** The linked networks' daily numbers for the Social tab's cards; today's are taken if missing */
+export async function socialHistory(db: Db, settings: SocialSettings, days: number): Promise<Partial<Record<Network, NetworkHistory>>> {
+  const result: Partial<Record<Network, NetworkHistory>> = {};
+  await Promise.all(
+    NETWORKS.map(async (network) => {
+      const account = getAccount(db, settings, network);
+      if (!account || account.needsReconnect) return;
+      let error: string | undefined;
+      const taken = db.prepare('SELECT json FROM social_snapshots WHERE network = ? AND day = ?').get(network, today()) as { json: string } | undefined;
+      // A snapshot with only followers (taken before views and likes were recorded) is taken again
+      if (!taken || !('views' in JSON.parse(taken.json))) {
+        await accountNumbers(db, settings, network).then(
+          (numbers) => putSnapshot(db, network, numbers),
+          (err) => (error = err instanceof Error ? err.message : String(err))
+        );
+      }
+      result[network] = { byDay: history(db, network, days), ...(error ? { error } : {}) };
+    })
+  );
+  return result;
 }
 
 export interface TelegramStats {
