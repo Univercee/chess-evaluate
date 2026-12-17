@@ -487,7 +487,10 @@ function CellDialog({ item, cell, status, onClose, onSaved }: { item: PlanItem; 
       .then(setCreator)
       .catch((err) => setCreatorError(message(err)));
   }, [showForm, network, creator]);
-  const missing = showForm && network ? draftMissing(draft, network, creator) : [];
+  // A scheduled time that is empty or past would publish at once: the server takes no time as "now"
+  const atMs = new Date(at).getTime();
+  const timeMissing = when === 'later' && (!Number.isFinite(atMs) ? 'укажите время' : atMs <= Date.now() ? 'время уже прошло' : null);
+  const missing = showForm && network ? [...draftMissing(draft, network, creator), ...(timeMissing ? [timeMissing] : [])] : [];
 
   const saveCell = async () => {
       const keep = planned || published;
@@ -530,7 +533,8 @@ function CellDialog({ item, cell, status, onClose, onSaved }: { item: PlanItem; 
   const publish = run(async () => {
     await saveCell();
     if (!dirty) await api(`/api/admin/plan/${item.id}/cells/${cell.channel}/draft`, { method: 'PUT', body: draftBody(draft) });
-    await api<Post>(`/api/admin/plan/${item.id}/cells/${cell.channel}/publish`, { method: 'POST', body: { publishAt: when === 'later' ? new Date(at).getTime() : null } });
+    if (timeMissing) throw new Error(`Запланировать: ${timeMissing}`);
+    await api<Post>(`/api/admin/plan/${item.id}/cells/${cell.channel}/publish`, { method: 'POST', body: { publishAt: when === 'later' ? atMs : null } });
   });
 
   return (
