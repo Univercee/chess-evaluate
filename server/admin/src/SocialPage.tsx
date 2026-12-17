@@ -2,7 +2,8 @@ import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from 'recharts';
 import type { AccountView } from '../../src/social/accounts';
 import type { PostOptions } from '../../src/social/adapter';
-import type { Kind, Network } from '../../src/social/common';
+import { channelOf } from '../../src/plan-channels';
+import { isVideo, KIND_NAMES, NETWORK_NAMES, NETWORKS, TELEGRAM_MAX_BYTES, type Kind, type Network } from '../../src/social/common';
 import type { PlanItem } from '../../src/plan';
 import type { MediaRecord } from '../../src/social/media';
 import type { Post, Target } from '../../src/social/posts';
@@ -21,17 +22,6 @@ import { api, uploadFile } from './api';
  * from the content plan (PlanPage.tsx), which reuses the pickers and checks exported here.
  */
 
-const NETWORK_LABELS: Record<Network, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', telegram: 'Telegram', vk: 'ВКонтакте' };
-const ORDER: Network[] = ['youtube', 'tiktok', 'instagram', 'telegram', 'vk'];
-/** Text limits as the server checks them (src/social/common.ts LIMITS) */
-export const LIMITS: Record<Network, { text: number; caption: number }> = {
-  telegram: { text: 4096, caption: 1024 },
-  vk: { text: 16384, caption: 16384 },
-  youtube: { text: 5000, caption: 5000 },
-  tiktok: { text: 2200, caption: 2200 },
-  instagram: { text: 2200, caption: 2200 },
-};
-const TELEGRAM_MAX_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
 const TIKTOK_PRIVACY: Record<string, string> = {
   PUBLIC_TO_EVERYONE: 'Все',
@@ -66,7 +56,6 @@ const formatNumber = (n: number) => n.toLocaleString('ru-RU');
 const formatDay = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 const formatTime = (ms: number) => new Date(ms).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const formatSize = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
-const isVideo = (type: string) => type.startsWith('video/');
 
 function Card({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -311,7 +300,7 @@ function ConnectionCard({ network, info, history, reload }: { network: Network; 
     }
   };
   const unlink = async () => {
-    if (!window.confirm(`Отвязать ${NETWORK_LABELS[network]}? Запланированные туда публикации не уйдут.`)) return;
+    if (!window.confirm(`Отвязать ${NETWORK_NAMES[network]}? Запланированные туда публикации не уйдут.`)) return;
     await api(`/api/admin/social/accounts/${network}`, { method: 'DELETE' }).catch((err) => setError(message(err)));
     reload();
   };
@@ -321,7 +310,7 @@ function ConnectionCard({ network, info, history, reload }: { network: Network; 
     <div className="bg-gray-800 rounded-lg p-3 flex flex-col gap-2 min-w-0">
       <div className="flex items-center gap-2">
         {account?.avatar && <img src={account.avatar} alt="" className="w-7 h-7 rounded-full object-cover" referrerPolicy="no-referrer" />}
-        <span className="font-semibold text-white">{NETWORK_LABELS[network]}</span>
+        <span className="font-semibold text-white">{NETWORK_NAMES[network]}</span>
       </div>
       {account ? (
         <>
@@ -525,10 +514,10 @@ function ProxyForm({ view, onSaved }: { view: SettingsView; onSaved: (v: Setting
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <span className="text-gray-400">Через прокси:</span>
-        {ORDER.map((n) => (
+        {NETWORKS.map((n) => (
           <label key={n} className="flex items-center gap-2">
             <input type="checkbox" checked={networks.includes(n)} onChange={() => toggle(n)} />
-            {NETWORK_LABELS[n]}
+            {NETWORK_NAMES[n]}
           </label>
         ))}
         {networksChanged && (
@@ -912,10 +901,8 @@ const TARGET_LABELS: Record<Target['status'], { text: string; color: string }> =
   published: { text: 'Опубликовано', color: 'text-emerald-400' },
   failed: { text: 'Ошибка', color: 'text-red-400' },
 };
-const KIND_LABELS: Record<Kind, string> = { video: 'Видео', short: 'Короткое видео', post: 'Пост' };
 
 /** The plan's column a publication fills (src/plan.ts channelOf) */
-const planChannel = (network: Network, kind: Kind) => (network === 'youtube' && kind === 'short' ? 'shorts' : network);
 
 function QueueCard() {
   const [posts, setPosts] = useState<Post[]>([]);
@@ -953,7 +940,7 @@ function QueueCard() {
     // A plan cell's own publication goes back to its draft; anything else is deleted
     if (post.planId && networks.length === 1) {
       if (!confirm('Отменить публикацию? Материалы вернутся в черновик ячейки плана.')) return;
-      return act(() => api(`/api/admin/plan/${post.planId}/cells/${planChannel(networks[0], post.kind)}/cancel`, { method: 'POST', body: {} }));
+      return act(() => api(`/api/admin/plan/${post.planId}/cells/${channelOf(networks[0], post.kind)}/cancel`, { method: 'POST', body: {} }));
     }
     if (!confirm('Удалить публикацию?')) return;
     return act(() => api(`/api/admin/social/posts/${post.id}`, { method: 'DELETE' }));
@@ -965,13 +952,13 @@ function QueueCard() {
       {posts.length === 0 && <p className="text-sm text-gray-500">Очередь пуста: всё, что запланировано, вышло</p>}
       <div className="flex flex-col divide-y divide-gray-700">
         {posts.map((post) => {
-          const targets = ORDER.filter((n) => post.targets[n]).map((n) => [n, post.targets[n]!] as const);
+          const targets = NETWORKS.filter((n) => post.targets[n]).map((n) => [n, post.targets[n]!] as const);
           const failed = targets.some(([, t]) => t.status === 'failed');
           const removable = targets.every(([, t]) => t.status === 'scheduled' || t.status === 'failed');
           return (
             <div key={post.id} className="py-2.5 flex flex-col gap-1 text-sm">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
-                <span className="text-gray-300">{KIND_LABELS[post.kind]}</span>
+                <span className="text-gray-300">{KIND_NAMES[post.kind]}</span>
                 <span>{formatTime(post.publishAt)}</span>
                 {post.planId && <span>План: {plan.get(post.planId) ?? `#${post.planId}`}</span>}
                 <span className="ml-auto flex gap-3">
@@ -991,7 +978,7 @@ function QueueCard() {
               <div className="flex flex-col gap-0.5 text-xs">
                 {targets.map(([network, target]) => (
                   <span key={network} className={TARGET_LABELS[target.status].color}>
-                    {NETWORK_LABELS[network]}: {TARGET_LABELS[target.status].text}
+                    {NETWORK_NAMES[network]}: {TARGET_LABELS[target.status].text}
                     {target.error && <span className={target.status === 'failed' ? 'text-red-300' : 'text-gray-400'}> — {target.error}</span>}
                   </span>
                 ))}
@@ -1012,7 +999,7 @@ function useLoginResult(): string | null {
     const failure = params.get('social_error');
     if (connected || failure) window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
     if (failure) return `error:${failure}`;
-    return connected ? `ok:${NETWORK_LABELS[connected] ?? connected} подключён` : null;
+    return connected ? `ok:${NETWORK_NAMES[connected] ?? connected} подключён` : null;
   });
   return result;
 }
@@ -1050,7 +1037,7 @@ export function SocialPage() {
       {login?.startsWith('ok:') && <p className="bg-emerald-900/30 border border-emerald-800 rounded-md p-3 text-sm text-emerald-200">{login.slice(3)}</p>}
       {login?.startsWith('error:') && <ErrorBox text={login.slice(6)} />}
       <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        {ORDER.map((network) => (
+        {NETWORKS.map((network) => (
           <ConnectionCard key={network} network={network} info={status.networks[network]} history={history[network]} reload={reload} />
         ))}
       </div>

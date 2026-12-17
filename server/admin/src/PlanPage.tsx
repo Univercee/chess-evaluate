@@ -1,13 +1,14 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import type { CellNumbers, Channel, Draft, PlanCell, PlanItem, PlanStats, Rubric } from '../../src/plan';
 import type { PostOptions } from '../../src/social/adapter';
-import type { Kind, Network } from '../../src/social/common';
+import { CHANNEL_KINDS, CHANNELS, NETWORK_OF, planDay, RUBRICS } from '../../src/plan-channels';
+import { KIND_NAMES, LIMITS, type Kind, type Network } from '../../src/social/common';
 import type { MediaRecord } from '../../src/social/media';
 import type { Post } from '../../src/social/posts';
 import type { SocialStatus } from '../../src/social/routes';
 import type { CreatorInfo } from '../../src/social/tiktok';
 import { api } from './api';
-import { canTake, FilePicker, inAnHour, LIMITS, MediaPreview, TikTokOptions, usable, videoWarnings } from './SocialPage';
+import { canTake, FilePicker, inAnHour, MediaPreview, TikTokOptions, usable, videoWarnings } from './SocialPage';
 
 /**
  * The content plan: one row per post (dev log, games, animations…), a column per channel. A cell's
@@ -18,8 +19,6 @@ import { canTake, FilePicker, inAnHour, LIMITS, MediaPreview, TikTokOptions, usa
  * published from its card.
  */
 
-/** The columns, as the server has them (src/plan.ts CHANNELS) */
-const CHANNELS: Channel[] = ['youtube', 'shorts', 'tiktok', 'instagram', 'vk', 'telegram', 'boosty', 'patreon'];
 const CHANNEL_LABELS: Record<Channel, string> = {
   youtube: 'YouTube',
   shorts: 'Shorts',
@@ -30,21 +29,6 @@ const CHANNEL_LABELS: Record<Channel, string> = {
   boosty: 'Boosty',
   patreon: 'Patreon',
 };
-/** Channels the Social tab publishes to (the others are marked by hand) */
-const AUTO: Channel[] = ['youtube', 'shorts', 'tiktok', 'instagram', 'vk', 'telegram'];
-/** The network behind a column and what it can publish there (src/plan.ts NETWORK_OF, CHANNEL_KINDS) */
-const NETWORK_OF: Partial<Record<Channel, Network>> = { youtube: 'youtube', shorts: 'youtube', tiktok: 'tiktok', instagram: 'instagram', vk: 'vk', telegram: 'telegram' };
-const CHANNEL_KINDS: Record<Channel, Kind[]> = {
-  youtube: ['video'],
-  shorts: ['short'],
-  tiktok: ['short'],
-  instagram: ['short', 'post'],
-  vk: ['video', 'short', 'post'],
-  telegram: ['video', 'short', 'post'],
-  boosty: [],
-  patreon: [],
-};
-const KIND_LABELS: Record<Kind, string> = { video: 'Видео', short: 'Короткое видео', post: 'Пост' };
 /** Telegram's Bot API gives no numbers: typed in like Boosty's */
 const MANUAL_NUMBERS: Channel[] = ['telegram', 'boosty', 'patreon'];
 /** Why a channel's numbers aren't fetched (shown in its card) */
@@ -54,7 +38,6 @@ const NO_STATS: Partial<Record<Channel, string>> = {
   telegram: 'Нет данных о статистике: Telegram не даёт боту просмотры постов, цифры можно внести вручную',
 };
 
-const RUBRICS: Rubric[] = ['devlog', 'game', 'animation', 'other'];
 const RUBRIC_LABELS: Record<Rubric, string> = { devlog: 'Dev log', game: 'Партия', animation: 'Анимация', other: 'Другое' };
 /** Where a new post of the rubric usually goes (posts/README.md) */
 const RUBRIC_CHANNELS: Record<Rubric, Channel[]> = {
@@ -87,8 +70,6 @@ const primary = 'px-4 py-2 rounded-md bg-sky-700 hover:bg-sky-600 disabled:opaci
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const formatDay = (date: string | null) => (date ? new Date(`${date}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : '—');
 /** Today in the plan's zone (src/plan.ts PLAN_TIME_ZONE) */
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(Date.now());
-const dayOf = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(ms);
 function compact(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
   if (n >= 1000) return `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}K`;
@@ -144,7 +125,7 @@ function Cell({ item, cell, numbers, onOpen }: { item: PlanItem; cell: PlanCell;
   const style = STATE_STYLES[cell.state];
   const tip = [
     `${CHANNEL_LABELS[cell.channel]}: ${style.label}`,
-    cell.publishedAt != null && `выпущен ${formatDay(dayOf(cell.publishedAt))}${cell.source === 'panel' ? ' из вкладки «Соцсети»' : ''}`,
+    cell.publishedAt != null && `выпущен ${formatDay(planDay(cell.publishedAt))}${cell.source === 'panel' ? ' из вкладки «Соцсети»' : ''}`,
     cell.state !== 'published' && cell.state !== 'none' && cell.plannedDate && `план: ${formatDay(cell.plannedDate)}`,
     cell.pending && `публикация: ${PENDING_LABELS[cell.pending.status] ?? cell.pending.status}${cell.pending.error ? ` — ${cell.pending.error}` : ''}`,
     cell.state === 'published' && !numbers && NO_STATS[cell.channel] && 'нет данных о статистике',
@@ -160,7 +141,7 @@ function Cell({ item, cell, numbers, onOpen }: { item: PlanItem; cell: PlanCell;
         onClick={onOpen}
       >
         <span className="flex items-center gap-1">
-          {cell.state === 'published' && cell.publishedAt != null ? formatDay(dayOf(cell.publishedAt)) : cell.ownDate && cell.state !== 'none' ? formatDay(cell.ownDate) : ''}
+          {cell.state === 'published' && cell.publishedAt != null ? formatDay(planDay(cell.publishedAt)) : cell.ownDate && cell.state !== 'none' ? formatDay(cell.ownDate) : ''}
           {cell.pending && <span className={cell.pending.status === 'failed' ? 'text-amber-300' : 'opacity-70'}>{cell.pending.status === 'failed' ? '⚠' : '⏳'}</span>}
           {cell.draft && cell.state !== 'published' && (
             <span className="opacity-80" title={`Материалы для публикации: ${[cell.draft.media?.name, cell.draft.title].filter(Boolean).join(', ') || 'текст'}`}>
@@ -298,7 +279,7 @@ interface DraftState {
   options: PostOptions;
 }
 
-function draftState(draft: Draft | null, kinds: Kind[]): DraftState {
+function draftState(draft: Draft | null, kinds: readonly Kind[]): DraftState {
   const kind = draft?.kind && kinds.includes(draft.kind) ? draft.kind : kinds[0];
   return {
     kind,
@@ -371,7 +352,7 @@ function PublishForm({
         {kinds.length > 1 &&
           kinds.map((k) => (
             <button key={k} className={`${button} ${k === kind ? '!bg-sky-700 text-white' : ''}`} onClick={() => switchKind(k)}>
-              {KIND_LABELS[k]}
+              {KIND_NAMES[k]}
             </button>
           ))}
         {sources.length > 0 && (
@@ -456,14 +437,14 @@ function CellDialog({ item, cell, status, onClose, onSaved }: { item: PlanItem; 
   const [planned, setPlanned] = useState(cell.state !== 'none');
   const [ownDate, setOwnDate] = useState(cell.ownDate ?? '');
   const [published, setPublished] = useState(cell.source === 'manual');
-  const [publishedDate, setPublishedDate] = useState(cell.source === 'manual' && cell.publishedAt != null ? dayOf(cell.publishedAt) : today());
+  const [publishedDate, setPublishedDate] = useState(cell.source === 'manual' && cell.publishedAt != null ? planDay(cell.publishedAt) : planDay(Date.now()));
   const [url, setUrl] = useState(cell.source === 'manual' ? (cell.url ?? '') : '');
   const [views, setViews] = useState(cell.numbers?.views?.toString() ?? '');
   const [likes, setLikes] = useState(cell.numbers?.likes?.toString() ?? '');
   const [comments, setComments] = useState(cell.numbers?.comments?.toString() ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const typedNumbers = MANUAL_NUMBERS.includes(cell.channel) || !AUTO.includes(cell.channel);
+  const typedNumbers = MANUAL_NUMBERS.includes(cell.channel) || !NETWORK_OF[cell.channel];
 
   // Publishing from here: a linked network, a cell planned and not yet published or queued
   const network = NETWORK_OF[cell.channel];
@@ -542,7 +523,7 @@ function CellDialog({ item, cell, status, onClose, onSaved }: { item: PlanItem; 
       {fromPanel ? (
         <p className="text-sm text-gray-300">
           {cell.source === 'panel' ? 'Выпущен из вкладки «Соцсети»' : `Публикация из вкладки «Соцсети»: ${PENDING_LABELS[cell.pending!.status] ?? cell.pending!.status}`}
-          {cell.publishedAt != null && ` ${formatDay(dayOf(cell.publishedAt))}`}
+          {cell.publishedAt != null && ` ${formatDay(planDay(cell.publishedAt))}`}
           {cell.url && (
             <>
               {' · '}
@@ -771,7 +752,7 @@ export function PlanPage() {
                 {CHANNELS.map((c) => (
                   <th key={c} className="p-2 font-medium min-w-24">
                     {CHANNEL_LABELS[c]}
-                    {!AUTO.includes(c) && <span className="text-gray-600" title="Отмечается вручную"> ✎</span>}
+                    {!NETWORK_OF[c] && <span className="text-gray-600" title="Отмечается вручную"> ✎</span>}
                   </th>
                 ))}
               </tr>

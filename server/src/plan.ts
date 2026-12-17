@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Db } from './db.js';
 import { getAccount } from './social/accounts.js';
+import { CHANNEL_KINDS, CHANNELS, Channel, channelOf, NETWORK_OF, PLAN_TIME_ZONE, planDay, RUBRICS, Rubric } from './plan-channels.js';
 import { Kind, KINDS, LIMITS, Network, SocialSettings, TITLE_MAX } from './social/common.js';
 import { instagramMediaStats } from './social/instagram.js';
 import { getMedia, MediaRecord } from './social/media.js';
@@ -20,27 +21,8 @@ import { youtubeVideoStats } from './social/youtube.js';
  * with the network's numbers; Boosty and Patreon, which have no API, are marked by hand.
  */
 
-/** The table's columns; YouTube's videos and Shorts are different content */
-export const CHANNELS = ['youtube', 'shorts', 'tiktok', 'instagram', 'vk', 'telegram', 'boosty', 'patreon'] as const;
-export type Channel = (typeof CHANNELS)[number];
-
-export const RUBRICS = ['devlog', 'game', 'animation', 'other'] as const;
-export type Rubric = (typeof RUBRICS)[number];
-
-/** What a column can publish (Instagram: a Reel or a feed post, as separate posts of the plan) */
-export const CHANNEL_KINDS: Record<Channel, readonly Kind[]> = {
-  youtube: ['video'],
-  shorts: ['short'],
-  tiktok: ['short'],
-  instagram: ['short', 'post'],
-  vk: KINDS,
-  telegram: KINDS,
-  boosty: [],
-  patreon: [],
-};
-
-/** Deadlines are whole days, in this time zone */
-export const PLAN_TIME_ZONE = 'Europe/Moscow';
+export { CHANNELS, CHANNEL_KINDS, channelOf, NETWORK_OF, PLAN_TIME_ZONE, planDay, RUBRICS };
+export type { Channel, Rubric };
 
 export type CellState = 'planned' | 'overdue' | 'published' | 'cancelled' | 'none';
 
@@ -134,11 +116,6 @@ export class PlanError extends Error {
   }
 }
 
-/** The day (YYYY-MM-DD) of a moment in the plan's time zone */
-export function planDay(ms: number): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: PLAN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
-}
-
 /** Noon of a day in the plan's time zone (a date marked by hand stays that day near any zone) */
 export function dayNoon(day: string): number {
   const utcNoon = Date.parse(`${day}T12:00:00Z`);
@@ -147,21 +124,6 @@ export function dayNoon(day: string): number {
   const offset = Date.parse(`${planDay(utcNoon)}T${clock}:00Z`) - utcNoon;
   return utcNoon - offset;
 }
-
-/** The plan's column a network's publication fills */
-export function channelOf(network: Network, kind: Kind): Channel {
-  return network === 'youtube' && kind === 'short' ? 'shorts' : network;
-}
-
-/** The network behind a column, for its statistics (Boosty and Patreon have none) */
-const NETWORK_OF: Partial<Record<Channel, Network>> = {
-  youtube: 'youtube',
-  shorts: 'youtube',
-  tiktok: 'tiktok',
-  instagram: 'instagram',
-  vk: 'vk',
-  telegram: 'telegram',
-};
 
 /** A planned cell's state on a day: overdue only after its day has passed */
 export function cellState({ planned, published, cancelled, plannedDate }: { planned: boolean; published: boolean; cancelled: boolean; plannedDate: string | null }, today: string): CellState {
