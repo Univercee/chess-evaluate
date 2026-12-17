@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import basicSsl from "@vitejs/plugin-basic-ssl";
 import { loadSeoConfig, seo } from "./seo-plugin.js";
 
 export default defineConfig(async ({ mode }) => {
@@ -32,7 +33,10 @@ export default defineConfig(async ({ mode }) => {
   return {
     base,
     define: { __APP_VERSION__: JSON.stringify(version) },
-    plugins: [swapShowcase, react(), tailwindcss(), seo(seoConfig, siteUrl)],
+    // `npm run dev:https` (mode "https"): a self-signed certificate, for phones on the local network.
+    // Safari on iOS runs WebAssembly many times slower on a page served over plain http, so the
+    // review crawls there (~11k nodes/s instead of hundreds of thousands)
+    plugins: [swapShowcase, react(), tailwindcss(), seo(seoConfig, siteUrl), ...(mode === "https" ? [basicSsl()] : [])],
     server: {
       host: "0.0.0.0",
       port: 3000,

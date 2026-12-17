@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm run dev        # Vite dev server on port 3000 (strictPort, host 0.0.0.0)
+npm run dev:https  # the same over https (self-signed): Safari on iOS runs the engine many times slower over plain http
 npm run build      # Production build
 npm run typecheck  # tsc --noEmit (tests included)
 npm test           # unit tests (Vitest), ~1 s
