@@ -70,7 +70,6 @@ describe('social: status and linking', () => {
       let status = (await app.inject({ method: 'GET', url: '/api/admin/social/status', headers: { cookie } })).json();
       expect(status.networks.youtube).toMatchObject({ account: null, oauth: true, missing: 'ключи приложения в разделе «Ключи и прокси»' });
       expect(status.networks.telegram).toMatchObject({ account: null, oauth: false, missing: null });
-      expect(status.kinds.post).toEqual(['instagram', 'telegram', 'vk']);
 
       const badToken = await app.inject({ method: 'POST', url: '/api/admin/social/accounts/telegram', headers: { cookie }, payload: { token: 'nope', channel: '@checkblade' } });
       expect(badToken.statusCode).toBe(400);

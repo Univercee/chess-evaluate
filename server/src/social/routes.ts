@@ -4,7 +4,7 @@ import type { Readable } from 'node:stream';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { AccountView, deleteAccount, listAccounts, saveAccount, updateAvatar } from './accounts.js';
-import { isOAuthNetwork, Kind, KIND_NETWORKS, missingKeys, Network, NETWORKS, SocialError, StoredFile } from './common.js';
+import { isOAuthNetwork, missingKeys, Network, NETWORKS, SocialError, StoredFile } from './common.js';
 import { checkPublicLink, getMedia, MEDIA_TYPES, saveMediaStream, storedFile } from './media.js';
 import { BaseSettings, checkConnections, resolveSettings, settingsView, updateSettings } from './settings.js';
 import { finishLogin, freshAccount, startLogin } from './oauth.js';
@@ -16,7 +16,6 @@ import { linkVk, updateVkProfile, vkCommunity, vkProfile } from './vk.js';
 
 export interface SocialStatus {
   networks: Record<Network, { account: AccountView | null; oauth: boolean; missing: string | null }>;
-  kinds: Record<Kind, readonly Network[]>;
 }
 
 const networkParam = z.object({ network: z.enum(NETWORKS) });
@@ -96,7 +95,7 @@ export async function registerSocialRoutes(admin: FastifyInstance, db: Db, base:
       const networks = Object.fromEntries(
         NETWORKS.map((network) => [network, { account: accounts.get(network) ?? null, oauth: isOAuthNetwork(network), missing: missingKeys(current(), network) }])
       ) as SocialStatus['networks'];
-      return { networks, kinds: KIND_NETWORKS };
+      return { networks };
     });
 
     // App keys and the proxy (secrets are never sent back: only whether they are set)

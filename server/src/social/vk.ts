@@ -7,12 +7,12 @@ import { formData, request } from './http.js';
 
 /**
  * VK community through the VK API, linked in the panel with the community's id and one of two keys:
- * - a community administrator's user token (wall, photos, video, groups, stats, offline): all of it,
- *   photos and videos uploaded first and attached, statistics, profile editing;
+ * - a community administrator's user token (wall, photos, video, groups, offline): all of it,
+ *   photos and videos uploaded first and attached, profile editing;
  * - the community's own key ("Работа с API → Ключи доступа", right "стена"): VK lets it post to the
- *   wall and read the community, nothing more (photo and video uploads, stats.get and groups.edit
- *   answer "method is unavailable with group auth"). Posts then go as text (a photo is left out,
- *   with a warning), videos aren't offered, and the statistics are the member count and the posts.
+ *   wall and read the community, nothing more (photo and video uploads and groups.edit answer
+ *   "method is unavailable with group auth"). Posts then go as text (a photo is left out, with a
+ *   warning), videos aren't offered, and views and likes may be missing from the statistics.
  * VK ID can't give a user token these rights (they are "extended access", granted on request), so
  * which key it is depends on what the admin could get. VK's clips have no documented upload for
  * apps, so a short video is posted as a regular video.
