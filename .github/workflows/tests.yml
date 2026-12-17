@@ -1,8 +1,8 @@
 name: Tests
 
 # Reusable: called by ci.yml (pull requests) and once per push to master by deploy-site.yml, whose
-# deploys of the site and the admin server wait for it. Typecheck and unit tests of the site and the
-# admin server (Vitest); E2E in Chromium (Playwright), which also builds both.
+# deploy waits for it. Typecheck and unit tests (Vitest); E2E in Chromium (Playwright), which builds
+# the site.
 on:
   workflow_call:
     inputs:
@@ -25,15 +25,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            server/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      # The API, its tests and the admin panel
-      - run: npm ci && npm run typecheck && npm test
-        working-directory: server
 
   e2e:
     if: inputs.run
@@ -44,10 +38,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            server/package-lock.json
-      - run: npm ci && npm --prefix server ci
+      - run: npm ci
 
       # Browsers are cached per Playwright version; the system libraries they need are installed every time
       - id: playwright
@@ -62,7 +53,7 @@ jobs:
       - if: steps.browsers.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
-      # Builds the site and the admin server, starts both and runs the tests (playwright.config.ts)
+      # Builds the site, serves it and runs the tests (playwright.config.ts)
       - run: npm run test:e2e
 
       - if: failure()

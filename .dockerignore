@@ -1,5 +1,4 @@
-# Dependencies (patterns match from the context root, hence the **/ for nested folders: a host
-# server/node_modules would carry a native SQLite module built for the wrong system)
+# Dependencies (patterns match from the context root, hence the **/ for nested folders)
 node_modules
 **/node_modules
 npm-debug.log*
@@ -11,11 +10,6 @@ yarn.lock
 # Production
 build
 dist
-server/dist
-server/dist-admin
-# Admin server data and secrets
-server/data
-server/.env
 
 # Misc
 .DS_Store

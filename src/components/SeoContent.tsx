@@ -7,7 +7,7 @@ import { siteSupportUrl } from '../support';
 
 /**
  * The page's text at the bottom (intro + text from the SEO config, in the current language): the
- * same content the static HTML has for crawlers without JS. Edited in the admin panel.
+ * same content the static HTML has for crawlers without JS. Edited in seo.defaults.json.
  */
 export function SeoContent({ page, legal = false }: { page: SeoPage; legal?: boolean }) {
   const texts = getSeoTexts(page, getLanguage());

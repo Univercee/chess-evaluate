@@ -24,7 +24,7 @@ declare global {
 
 const CONSENT_KEY = 'analyticsConsent';
 
-/** Goal names; create them in the counter (the admin panel can) as JavaScript-event goals */
+/** Goal names; create them in the counter (postdesk can) as JavaScript-event goals */
 export type Goal =
   | 'import'
   | 'review_start'

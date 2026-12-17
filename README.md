@@ -41,7 +41,7 @@ npm run test:e2e   # browser tests (Playwright); first run: npx playwright insta
 npm run build      # production build in dist/
 ```
 
-The admin server has its own tests: `cd server && npm test`. CI runs all of them on every pull request and before every deploy.
+CI runs the tests on every pull request and before every deploy.
 
 The Stockfish engine files are included in `public/stockfish/` (see its README for versions and licenses).
 
@@ -58,26 +58,18 @@ Page titles, descriptions, search-engine verification codes and the support page
 
 ## Deployment
 
-The site and the admin server run on one VPS with Docker and nginx; GitHub Actions deploys both.
+The site runs on a VPS with nginx; GitHub Actions deploys it. Social posting and statistics live in a separate tool, postdesk, with its own repository.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | pull requests, by hand | typecheck, unit tests and E2E of the site and the admin server |
-| `deploy-site.yml` | pushes to `master`, by hand, "Publish" in the admin panel | on a push: runs the tests once, then deploys what the push changed (the site and/or the admin server); builds the site and uploads it over SSH, nginx serves it |
-| `deploy-admin.yml` | called by `deploy-site.yml` when a push touches `server/`, by hand | builds the admin server image, pushes it to GHCR, restarts it over SSH |
+| `ci.yml` | pull requests, by hand | typecheck, unit tests and E2E |
+| `deploy-site.yml` | pushes to `master`, by hand | the tests (not for a release or by hand), then the build, uploaded over SSH; nginx serves it |
 
 ### Server setup (once)
 Other sites already served by nginx on the server are not affected: each domain is its own nginx site.
-1. DNS A records for the site's domain and the admin domain, pointing at the server.
-2. A deploy user in the `docker` group, owning the site folder: `sudo mkdir -p /var/www/chess-evaluate && sudo chown <user> /var/www/chess-evaluate`. `rsync` (`sudo apt install rsync`): deploys send only the files that changed.
-3. The admin server: copy `deploy/compose.admin.yml` to `/opt/chess-admin/compose.yml`, and put the settings next to it in `/opt/chess-admin/.env`, from `server/.env.example`:
-   - `ADMIN_USER`, and `ADMIN_PASSWORD_HASH` from `cd server && npm run hash-password`;
-   - `SITE_URL`;
-   - a fine-grained `GITHUB_TOKEN` with "Actions: Read and write" on this repository (for "Publish");
-   - `YANDEX_METRIKA_TOKEN`, an OAuth token with Metrica access.
-
-   It listens on `127.0.0.1:8081` only. The database and its daily backups live in the `chess-admin_admin-data` volume; deployments never change `.env`.
-4. nginx: add the sites from `deploy/nginx-site.conf` and `deploy/nginx-admin.conf` (replace the domains), run `nginx -t`, reload nginx and run `certbot --nginx -d <site domain> -d <admin domain>`.
+1. A DNS A record for the site's domain, pointing at the server.
+2. A deploy user owning the site folder: `sudo mkdir -p /var/www/chess-evaluate && sudo chown <user> /var/www/chess-evaluate`. `rsync` (`sudo apt install rsync`): deploys send only the files that changed.
+3. nginx: add the site from `deploy/nginx-site.conf` (replace the domain), run `nginx -t`, reload nginx and run `certbot --nginx -d <site domain>`.
 
 ### GitHub setup (once)
 Repository settings → Environments → `production`:
@@ -88,9 +80,9 @@ Repository settings → Environments → `production`:
 - variables:
   - `SITE_URL` (required), e.g. `https://chess.example.com`;
   - `METRIKA_COUNTER`, the Yandex Metrica counter number (without it the site has no analytics);
-  - optional: `SSH_PORT` (22), `SITE_PATH` (`/var/www/chess-evaluate`), `DEPLOY_PATH` (`/opt/chess-admin`), `BASE_PATH` (`/`).
+  - optional: `SSH_PORT` (22), `SITE_PATH` (`/var/www/chess-evaluate`), `BASE_PATH` (`/`).
 
-Then run "Deploy admin server" and "Deploy site" (Actions tab). In the admin panel: enter the Metrica counter number, save and press "Create goals" on the statistics tab.
+Then run "Deploy" (Actions tab). The Metrica goals the site sends are created in the counter from postdesk.
 
 ### How the site is deployed
 - Each build is uploaded to its own folder, `releases/<date>-<commit>`, and the `current` link is switched to it in one step, so visitors never see a half-copied site. The newest 5 builds are kept.
@@ -98,7 +90,7 @@ Then run "Deploy admin server" and "Deploy site" (Actions tab). In the admin pan
 - After the switch the workflow checks that `<SITE_URL>/version.txt` shows the new commit.
 
 ### Other options
-- **Docker without nginx on the server:** `docker compose --profile admin up -d --build` runs the site (nginx in a container, port 8080), the admin server and Caddy with HTTPS for `ADMIN_DOMAIN` (`server/.env`). This setup is not deployed by the workflows.
+- **Docker:** `docker compose up -d --build` runs the site in nginx in a container, port 8080. No workflow deploys this setup.
 - **Locally:** `docker compose up -d` serves the site on http://localhost:8080.
 
 Yandex Metrica loads on the site only after the visitor accepts the cookie banner.
@@ -124,9 +116,6 @@ src/
 public/stockfish/     # engine builds
 seo-plugin.js         # build: per-page HTML, sitemap, robots, verification tags
 seo.defaults.json     # default SEO texts and settings
-server/               # admin server (API + admin panel), own package
-├── src/              # Fastify API: login, SEO settings, publishing, Metrica statistics
-└── admin/            # admin panel (Vite + React)
 ```
 
 `CLAUDE.md` describes the architecture and the non-obvious decisions in detail.
@@ -138,4 +127,4 @@ Apache License 2.0, see `LICENSE`.
 Third-party parts:
 - **Stockfish** (GPL v3): engine builds in `public/stockfish/`, run as a separate Web Worker.
 - **lichess-org/chess-openings** (CC0): opening tables in `src/openings/data/`.
-- **chess.js** (BSD-2-Clause), **react-chessboard** (MIT), **recharts** (MIT), **lucide-react** (ISC); the admin server uses **Fastify** (MIT), **better-sqlite3** (MIT), **zod** (MIT) and **@node-rs/argon2** (MIT).
+- **chess.js** (BSD-2-Clause), **react-chessboard** (MIT), **recharts** (MIT), **lucide-react** (ISC).

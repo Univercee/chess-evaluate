@@ -1,6 +1,0 @@
-# HTTPS for the admin panel (docker compose --profile admin): Caddy gets and renews the
-# certificate for ADMIN_DOMAIN (from server/.env) and forwards everything to the admin server.
-{$ADMIN_DOMAIN} {
-	encode gzip
-	reverse_proxy admin:8080
-}

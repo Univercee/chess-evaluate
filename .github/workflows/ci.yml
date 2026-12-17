@@ -34,7 +34,7 @@ jobs:
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
-  # Typecheck, unit tests and E2E (which builds the site and the admin server). Skipped jobs count
+  # Typecheck, unit tests and E2E (which builds the site). Skipped jobs count
   # as passed for the required checks, which is why they skip inside tests.yml, not here
   tests:
     needs: changes
