@@ -673,4 +673,52 @@ test.describe('touch screens', () => {
     await expect(square('f3').locator('[data-piece="wN"]')).toBeVisible();
     await expect(page.getByText('Variation', { exact: true })).toBeVisible();
   });
+
+  test('a real finger moves a little while tapping: the piece stays selected, and a capture works', async ({ page }) => {
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    const marked = (name: string) => page.locator(`[data-square="${name}"]:visible [style*="radial-gradient"]`);
+    // A tap as Safari on iOS delivers it: the finger drifts 2 px before lifting, every touchmove reaches
+    // the page (Chromium hides moves this small), and the click follows only if touchend wasn't cancelled.
+    // The board's touch backend starts a drag on any move, so this tap used to lose its piece.
+    const shakyTap = async (name: string) => {
+      const box = (await square(name).boundingBox())!;
+      await page.evaluate(
+        ({ x, y }) => {
+          const target = document.elementFromPoint(x, y)!;
+          const fire = (type: string, dx: number, ended = false) => {
+            const touch = new Touch({ identifier: 1, target, clientX: x + dx, clientY: y });
+            const touches = ended ? [] : [touch];
+            const event = new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: [touch] });
+            target.dispatchEvent(event);
+            return event.defaultPrevented;
+          };
+          fire('touchstart', 0);
+          fire('touchmove', 1);
+          fire('touchmove', 2);
+          if (!fire('touchend', 2, true)) target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+        },
+        { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      );
+    };
+
+    await page.goto('/play');
+    await expect(square('g1').locator('[data-piece="wN"]')).toBeVisible();
+    await shakyTap('g1');
+    await expect(marked('f3')).toHaveCount(1);
+    await shakyTap('f3');
+    await expect(square('f3').locator('[data-piece="wN"]')).toBeVisible();
+
+    // Taking a piece: the shaky tap lands on the opponent's pawn
+    await page.goto('/analysis');
+    await page.getByRole('tab', { name: 'PGN' }).click();
+    await page.getByLabel('Paste a PGN').fill('1. e4 d5 *');
+    await page.getByRole('button', { name: 'Load', exact: true }).click();
+    await page.getByRole('button', { name: 'Last move' }).click();
+    await expect(square('d5').locator('[data-piece="bP"]')).toBeVisible();
+    await shakyTap('e4');
+    await expect(marked('d5')).toHaveCount(1);
+    await shakyTap('d5');
+    await expect(square('d5').locator('[data-piece="wP"]')).toBeVisible();
+    await expect(page.getByText('Variation', { exact: true })).toBeVisible();
+  });
 });

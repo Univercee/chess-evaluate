@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateRating, expectedAccuracy, gameRating, moveAccuracy, sideAccuracy, summarizeSides } from './accuracy';
+import { estimateRating, gameRating, moveAccuracy, sideAccuracy, summarizeSides } from './accuracy';
 
 describe('moveAccuracy', () => {
   it('is ~100 for a perfect move and falls with the loss, within 0–100', () => {
@@ -17,37 +17,37 @@ describe('sideAccuracy', () => {
     expect(sideAccuracy([0, 0, 0, 0, 0])).toBeCloseTo(100, 3);
   });
 
-  it('weighs a blunder more than the plain mean would', () => {
-    const losses = [0, 0, 0, 0, 40];
-    const mean = losses.map(moveAccuracy).reduce((a, b) => a + b) / losses.length;
-    expect(sideAccuracy(losses)!).toBeLessThan(mean);
+  it('is the mean of the move accuracies, without the first two moves', () => {
+    // The opening moves don't count, however they went
+    expect(sideAccuracy([40, 40, 0, 0, 0])).toBeCloseTo(100, 3);
+    const losses = [0, 0, 0, 10, 20];
+    expect(sideAccuracy(losses)!).toBeCloseTo((moveAccuracy(0) + moveAccuracy(10) + moveAccuracy(20)) / 3, 10);
+  });
+
+  it('punishes errors hard: one mistake of 10 points in ten moves costs about 9 points', () => {
+    expect(sideAccuracy([0, 0, 0, 0, 0, 0, 0, 0, 0, 10])!).toBeLessThan(94);
   });
 });
 
 describe('game rating', () => {
-  it('follows the table from the accuracy alone', () => {
-    expect(estimateRating(85)).toBe(1250);
-    expect(estimateRating(90)).toBe(1550);
-    expect(estimateRating(87.5)).toBe(1400);
+  it('rises with the accuracy, about 56 points per accuracy point', () => {
+    expect(estimateRating(80)).toBe(1550);
+    expect(estimateRating(90)).toBe(2100);
+    expect(estimateRating(70)).toBe(950);
   });
 
-  it('expectedAccuracy is the inverse of the table', () => {
-    for (const accuracy of [60, 80, 85, 90, 95]) expect(expectedAccuracy(estimateRating(accuracy))).toBeCloseTo(accuracy, 5);
-  });
-
-  it('with a known rating: 25 points per accuracy point, at most ±400, rounded to 50', () => {
-    // A 1250 player is expected to play at 85%
-    expect(gameRating(85, 1250)).toBe(1250);
-    expect(gameRating(89, 1250)).toBe(1350);
-    expect(gameRating(100, 1250)).toBe(1650);
-    expect(gameRating(40, 1250)).toBe(850);
+  it("with the player's rating: three quarters of it plus the accuracy's part, rounded to 50", () => {
+    expect(gameRating(80, 1500)).toBe(1650);
+    // 100 rating points more move the estimate by 75
+    expect(gameRating(80, 1600) - gameRating(80, 1500)).toBe(100);
+    expect(gameRating(90, 1500)).toBeGreaterThan(gameRating(80, 1500));
+    expect(gameRating(80)).toBe(estimateRating(80));
   });
 
   it('stays within 100–3200', () => {
     expect(estimateRating(0)).toBe(100);
     expect(estimateRating(150)).toBe(3200);
-    // 100% itself is extrapolated past the last anchor (98% = 2500), not capped
-    expect(estimateRating(100)).toBe(2850);
+    expect(gameRating(30, 800)).toBe(100);
   });
 });
 
