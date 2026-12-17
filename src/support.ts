@@ -3,8 +3,8 @@ import { getSeoConfig, type SupportLinks } from './seo';
 
 /**
  * The support page for the site's language: Boosty for Russian (Russian cards), Patreon for the
- * others; when that one isn't set, the other one. The addresses are set in the admin panel (SEO
- * config, `support`); null when neither is, and then the site shows no support link.
+ * others; when that one isn't set, the other one. The addresses are in seo.defaults.json
+ * (`support`); null when neither is, and then the site shows no support link.
  */
 export function supportUrl(language: Language, links: SupportLinks | undefined): string | null {
   if (!links) return null;

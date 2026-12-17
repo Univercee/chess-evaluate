@@ -1,69 +1,52 @@
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadSeoConfig, localizedAlt, migratePages, pageFile, PAGES, renderPage } from "./seo-plugin.js";
+import { describe, expect, it } from "vitest";
+import { LANGUAGES, loadSeoConfig, PAGE_FIELDS, pageFile, PAGES, renderPage } from "./seo-plugin.js";
 
 // The real template, as the build fills it
 const TEMPLATE = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const defaults = JSON.parse(readFileSync(new URL("./seo.defaults.json", import.meta.url), "utf8"));
 
-afterEach(() => vi.unstubAllGlobals());
+/** Lengths search engines show in full */
+const TITLE_LIMIT = 60;
+const DESCRIPTION_LIMIT = 160;
+const length = (text) => [...text].length;
+
+describe("seo.defaults.json", () => {
+  const texts = Object.keys(PAGES).flatMap((page) => LANGUAGES.map((lang) => [`${page}.${lang}`, defaults.pages[page]?.[lang]]));
+
+  it("has every text of every page in every language", () => {
+    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile", "animations", "privacy", "terms"]);
+    for (const [key, page] of texts) {
+      for (const field of PAGE_FIELDS) expect(page?.[field]?.trim(), `${key}.${field}`).toBeTruthy();
+    }
+    for (const lang of LANGUAGES) expect(defaults.ogImageAlt[lang]?.trim(), `ogImageAlt.${lang}`).toBeTruthy();
+  });
+
+  it("titles, headings and descriptions fit what search engines show", () => {
+    for (const [key, { title, heading, description }] of texts) {
+      expect(length(title), `${key}.title: ${title}`).toBeLessThanOrEqual(TITLE_LIMIT);
+      expect(length(heading), `${key}.heading: ${heading}`).toBeLessThanOrEqual(TITLE_LIMIT);
+      expect(length(description), `${key}.description: ${description}`).toBeLessThanOrEqual(DESCRIPTION_LIMIT);
+    }
+  });
+
+  it("support pages are empty or https on their platform", () => {
+    expect(defaults.support.boosty).toMatch(/^(https:\/\/boosty\.to\/.+)?$/);
+    expect(defaults.support.patreon).toMatch(/^(https:\/\/(www\.)?patreon\.com\/.+)?$/);
+  });
+});
 
 describe("loadSeoConfig", () => {
-  it("uses seo.defaults.json without an admin server", async () => {
-    const config = await loadSeoConfig("");
-    expect(config.pages.home.en.title).toBe(defaults.pages.home.en.title);
+  it("is seo.defaults.json, without a Metrica counter unless the build sets one", () => {
+    const config = loadSeoConfig();
+    expect(config.pages).toEqual(defaults.pages);
+    expect(config.verification).toEqual(defaults.verification);
+    expect(config.metrika).toBe("");
+    expect(loadSeoConfig(" 123 ").metrika).toBe("123");
   });
 
-  it("takes the server's settings and fills what they lack from the defaults", async () => {
-    const fetch = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ metrika: "123", verification: { google: "g-code" }, pages: { play: { ru: { title: "Своя" } } } }),
-    }));
-    vi.stubGlobal("fetch", fetch);
-    const config = await loadSeoConfig("https://admin.example.test/");
-    expect(fetch).toHaveBeenCalledWith("https://admin.example.test/api/seo", expect.anything());
-    expect(config.metrika).toBe("123");
-    expect(config.verification).toEqual({ google: "g-code", yandex: defaults.verification.yandex });
-    expect(config.pages.play.ru.title).toBe("Своя");
-    // Fields the server didn't send, e.g. added since it was last saved
-    expect(config.pages.play.ru.heading).toBe(defaults.pages.play.ru.heading);
-    expect(config.pages.home.en).toEqual(defaults.pages.home.en);
-    // Pages the server doesn't know yet (an older admin server): the defaults
-    expect(config.pages.privacy.ru).toEqual(defaults.pages.privacy.ru);
-    // An older admin server without the support pages: the defaults, embedded for the app
-    expect(config.support).toEqual(defaults.support);
-    const page = renderPage(TEMPLATE, "home", config, "");
-    expect(JSON.parse(page.match(/<script type="application\/json" id="seo-config">(.*?)<\/script>/s)[1]).support).toEqual(defaults.support);
-    expect(config.pages.terms.zh).toEqual(defaults.pages.terms.zh);
-  });
-
-  it("an older server without the analysis page: its home texts become the analysis page's", async () => {
-    const oldHome = { en: { title: "Saved analysis title" } };
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ pages: { home: oldHome, play: {}, profile: {} } }) })));
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    const config = await loadSeoConfig("https://admin.example.test");
-    expect(config.pages.analysis.en.title).toBe("Saved analysis title");
-    expect(config.pages.analysis.en.heading).toBe(defaults.pages.analysis.en.heading);
-    expect(config.pages.home.en).toEqual(defaults.pages.home.en);
-  });
-
-  it("migratePages leaves current settings alone", () => {
-    const current = { home: { en: {} }, analysis: { en: {} } };
-    expect(migratePages(current)).toBe(current);
-    expect(migratePages(undefined)).toBeUndefined();
-    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile", "animations", "privacy", "terms"]);
-  });
-
-  it("an og:image alt saved as one string stays the English one; the other languages take the defaults", () => {
-    expect(localizedAlt("Old alt", defaults.ogImageAlt)).toEqual({ ...defaults.ogImageAlt, en: "Old alt" });
-    expect(localizedAlt({ ru: "Своя" }, defaults.ogImageAlt)).toEqual({ ...defaults.ogImageAlt, ru: "Своя" });
-  });
-
-  it("falls back to the defaults when the server fails, without failing the build", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 502 })));
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const config = await loadSeoConfig("https://admin.example.test");
-    expect(config.pages.home.en.title).toBe(defaults.pages.home.en.title);
+  it("refuses a counter that isn't a number", () => {
+    expect(() => loadSeoConfig("abc")).toThrow(/METRIKA_COUNTER/);
   });
 });
 

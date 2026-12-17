@@ -22,10 +22,10 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
-      // The build doesn't read the local .env's admin server; a real environment variable wins
+      // No Metrica counter, whatever the local .env says (a real environment variable wins)
       command: `npm run build && node e2e/static-server.mjs dist ${SITE_PORT}`,
       url: `${SITE}/`,
-      env: { ADMIN_API_URL: '', SITE_URL: 'https://chess.example.test' },
+      env: { METRIKA_COUNTER: '', SITE_URL: 'https://chess.example.test' },
       timeout: 180_000,
       reuseExistingServer: !CI,
     },

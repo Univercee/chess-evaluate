@@ -151,8 +151,8 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
         </div>
       </section>
 
-      {/* Support: Boosty for Russian, Patreon for the other languages (siteSupportUrl, set in the admin
-          panel; no card without one); secondary, so it doesn't compete with the way in above */}
+      {/* Support: Boosty for Russian, Patreon for the other languages (siteSupportUrl, from
+          seo.defaults.json; no card without one); secondary, so it doesn't compete with the way in above */}
       {support && (
         <section
           aria-labelledby="landing-support"
