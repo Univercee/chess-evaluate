@@ -3,6 +3,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import type { AccountView } from '../../src/social/accounts';
 import type { PostOptions } from '../../src/social/adapter';
 import type { Kind, Network } from '../../src/social/common';
+import type { PlanItem } from '../../src/plan';
 import type { MediaRecord } from '../../src/social/media';
 import type { Post, Target } from '../../src/social/posts';
 import type { SocialStatus } from '../../src/social/routes';
@@ -719,6 +720,14 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // The content plan's post it belongs to (its cells are filled when it is published)
+  const [plan, setPlan] = useState<PlanItem[]>([]);
+  const [planId, setPlanId] = useState<number | null>(null);
+  useEffect(() => {
+    api<PlanItem[]>('/api/admin/plan')
+      .then((items) => setPlan(items.filter((item) => !item.cancelled && Object.values(item.cells).some((c) => c.state === 'planned' || c.state === 'overdue'))))
+      .catch(() => setPlan([]));
+  }, []);
 
   const tiktok = networks.includes('tiktok');
   useEffect(() => {
@@ -762,12 +771,13 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
       const publishAt = when === 'later' ? new Date(at).getTime() : null;
       await api<Post>('/api/admin/social/posts', {
         method: 'POST',
-        body: { kind, title: kind === 'post' ? '' : title, text, mediaId: media?.id ?? null, coverId: cover?.id ?? null, networks, options, publishAt },
+        body: { kind, title: kind === 'post' ? '' : title, text, mediaId: media?.id ?? null, coverId: cover?.id ?? null, networks, options, publishAt, planId },
       });
       setTitle('');
       setText('');
       setMedia(null);
       setCover(null);
+      setPlanId(null);
       setDone(when === 'later' ? `Запланировано на ${formatTime(publishAt!)}` : 'Публикуется…');
       onCreated();
     } catch (err) {
@@ -852,6 +862,22 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
         </label>
       )}
       {kind === 'short' && tiktok && <TikTokOptions options={options} setOptions={setOptions} creator={creator} error={creatorError} disclose={disclose} setDisclose={setDisclose} />}
+
+      {plan.length > 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          Пост из плана
+          <select className={inline} value={planId ?? ''} onChange={(e) => setPlanId(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">— не из плана —</option>
+            {plan.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title}
+                {item.plannedDate ? ` · ${formatDay(item.plannedDate)}` : ''}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-gray-500">Ячейки плана отметятся сами</span>
+        </label>
+      )}
 
       <div className="flex flex-wrap items-center gap-4 text-sm">
         <label className="flex items-center gap-2">

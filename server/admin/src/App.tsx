@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { api, Me, setUnauthorizedHandler } from './api';
 import { Login } from './Login';
+import { PlanPage } from './PlanPage';
 import { SeoPage } from './SeoPage';
 import { SocialPage } from './SocialPage';
 import { StatsPage } from './StatsPage';
 
-type Tab = 'seo' | 'stats' | 'social';
-const TABS: Tab[] = ['seo', 'stats', 'social'];
+type Tab = 'seo' | 'stats' | 'social' | 'plan';
+const TABS: Tab[] = ['seo', 'stats', 'social', 'plan'];
 
-/** Admin panel: login, then SEO settings, statistics and social networks */
+/** Admin panel: login, then SEO settings, statistics, social networks and the content plan */
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  // The tab is kept in the URL hash (#stats, #social), so a reload stays on it
+  // The tab is kept in the URL hash (#stats, #social, #plan), so a reload stays on it
   const [tab, setTabState] = useState<Tab>(() => TABS.find((t) => t !== 'seo' && location.hash === `#${t}`) ?? 'seo');
   const setTab = (next: Tab) => {
     setTabState(next);
@@ -54,6 +55,9 @@ export function App() {
             <button className={tabClass(tab === 'social')} onClick={() => setTab('social')}>
               Соцсети
             </button>
+            <button className={tabClass(tab === 'plan')} onClick={() => setTab('plan')}>
+              План
+            </button>
           </nav>
           <span className="ml-auto text-sm text-gray-400">{me.user}</span>
           <button onClick={logout} className="text-sm text-gray-400 hover:text-white">
@@ -62,7 +66,7 @@ export function App() {
         </div>
       </header>
       <main className="max-w-6xl mx-auto px-4 py-6">
-        {tab === 'seo' ? <SeoPage me={me} /> : tab === 'stats' ? <StatsPage /> : <SocialPage />}
+        {tab === 'seo' ? <SeoPage me={me} /> : tab === 'stats' ? <StatsPage /> : tab === 'social' ? <SocialPage /> : <PlanPage />}
       </main>
     </div>
   );
