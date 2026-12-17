@@ -3,7 +3,9 @@ import { Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from 'recharts';
 import type { AccountView } from '../../src/social/accounts';
 import type { PostOptions } from '../../src/social/adapter';
 import type { Kind, Network } from '../../src/social/common';
+import type { PlanItem } from '../../src/plan';
 import type { MediaRecord } from '../../src/social/media';
+import type { Post, Target } from '../../src/social/posts';
 import type { SocialStatus } from '../../src/social/routes';
 import type { ProxyCheck, SettingsView } from '../../src/social/settings';
 import type { NetworkHistory } from '../../src/social/stats';
@@ -900,6 +902,108 @@ function VkProfileCard() {
 
 // ---------------------------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------------------------
+// Queue: publications that haven't gone out everywhere (made from the plan, or earlier and by scripts)
+
+const TARGET_LABELS: Record<Target['status'], { text: string; color: string }> = {
+  scheduled: { text: 'Запланировано', color: 'text-sky-300' },
+  publishing: { text: 'Отправляется…', color: 'text-amber-300' },
+  processing: { text: 'Обрабатывается сетью…', color: 'text-amber-300' },
+  published: { text: 'Опубликовано', color: 'text-emerald-400' },
+  failed: { text: 'Ошибка', color: 'text-red-400' },
+};
+const KIND_LABELS: Record<Kind, string> = { video: 'Видео', short: 'Короткое видео', post: 'Пост' };
+
+/** The plan's column a publication fills (src/plan.ts channelOf) */
+const planChannel = (network: Network, kind: Kind) => (network === 'youtube' && kind === 'short' ? 'shorts' : network);
+
+function QueueCard() {
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [plan, setPlan] = useState<Map<number, string>>(new Map());
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api<Post[]>('/api/admin/social/posts')
+      .then((all) => setPosts(all.filter((p) => Object.values(p.targets).some((t) => t && t.status !== 'published'))))
+      .catch((err) => setError(message(err)));
+    api<PlanItem[]>('/api/admin/plan')
+      .then((items) => setPlan(new Map(items.map((i) => [i.id, i.title]))))
+      .catch(() => {});
+  }, []);
+  useEffect(load, [load]);
+  // While something is being sent, the list follows it (the networks' processing is checked every minute)
+  const moving = posts.some((p) => Object.values(p.targets).some((t) => t && (t.status === 'publishing' || t.status === 'processing' || (t.status === 'scheduled' && p.publishAt <= Date.now()))));
+  useEffect(() => {
+    if (!moving) return;
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, [moving, load]);
+
+  const act = async (action: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await action();
+      load();
+    } catch (err) {
+      setError(message(err));
+    }
+  };
+  const retry = (post: Post) => act(() => api(`/api/admin/social/posts/${post.id}/retry`, { method: 'POST' }));
+  const remove = (post: Post) => {
+    const networks = Object.keys(post.targets) as Network[];
+    // A plan cell's own publication goes back to its draft; anything else is deleted
+    if (post.planId && networks.length === 1) {
+      if (!confirm('Отменить публикацию? Материалы вернутся в черновик ячейки плана.')) return;
+      return act(() => api(`/api/admin/plan/${post.planId}/cells/${planChannel(networks[0], post.kind)}/cancel`, { method: 'POST', body: {} }));
+    }
+    if (!confirm('Удалить публикацию?')) return;
+    return act(() => api(`/api/admin/social/posts/${post.id}`, { method: 'DELETE' }));
+  };
+
+  return (
+    <Card title="Очередь" actions={<button className={button} onClick={load}>Обновить</button>}>
+      <ErrorBox text={error} />
+      {posts.length === 0 && <p className="text-sm text-gray-500">Очередь пуста: всё, что запланировано, вышло</p>}
+      <div className="flex flex-col divide-y divide-gray-700">
+        {posts.map((post) => {
+          const targets = ORDER.filter((n) => post.targets[n]).map((n) => [n, post.targets[n]!] as const);
+          const failed = targets.some(([, t]) => t.status === 'failed');
+          const removable = targets.every(([, t]) => t.status === 'scheduled' || t.status === 'failed');
+          return (
+            <div key={post.id} className="py-2.5 flex flex-col gap-1 text-sm">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
+                <span className="text-gray-300">{KIND_LABELS[post.kind]}</span>
+                <span>{formatTime(post.publishAt)}</span>
+                {post.planId && <span>План: {plan.get(post.planId) ?? `#${post.planId}`}</span>}
+                <span className="ml-auto flex gap-3">
+                  {failed && (
+                    <button className="text-sky-400 hover:underline" onClick={() => retry(post)}>
+                      Повторить
+                    </button>
+                  )}
+                  {removable && (
+                    <button className="text-gray-400 hover:text-red-300" onClick={() => remove(post)}>
+                      Отменить
+                    </button>
+                  )}
+                </span>
+              </div>
+              <p className="text-gray-200 truncate">{post.title || post.text.split('\n')[0] || post.media?.name || '—'}</p>
+              <div className="flex flex-col gap-0.5 text-xs">
+                {targets.map(([network, target]) => (
+                  <span key={network} className={TARGET_LABELS[target.status].color}>
+                    {NETWORK_LABELS[network]}: {TARGET_LABELS[target.status].text}
+                    {target.error && <span className={target.status === 'failed' ? 'text-red-300' : 'text-gray-400'}> — {target.error}</span>}
+                  </span>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 /** The result of a network's login page, passed back in the address; shown once */
 function useLoginResult(): string | null {
   const [result] = useState(() => {
@@ -952,6 +1056,7 @@ export function SocialPage() {
       </div>
       <KeysCard onChanged={loadStatus} />
       <p className="text-sm text-gray-400">Публикации готовятся и выходят из вкладки «План»: в карточке запланированной ячейки.</p>
+      <QueueCard />
       {(linked('telegram') || (linked('vk') && !vkGroupKey(status))) && (
         <div className="grid lg:grid-cols-2 gap-4">
           {linked('telegram') && <TelegramProfileCard />}

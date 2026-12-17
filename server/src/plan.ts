@@ -370,7 +370,7 @@ export function updatePlanCell(db: Db, id: number, channel: Channel, raw: unknow
   const input = cellInput.parse(raw);
   const cell = item.cells[channel];
   if (!input.planned) {
-    if (cell.source === 'panel' || cell.pending) throw new PlanError('Здесь есть публикация из вкладки «Соцсети»: уберите её там', 409);
+    if (cell.source === 'panel' || cell.pending) throw new PlanError('У ячейки есть публикация: она снимается только отменой публикации', 409);
     db.prepare('DELETE FROM plan_cells WHERE item_id = ? AND channel = ?').run(id, channel);
     return getPlanItem(db, id);
   }
