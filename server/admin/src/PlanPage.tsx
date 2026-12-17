@@ -449,7 +449,7 @@ function defaultTime(day: string | null): string {
 const numberInput = (value: string) => (value.trim() === '' ? null : Math.max(0, Math.round(Number(value))));
 
 function CellDialog({ item, cell, status, onClose, onSaved }: { item: PlanItem; cell: PlanCell; status: SocialStatus | null; onClose: () => void; onSaved: () => void }) {
-  const fromPanel = cell.source === 'panel' || (!!cell.pending && cell.pending.status !== 'failed');
+  const fromPanel = cell.source === 'panel' || !!cell.pending;
   const [planned, setPlanned] = useState(cell.state !== 'none');
   const [ownDate, setOwnDate] = useState(cell.ownDate ?? '');
   const [published, setPublished] = useState(cell.source === 'manual');
@@ -516,6 +516,14 @@ function CellDialog({ item, cell, status, onClose, onSaved }: { item: PlanItem; 
     }
   };
   const save = run(saveCell);
+  // A queued or failed publication: sent again, or taken back into the draft
+  const retry = run(async () => {
+    await api(`/api/admin/social/posts/${cell.pending!.postId}/retry`, { method: 'POST' });
+  });
+  const takeBack = run(async () => {
+    await api(`/api/admin/plan/${item.id}/cells/${cell.channel}/cancel`, { method: 'POST', body: {} });
+  });
+  const cancel = () => confirm('Отменить публикацию? Материалы вернутся в черновик ячейки.') && takeBack();
   const publish = run(async () => {
     await saveCell();
     if (!dirty) await api(`/api/admin/plan/${item.id}/cells/${cell.channel}/draft`, { method: 'PUT', body: draftBody(draft) });
@@ -555,6 +563,18 @@ function CellDialog({ item, cell, status, onClose, onSaved }: { item: PlanItem; 
           {cell.pending.status === 'failed' ? 'Публикация не удалась: ' : ''}
           {cell.pending.error}
         </p>
+      )}
+      {(cell.pending?.status === 'failed' || cell.pending?.status === 'scheduled') && (
+        <div className="flex flex-wrap gap-2">
+          {cell.pending.status === 'failed' && (
+            <button className={primary} disabled={busy} onClick={retry}>
+              Повторить
+            </button>
+          )}
+          <button className={button} disabled={busy} onClick={cancel}>
+            Отменить публикацию
+          </button>
+        </div>
       )}
       {(planned || published || fromPanel) && (
         <>

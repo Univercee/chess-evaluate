@@ -185,6 +185,18 @@ describe('plan: API', () => {
     const [after] = (await call('GET', '/api/admin/plan')).json<PlanItem[]>();
     expect(after.cells.telegram).toMatchObject({ state: 'published', source: 'panel', url: 'https://t.me/checkblade/9', draft: null });
     expect((await call('POST', `/api/admin/plan/${item.id}/cells/telegram/publish`, {})).statusCode).toBe(409);
+    expect((await call('POST', `/api/admin/plan/${item.id}/cells/telegram/cancel`, {})).statusCode).toBe(409);
+
+    // A scheduled one is taken back, its materials a draft again
+    await call('PUT', `/api/admin/plan/${item.id}/cells/vk/draft`, { kind: 'post', text: 'Завтра' });
+    expect((await call('POST', `/api/admin/plan/${item.id}/cells/vk/publish`, { publishAt: Date.now() + DAY })).statusCode).toBe(409); // VK isn't linked
+    saveAccount(db, settings, { network: 'vk', accountId: '42', name: 'Checkblade', url: null, avatar: null, tokens: { access: 'vk-token' }, expiresAt: null, extra: { groupId: '42' } });
+    expect((await call('POST', `/api/admin/plan/${item.id}/cells/vk/publish`, { publishAt: Date.now() + DAY })).statusCode).toBe(200);
+    let cells = (await call('GET', '/api/admin/plan')).json<PlanItem[]>()[0].cells;
+    expect(cells.vk).toMatchObject({ draft: null, pending: { status: 'scheduled' } });
+    cells = (await call('POST', `/api/admin/plan/${item.id}/cells/vk/cancel`, {})).json<PlanItem>().cells;
+    expect(cells.vk).toMatchObject({ state: 'planned', pending: null, draft: { kind: 'post', text: 'Завтра' } });
+    expect((await call('GET', '/api/admin/social/posts')).json()).toHaveLength(1);
     await close();
   });
 });

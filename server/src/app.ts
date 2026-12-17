@@ -10,7 +10,7 @@ import { GithubError, listDeploys, startDeploy } from './github.js';
 import { ensureGoals, getStats, MetrikaError } from './metrika.js';
 import { SocialError } from './social/common.js';
 import { BaseSettings, resolveSettings } from './social/settings.js';
-import { CHANNELS, createPlanItem, deletePlanItem, listPlan, PlanError, planStats, publishPlanCell, savePlanDraft, updatePlanCell, updatePlanItem } from './plan.js';
+import { cancelPlanPublication, CHANNELS, createPlanItem, deletePlanItem, listPlan, PlanError, planStats, publishPlanCell, savePlanDraft, updatePlanCell, updatePlanItem } from './plan.js';
 import { publishDue } from './social/posts.js';
 import { registerPublicSocialRoutes, registerSocialRoutes } from './social/routes.js';
 
@@ -115,6 +115,10 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
       // In the background, like the Social tab's "now"
       if (post.publishAt <= Date.now()) void publishDue(db, settings).catch((err) => request.log.error({ err }, 'social publishing failed'));
       return post;
+    });
+    admin.post('/api/admin/plan/:id/cells/:channel/cancel', async (request) => {
+      const params = planCell.parse(request.params);
+      return cancelPlanPublication(db, params.id, params.channel);
     });
     admin.get('/api/admin/plan/stats', async (request) => {
       const { refresh } = z.object({ refresh: z.enum(['0', '1']).default('0') }).parse(request.query);

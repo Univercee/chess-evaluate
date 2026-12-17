@@ -6,7 +6,7 @@ import { instagramMediaStats } from './social/instagram.js';
 import { getMedia, MediaRecord } from './social/media.js';
 import { freshAccount } from './social/oauth.js';
 import type { PostOptions } from './social/adapter.js';
-import { createPost, Post, postOptions, Target, TargetStatus } from './social/posts.js';
+import { createPost, deletePost, listPosts, Post, postOptions, Target, TargetStatus } from './social/posts.js';
 import { cache, cached } from './social/stats.js';
 import { tiktokVideoStats } from './social/tiktok.js';
 import { vkCommunity, vkPostStats } from './social/vk.js';
@@ -489,4 +489,23 @@ export function publishPlanCell(db: Db, settings: SocialSettings, id: number, ch
   // The publication carries the materials from here on
   db.prepare('UPDATE plan_cells SET draft = NULL WHERE item_id = ? AND channel = ?').run(id, channel);
   return post;
+}
+
+/**
+ * Takes back a cell's publication that hasn't gone out (queued or failed): the publication is
+ * removed and its materials become the cell's draft again
+ */
+export function cancelPlanPublication(db: Db, id: number, channel: Channel): PlanItem {
+  const cell = getPlanItem(db, id).cells[channel];
+  if (!cell.pending || (cell.pending.status !== 'scheduled' && cell.pending.status !== 'failed')) throw new PlanError('Нечего отменять: публикация уже отправляется или вышла', 409);
+  const post = listPosts(db, 1000).find((p) => p.id === cell.pending!.postId);
+  if (!post) throw new PlanError('Публикация не найдена', 404);
+  if (Object.keys(post.targets).length > 1) throw new PlanError('Эта публикация уходит и в другие сети: отмените её во вкладке «Соцсети»', 409);
+  deletePost(db, post.id);
+  const draft: StoredDraft = { kind: post.kind, title: post.title, text: post.text, mediaId: post.media?.id ?? null, coverId: post.cover?.id ?? null, options: post.options };
+  db.prepare(
+    `INSERT INTO plan_cells (item_id, channel, draft) VALUES (?, ?, ?)
+     ON CONFLICT(item_id, channel) DO UPDATE SET draft = COALESCE(plan_cells.draft, excluded.draft)`
+  ).run(id, channel, JSON.stringify(draft));
+  return getPlanItem(db, id);
 }
