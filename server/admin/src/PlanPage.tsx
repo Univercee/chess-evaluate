@@ -25,6 +25,12 @@ const CHANNEL_LABELS: Record<Channel, string> = {
 const AUTO: Channel[] = ['youtube', 'shorts', 'tiktok', 'instagram', 'vk', 'telegram'];
 /** Telegram's Bot API gives no numbers: typed in like Boosty's */
 const MANUAL_NUMBERS: Channel[] = ['telegram', 'boosty', 'patreon'];
+/** Why a channel's numbers aren't fetched (shown in its card) */
+const NO_STATS: Partial<Record<Channel, string>> = {
+  boosty: 'Нет данных о статистике: у Boosty нет API, цифры можно внести вручную',
+  patreon: 'Нет данных о статистике: Patreon не отдаёт просмотры и лайки через API, цифры можно внести вручную',
+  telegram: 'Нет данных о статистике: Telegram не даёт боту просмотры постов, цифры можно внести вручную',
+};
 
 const RUBRICS: Rubric[] = ['devlog', 'game', 'animation', 'other'];
 const RUBRIC_LABELS: Record<Rubric, string> = { devlog: 'Dev log', game: 'Партия', animation: 'Анимация', other: 'Другое' };
@@ -119,6 +125,7 @@ function Cell({ item, cell, numbers, onOpen }: { item: PlanItem; cell: PlanCell;
     cell.publishedAt != null && `выпущен ${formatDay(dayOf(cell.publishedAt))}${cell.source === 'panel' ? ' из вкладки «Соцсети»' : ''}`,
     cell.state !== 'published' && cell.state !== 'none' && cell.plannedDate && `план: ${formatDay(cell.plannedDate)}`,
     cell.pending && `публикация: ${PENDING_LABELS[cell.pending.status] ?? cell.pending.status}${cell.pending.error ? ` — ${cell.pending.error}` : ''}`,
+    cell.state === 'published' && !numbers && NO_STATS[cell.channel] && 'нет данных о статистике',
   ]
     .filter(Boolean)
     .join('\n');
@@ -364,6 +371,7 @@ function CellDialog({ item, cell, onClose, onSaved }: { item: PlanItem; cell: Pl
           )}
         </>
       )}
+      {NO_STATS[cell.channel] && <p className="text-xs text-amber-200/80">{NO_STATS[cell.channel]}</p>}
       <ErrorBox text={error} />
       <div className="flex gap-2">
         <button className={primary} disabled={busy || (published && !publishedDate)} onClick={save}>

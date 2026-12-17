@@ -58,6 +58,7 @@ test('admin panel: the content plan colors its cells, marks one published and ca
   // Boosty published by hand, with a link and views
   await row.getByRole('button', { name: 'Boosty: Просрочен' }).click();
   const cell = page.getByRole('dialog', { name: `${title} · Boosty` });
+  await expect(cell.getByText('Нет данных о статистике: у Boosty нет API')).toBeVisible();
   await cell.getByLabel('Выпущен').check();
   await cell.getByPlaceholder('Ссылка на пост').fill('https://boosty.to/checkblade/posts/1');
   await cell.getByLabel('Просмотры').fill('1500');
