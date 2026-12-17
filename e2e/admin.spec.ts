@@ -55,6 +55,13 @@ test('admin panel: the content plan colors its cells, marks one published and ca
   await expect(row.getByRole('button', { name: 'Boosty: Просрочен' })).toBeVisible();
   await expect(row.getByRole('button', { name: 'TikTok: Не планируется' })).toBeVisible();
 
+  // Telegram isn't linked on this server: no publication form, a hint instead
+  await row.getByRole('button', { name: 'Telegram: Просрочен' }).click();
+  const telegram = page.getByRole('dialog', { name: `${title} · Telegram` });
+  await expect(telegram.getByText('Публикация отсюда — когда Telegram будет подключён')).toBeVisible();
+  await expect(telegram.getByRole('region', { name: 'Публикация' })).toHaveCount(0);
+  await telegram.getByRole('button', { name: 'Отмена' }).click();
+
   // Boosty published by hand, with a link and views
   await row.getByRole('button', { name: 'Boosty: Просрочен' }).click();
   const cell = page.getByRole('dialog', { name: `${title} · Boosty` });

@@ -92,7 +92,7 @@ interface Row {
 /** A processing publication that hasn't finished in this long has failed */
 export const PROCESSING_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
-const options = z
+export const postOptions = z
   .object({
     youtubePrivacy: z.enum(['public', 'unlisted', 'private']).optional(),
     tiktokPrivacy: z.string().max(40).optional(),
@@ -111,7 +111,7 @@ export const postInput = z.object({
   mediaId: z.string().uuid().nullable().default(null),
   coverId: z.string().uuid().nullable().default(null),
   networks: z.array(z.enum(NETWORKS)).min(1, 'Выберите хотя бы одну сеть'),
-  options,
+  options: postOptions,
   /** Unix ms; null or in the past: now */
   publishAt: z.number().int().positive().nullable().default(null),
   /** The content plan's post (src/plan.ts) */

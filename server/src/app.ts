@@ -10,7 +10,8 @@ import { GithubError, listDeploys, startDeploy } from './github.js';
 import { ensureGoals, getStats, MetrikaError } from './metrika.js';
 import { SocialError } from './social/common.js';
 import { BaseSettings, resolveSettings } from './social/settings.js';
-import { CHANNELS, createPlanItem, deletePlanItem, listPlan, PlanError, planStats, updatePlanCell, updatePlanItem } from './plan.js';
+import { CHANNELS, createPlanItem, deletePlanItem, listPlan, PlanError, planStats, publishPlanCell, savePlanDraft, updatePlanCell, updatePlanItem } from './plan.js';
+import { publishDue } from './social/posts.js';
 import { registerPublicSocialRoutes, registerSocialRoutes } from './social/routes.js';
 
 export type AppConfig = Config & { seoDefaultsFile: string; adminDir: string };
@@ -100,6 +101,20 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
     admin.put('/api/admin/plan/:id/cells/:channel', async (request) => {
       const params = planId.extend({ channel: z.enum(CHANNELS) }).parse(request.params);
       return updatePlanCell(db, params.id, params.channel, request.body);
+    });
+    const planCell = planId.extend({ channel: z.enum(CHANNELS) });
+    admin.put('/api/admin/plan/:id/cells/:channel/draft', async (request) => {
+      const params = planCell.parse(request.params);
+      return savePlanDraft(db, params.id, params.channel, request.body);
+    });
+    admin.post('/api/admin/plan/:id/cells/:channel/publish', async (request) => {
+      const params = planCell.parse(request.params);
+      const { publishAt } = z.object({ publishAt: z.number().int().positive().nullable().default(null) }).parse(request.body ?? {});
+      const settings = resolveSettings(db, social);
+      const post = publishPlanCell(db, settings, params.id, params.channel, publishAt);
+      // In the background, like the Social tab's "now"
+      if (post.publishAt <= Date.now()) void publishDue(db, settings).catch((err) => request.log.error({ err }, 'social publishing failed'));
+      return post;
     });
     admin.get('/api/admin/plan/stats', async (request) => {
       const { refresh } = z.object({ refresh: z.enum(['0', '1']).default('0') }).parse(request.query);

@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import type { Db } from './db.js';
 import { getAccount } from './social/accounts.js';
-import { Kind, Network, SocialSettings } from './social/common.js';
+import { Kind, KINDS, LIMITS, Network, SocialSettings, TITLE_MAX } from './social/common.js';
 import { instagramMediaStats } from './social/instagram.js';
+import { getMedia, MediaRecord } from './social/media.js';
 import { freshAccount } from './social/oauth.js';
-import type { Post, Target, TargetStatus } from './social/posts.js';
+import type { PostOptions } from './social/adapter.js';
+import { createPost, Post, postOptions, Target, TargetStatus } from './social/posts.js';
 import { cache, cached } from './social/stats.js';
 import { tiktokVideoStats } from './social/tiktok.js';
 import { vkCommunity, vkPostStats } from './social/vk.js';
@@ -24,6 +26,18 @@ export type Channel = (typeof CHANNELS)[number];
 
 export const RUBRICS = ['devlog', 'game', 'animation', 'other'] as const;
 export type Rubric = (typeof RUBRICS)[number];
+
+/** What a column can publish (Instagram: a Reel or a feed post, as separate posts of the plan) */
+export const CHANNEL_KINDS: Record<Channel, readonly Kind[]> = {
+  youtube: ['video'],
+  shorts: ['short'],
+  tiktok: ['short'],
+  instagram: ['short', 'post'],
+  vk: KINDS,
+  telegram: KINDS,
+  boosty: [],
+  patreon: [],
+};
 
 /** Deadlines are whole days, in this time zone */
 export const PLAN_TIME_ZONE = 'Europe/Moscow';
@@ -51,6 +65,18 @@ export interface PlanCell {
   pending: { postId: number; status: TargetStatus; error?: string } | null;
   /** Typed in by hand (networks without statistics); the networks' own come from planStats */
   numbers: CellNumbers | null;
+  /** The materials of its publication, while it isn't published from the plan */
+  draft: Draft | null;
+}
+
+/** A cell's publication being prepared: everything optional until it is sent */
+export interface Draft {
+  kind: Kind | null;
+  title: string;
+  text: string;
+  media: MediaRecord | null;
+  cover: MediaRecord | null;
+  options: PostOptions;
 }
 
 export interface PlanItem {
@@ -89,6 +115,7 @@ interface CellRow {
   views: number | null;
   likes: number | null;
   comments: number | null;
+  draft: string | null;
 }
 
 interface LinkedRow {
@@ -175,7 +202,30 @@ function postIdsOf(db: Db): Map<number, number[]> {
   return map;
 }
 
-function toItem(row: ItemRow, cellRows: CellRow[], linked: Map<Channel, Linked> | undefined, postIds: number[], today: string): PlanItem {
+interface StoredDraft {
+  kind: Kind | null;
+  title: string;
+  text: string;
+  mediaId: string | null;
+  coverId: string | null;
+  options: PostOptions;
+}
+
+function toDraft(db: Db, json: string | null): Draft | null {
+  if (!json) return null;
+  const stored = JSON.parse(json) as StoredDraft;
+  return {
+    kind: stored.kind,
+    title: stored.title,
+    text: stored.text,
+    // A file removed by housekeeping is simply gone from the draft
+    media: stored.mediaId ? getMedia(db, stored.mediaId) : null,
+    cover: stored.coverId ? getMedia(db, stored.coverId) : null,
+    options: stored.options,
+  };
+}
+
+function toItem(db: Db, row: ItemRow, cellRows: CellRow[], linked: Map<Channel, Linked> | undefined, postIds: number[], today: string): PlanItem {
   const own = new Map(cellRows.map((c) => [c.channel, c]));
   const cells = {} as Record<Channel, PlanCell>;
   let first: number | null = null;
@@ -198,6 +248,7 @@ function toItem(row: ItemRow, cellRows: CellRow[], linked: Map<Channel, Linked> 
       source: auto ? 'panel' : published ? 'manual' : null,
       pending: link && !auto ? { postId: link.postId, status: link.target.status, error: link.target.error } : null,
       numbers,
+      draft: toDraft(db, cell?.draft ?? null),
     };
   }
   return {
@@ -224,6 +275,7 @@ export function listPlan(db: Db, now = Date.now()): PlanItem[] {
   const postIds = postIdsOf(db);
   return rows.map((row) =>
     toItem(
+      db,
       row,
       cells.filter((c) => c.item_id === row.id),
       linked.get(row.id),
@@ -237,7 +289,7 @@ export function getPlanItem(db: Db, id: number, now = Date.now()): PlanItem {
   const row = db.prepare('SELECT * FROM plan_items WHERE id = ?').get(id) as ItemRow | undefined;
   if (!row) throw new PlanError('Пост не найден', 404);
   const cells = db.prepare('SELECT * FROM plan_cells WHERE item_id = ?').all(id) as CellRow[];
-  return toItem(row, cells, linkedTargets(db).get(id), postIdsOf(db).get(id) ?? [], planDay(now));
+  return toItem(db, row, cells, linkedTargets(db).get(id), postIdsOf(db).get(id) ?? [], planDay(now));
 }
 
 const day = z
@@ -376,4 +428,65 @@ export async function planStats(db: Db, settings: SocialSettings, refresh = fals
   const stats = { cells, errors, fetchedAt: Date.now() };
   cache(db, CACHE_KEY, stats);
   return stats;
+}
+
+export const draftInput = z.object({
+  kind: z.enum(KINDS).nullable().default(null),
+  title: z.string().max(TITLE_MAX, `Название не длиннее ${TITLE_MAX} символов`).default(''),
+  text: z.string().max(LIMITS.vk.text, `Не длиннее ${LIMITS.vk.text} символов`).default(''),
+  mediaId: z.string().uuid().nullable().default(null),
+  coverId: z.string().uuid().nullable().default(null),
+  options: postOptions,
+});
+
+/**
+ * Saves the materials of a cell's publication (from the panel or a script: upload the files to
+ * /api/admin/social/media first). The cell becomes planned if it wasn't.
+ */
+export function savePlanDraft(db: Db, id: number, channel: Channel, raw: unknown): PlanItem {
+  getPlanItem(db, id);
+  if (!CHANNEL_KINDS[channel].length) throw new PlanError('Сюда публикуют вручную: материалы для публикации не нужны');
+  const draft = draftInput.parse(raw);
+  if (draft.kind && !CHANNEL_KINDS[channel].includes(draft.kind)) throw new PlanError('Эта площадка не принимает такой вид публикации');
+  for (const [field, name] of [
+    ['mediaId', 'Файл'],
+    ['coverId', 'Обложка'],
+  ] as const) {
+    const mediaId = draft[field];
+    if (mediaId && !getMedia(db, mediaId)) throw new PlanError(`${name} не найден(а): загрузите ещё раз`);
+  }
+  db.prepare(
+    `INSERT INTO plan_cells (item_id, channel, draft) VALUES (?, ?, ?)
+     ON CONFLICT(item_id, channel) DO UPDATE SET draft = excluded.draft`
+  ).run(id, channel, JSON.stringify(draft satisfies StoredDraft));
+  return getPlanItem(db, id);
+}
+
+/** Publishes a cell from its draft, now or at a time: a publication of the Social tab linked to the post */
+export function publishPlanCell(db: Db, settings: SocialSettings, id: number, channel: Channel, publishAt: number | null): Post {
+  const item = getPlanItem(db, id);
+  const network = NETWORK_OF[channel];
+  const cell = item.cells[channel];
+  if (!network || !CHANNEL_KINDS[channel].length) throw new PlanError('Сюда публикуют вручную');
+  if (cell.state === 'published') throw new PlanError('Уже опубликовано', 409);
+  if (cell.pending && cell.pending.status !== 'failed') throw new PlanError('Публикация уже в очереди: она во вкладке «Соцсети»', 409);
+  const row = db.prepare('SELECT draft FROM plan_cells WHERE item_id = ? AND channel = ?').get(id, channel) as { draft: string | null } | undefined;
+  if (!row?.draft) throw new PlanError('Нет материалов для публикации');
+  const draft = JSON.parse(row.draft) as StoredDraft;
+  const kind = draft.kind ?? CHANNEL_KINDS[channel][0];
+  const post = createPost(db, settings, {
+    kind,
+    title: draft.title,
+    text: draft.text,
+    mediaId: draft.mediaId,
+    // A short's cover is Instagram's only (posts.ts)
+    coverId: kind === 'post' || (kind === 'short' && network !== 'instagram') ? null : draft.coverId,
+    networks: [network],
+    options: draft.options,
+    publishAt,
+    planId: id,
+  });
+  // The publication carries the materials from here on
+  db.prepare('UPDATE plan_cells SET draft = NULL WHERE item_id = ? AND channel = ?').run(id, channel);
+  return post;
 }

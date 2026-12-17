@@ -1,12 +1,21 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import type { CellNumbers, Channel, PlanCell, PlanItem, PlanStats, Rubric } from '../../src/plan';
+import type { CellNumbers, Channel, Draft, PlanCell, PlanItem, PlanStats, Rubric } from '../../src/plan';
+import type { PostOptions } from '../../src/social/adapter';
+import type { Kind, Network } from '../../src/social/common';
+import type { MediaRecord } from '../../src/social/media';
+import type { Post } from '../../src/social/posts';
+import type { SocialStatus } from '../../src/social/routes';
+import type { CreatorInfo } from '../../src/social/tiktok';
 import { api } from './api';
+import { canTake, FilePicker, inAnHour, LIMITS, MediaPreview, TikTokOptions, usable, videoWarnings } from './SocialPage';
 
 /**
  * The content plan: one row per post (dev log, games, animations…), a column per channel. A cell's
  * color says where it stands: planned, overdue (its day has passed), published (with the network's
  * numbers), not planned; cancelled posts are dimmed. Publications from the Social tab linked to a
- * post fill its cells; Boosty and Patreon are marked here by hand.
+ * post fill its cells; Boosty and Patreon are marked here by hand. A planned cell of a linked network
+ * keeps the materials of its publication (a draft, also filled by scripts through the API) and is
+ * published from its card.
  */
 
 /** The columns, as the server has them (src/plan.ts CHANNELS) */
@@ -23,6 +32,19 @@ const CHANNEL_LABELS: Record<Channel, string> = {
 };
 /** Channels the Social tab publishes to (the others are marked by hand) */
 const AUTO: Channel[] = ['youtube', 'shorts', 'tiktok', 'instagram', 'vk', 'telegram'];
+/** The network behind a column and what it can publish there (src/plan.ts NETWORK_OF, CHANNEL_KINDS) */
+const NETWORK_OF: Partial<Record<Channel, Network>> = { youtube: 'youtube', shorts: 'youtube', tiktok: 'tiktok', instagram: 'instagram', vk: 'vk', telegram: 'telegram' };
+const CHANNEL_KINDS: Record<Channel, Kind[]> = {
+  youtube: ['video'],
+  shorts: ['short'],
+  tiktok: ['short'],
+  instagram: ['short', 'post'],
+  vk: ['video', 'short', 'post'],
+  telegram: ['video', 'short', 'post'],
+  boosty: [],
+  patreon: [],
+};
+const KIND_LABELS: Record<Kind, string> = { video: 'Видео', short: 'Короткое видео', post: 'Пост' };
 /** Telegram's Bot API gives no numbers: typed in like Boosty's */
 const MANUAL_NUMBERS: Channel[] = ['telegram', 'boosty', 'patreon'];
 /** Why a channel's numbers aren't fetched (shown in its card) */
@@ -78,7 +100,7 @@ function ErrorBox({ text }: { text: string | null }) {
   return <div className="bg-red-900/30 border border-red-800 rounded-md p-3 text-sm text-red-200">{text}</div>;
 }
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Dialog({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -86,7 +108,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-20 bg-black/60 flex items-start justify-center p-4 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section role="dialog" aria-label={title} className="bg-gray-800 rounded-lg p-5 w-full max-w-lg mt-16 flex flex-col gap-4 shadow-xl">
+      <section role="dialog" aria-label={title} className={`bg-gray-800 rounded-lg p-5 w-full ${wide ? 'max-w-2xl' : 'max-w-lg'} mt-16 flex flex-col gap-4 shadow-xl`}>
         <div className="flex items-center">
           <h2 className="text-base font-semibold text-white">{title}</h2>
           <button className="ml-auto text-gray-400 hover:text-white text-xl leading-none" onClick={onClose} aria-label="Закрыть">
@@ -140,6 +162,11 @@ function Cell({ item, cell, numbers, onOpen }: { item: PlanItem; cell: PlanCell;
         <span className="flex items-center gap-1">
           {cell.state === 'published' && cell.publishedAt != null ? formatDay(dayOf(cell.publishedAt)) : cell.ownDate && cell.state !== 'none' ? formatDay(cell.ownDate) : ''}
           {cell.pending && <span className={cell.pending.status === 'failed' ? 'text-amber-300' : 'opacity-70'}>{cell.pending.status === 'failed' ? '⚠' : '⏳'}</span>}
+          {cell.draft && cell.state !== 'published' && (
+            <span className="opacity-80" title={`Материалы для публикации: ${[cell.draft.media?.name, cell.draft.title].filter(Boolean).join(', ') || 'текст'}`}>
+              📎
+            </span>
+          )}
           {cell.url && <span className="ml-auto opacity-70">↗</span>}
         </span>
         {numbers && <Numbers numbers={numbers} />}
@@ -259,10 +286,170 @@ function ItemDialog({ item, onClose, onSaved }: { item: PlanItem | null; onClose
   );
 }
 
+interface DraftState {
+  kind: Kind;
+  title: string;
+  text: string;
+  media: MediaRecord | null;
+  cover: MediaRecord | null;
+  options: PostOptions;
+}
+
+function draftState(draft: Draft | null, kinds: Kind[]): DraftState {
+  const kind = draft?.kind && kinds.includes(draft.kind) ? draft.kind : kinds[0];
+  return {
+    kind,
+    title: draft?.title ?? '',
+    text: draft?.text ?? '',
+    media: draft?.media ?? null,
+    cover: draft?.cover ?? null,
+    options: draft?.options ?? { youtubePrivacy: 'public' },
+  };
+}
+
+const draftBody = (d: DraftState) => ({ kind: d.kind, title: d.kind === 'post' ? '' : d.title, text: d.text, mediaId: d.media?.id ?? null, coverId: d.cover?.id ?? null, options: d.options });
+
+/** What still stops the publication (as the server checks it, src/social/posts.ts) */
+function draftMissing(d: DraftState, network: Network, creator: CreatorInfo | null): string[] {
+  const sent = network === 'youtube' ? d.text.trim() : [d.kind === 'post' ? '' : d.title.trim(), d.text.trim()].filter(Boolean).join('\n\n');
+  const limit = d.media ? LIMITS[network].caption : LIMITS[network].text;
+  return [
+    d.kind !== 'post' && !d.media && 'загрузите видео',
+    d.kind === 'post' && !d.media && !d.text.trim() && 'нужен текст или фото',
+    d.kind === 'post' && network === 'instagram' && !d.media && 'Instagram: нужно фото',
+    d.kind !== 'post' && network === 'youtube' && !d.title.trim() && 'YouTube: нужно название',
+    network === 'tiktok' && !d.options.tiktokPrivacy && 'TikTok: выберите, кто увидит',
+    network === 'tiktok' && !creator && 'TikTok: нет настроек аккаунта',
+    sent.length > limit && `текст длиннее ${limit} символов`,
+  ].filter(Boolean) as string[];
+}
+
+/** The materials of a cell's publication: kind, file, cover, title, text and the network's options */
+function PublishForm({
+  item,
+  channel,
+  network,
+  kinds,
+  draft,
+  setDraft,
+  creator,
+  creatorError,
+}: {
+  item: PlanItem;
+  channel: Channel;
+  network: Network;
+  kinds: Kind[];
+  draft: DraftState;
+  setDraft: (d: DraftState) => void;
+  creator: CreatorInfo | null;
+  creatorError: string | null;
+}) {
+  const [disclose, setDisclose] = useState(!!(draft.options.tiktokBrandOrganic || draft.options.tiktokBrandContent));
+  const set = (patch: Partial<DraftState>) => setDraft({ ...draft, ...patch });
+  const { kind, media, cover } = draft;
+  // Another cell's materials of the same post (Shorts, TikTok and Reels share a video)
+  const sources = CHANNELS.filter((c) => c !== channel && item.cells[c].draft);
+  const copyFrom = (from: Channel) => {
+    const other = item.cells[from].draft!;
+    const nextKind = other.kind && kinds.includes(other.kind) ? other.kind : kind;
+    const fits = (m: MediaRecord | null) => !!m && (nextKind === 'post' ? !m.type.startsWith('video/') : m.type.startsWith('video/'));
+    setDraft({ ...draft, kind: nextKind, title: other.title, text: other.text, media: fits(other.media) ? other.media : media, cover: nextKind === 'post' ? null : (other.cover ?? cover) });
+  };
+  const switchKind = (next: Kind) => setDraft({ ...draft, kind: next, media: media && media.type.startsWith('video/') === (next !== 'post') ? media : null, cover: null });
+  const hasCover = kind === 'video' ? network === 'youtube' || network === 'telegram' : kind === 'short' && network === 'instagram';
+  const sent = network === 'youtube' ? draft.text.trim() : [kind === 'post' ? '' : draft.title.trim(), draft.text.trim()].filter(Boolean).join('\n\n');
+  const limit = media ? LIMITS[network].caption : LIMITS[network].text;
+  const warnings = media && media.type.startsWith('video/') ? videoWarnings(kind, media, [network], creator) : [];
+
+  return (
+    <section aria-label="Публикация" className="flex flex-col gap-3 border-t border-gray-700 pt-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-sm font-semibold text-white mr-2">Публикация</h3>
+        {kinds.length > 1 &&
+          kinds.map((k) => (
+            <button key={k} className={`${button} ${k === kind ? '!bg-sky-700 text-white' : ''}`} onClick={() => switchKind(k)}>
+              {KIND_LABELS[k]}
+            </button>
+          ))}
+        {sources.length > 0 && (
+          <select className={`${inline} py-1 text-sm ml-auto`} value="" onChange={(e) => e.target.value && copyFrom(e.target.value as Channel)} aria-label="Взять материалы">
+            <option value="">Взять материалы из…</option>
+            {sources.map((c) => (
+              <option key={c} value={c}>
+                {CHANNEL_LABELS[c]}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <FilePicker
+        label={kind === 'post' ? 'Фото' : 'Видео'}
+        accept={kind === 'post' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/webm,video/quicktime'}
+        jpeg={kind === 'post'}
+        media={media}
+        onUploaded={(m) => set({ media: m })}
+        onClear={() => set({ media: null })}
+      />
+      {media && <MediaPreview media={media} />}
+      {hasCover && (
+        <FilePicker
+          label={network === 'instagram' ? 'Обложка Reels' : 'Обложка'}
+          accept="image/jpeg,image/png,image/webp"
+          jpeg={network === 'instagram'}
+          media={cover}
+          onUploaded={(m) => set({ cover: m })}
+          onClear={() => set({ cover: null })}
+        />
+      )}
+      {kind !== 'post' && (
+        <label className="flex flex-col gap-1 text-sm text-gray-300">
+          <span>
+            Название <span className="text-xs text-gray-500">{draft.title.trim().length} / 100</span>
+          </span>
+          <input className={field} value={draft.title} maxLength={100} onChange={(e) => set({ title: e.target.value })} />
+        </label>
+      )}
+      <label className="flex flex-col gap-1 text-sm text-gray-300">
+        <span>
+          Описание{' '}
+          <span className={`text-xs ${sent.length > limit ? 'text-red-400' : 'text-gray-500'}`}>
+            {sent.length} / {limit}
+          </span>
+        </span>
+        <textarea className={`${field} min-h-28`} value={draft.text} onChange={(e) => set({ text: e.target.value })} />
+      </label>
+      {network === 'youtube' && kind !== 'post' && (
+        <label className="flex items-center gap-2 text-sm text-gray-300">
+          YouTube: доступ
+          <select className={inline} value={draft.options.youtubePrivacy ?? 'public'} onChange={(e) => set({ options: { ...draft.options, youtubePrivacy: e.target.value as PostOptions['youtubePrivacy'] } })}>
+            <option value="public">Открытый</option>
+            <option value="unlisted">По ссылке</option>
+            <option value="private">Ограниченный</option>
+          </select>
+        </label>
+      )}
+      {network === 'tiktok' && (
+        <TikTokOptions options={draft.options} setOptions={(options) => set({ options })} creator={creator} error={creatorError} disclose={disclose} setDisclose={setDisclose} />
+      )}
+      {warnings.map((w) => (
+        <p key={w} className="text-xs text-amber-300">
+          {w}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+/** A datetime-local value: the cell's day at noon if it is still ahead, else in an hour */
+function defaultTime(day: string | null): string {
+  if (day && Date.parse(`${day}T12:00`) > Date.now() + 5 * 60_000) return `${day}T12:00`;
+  return inAnHour();
+}
+
 const numberInput = (value: string) => (value.trim() === '' ? null : Math.max(0, Math.round(Number(value))));
 
-function CellDialog({ item, cell, onClose, onSaved }: { item: PlanItem; cell: PlanCell; onClose: () => void; onSaved: () => void }) {
-  const fromPanel = cell.source === 'panel' || !!cell.pending;
+function CellDialog({ item, cell, status, onClose, onSaved }: { item: PlanItem; cell: PlanCell; status: SocialStatus | null; onClose: () => void; onSaved: () => void }) {
+  const fromPanel = cell.source === 'panel' || (!!cell.pending && cell.pending.status !== 'failed');
   const [planned, setPlanned] = useState(cell.state !== 'none');
   const [ownDate, setOwnDate] = useState(cell.ownDate ?? '');
   const [published, setPublished] = useState(cell.source === 'manual');
@@ -275,10 +462,31 @@ function CellDialog({ item, cell, onClose, onSaved }: { item: PlanItem; cell: Pl
   const [error, setError] = useState<string | null>(null);
   const typedNumbers = MANUAL_NUMBERS.includes(cell.channel) || !AUTO.includes(cell.channel);
 
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
+  // Publishing from here: a linked network, a cell planned and not yet published or queued
+  const network = NETWORK_OF[cell.channel];
+  const kinds = network && status ? CHANNEL_KINDS[cell.channel].filter((k) => canTake(status, network, k)) : [];
+  const publishable = !!network && !fromPanel && cell.state !== 'published' && !published;
+  const linked = !!network && !!status && usable(status, network);
+  const showForm = publishable && planned && kinds.length > 0;
+  const [draft, setDraft] = useState<DraftState>(() => draftState(cell.draft, kinds.length ? kinds : CHANNEL_KINDS[cell.channel]));
+  const [dirty, setDirty] = useState(false);
+  const editDraft = (next: DraftState) => {
+    setDraft(next);
+    setDirty(true);
+  };
+  const [when, setWhen] = useState<'now' | 'later'>('now');
+  const [at, setAt] = useState(() => defaultTime(cell.plannedDate));
+  const [creator, setCreator] = useState<CreatorInfo | null>(null);
+  const [creatorError, setCreatorError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showForm || network !== 'tiktok' || creator) return;
+    api<CreatorInfo>('/api/admin/social/tiktok/creator')
+      .then(setCreator)
+      .catch((err) => setCreatorError(message(err)));
+  }, [showForm, network, creator]);
+  const missing = showForm && network ? draftMissing(draft, network, creator) : [];
+
+  const saveCell = async () => {
       const keep = planned || published;
       await api(`/api/admin/plan/${item.id}/cells/${cell.channel}`, {
         method: 'PUT',
@@ -294,15 +502,28 @@ function CellDialog({ item, cell, onClose, onSaved }: { item: PlanItem; cell: Pl
             }
           : { planned: false },
       });
+      if (showForm && dirty) await api(`/api/admin/plan/${item.id}/cells/${cell.channel}/draft`, { method: 'PUT', body: draftBody(draft) });
+  };
+  const run = (action: () => Promise<void>) => async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
       onSaved();
     } catch (err) {
       setError(message(err));
       setBusy(false);
     }
   };
+  const save = run(saveCell);
+  const publish = run(async () => {
+    await saveCell();
+    if (!dirty) await api(`/api/admin/plan/${item.id}/cells/${cell.channel}/draft`, { method: 'PUT', body: draftBody(draft) });
+    await api<Post>(`/api/admin/plan/${item.id}/cells/${cell.channel}/publish`, { method: 'POST', body: { publishAt: when === 'later' ? new Date(at).getTime() : null } });
+  });
 
   return (
-    <Dialog title={`${item.title} · ${CHANNEL_LABELS[cell.channel]}`} onClose={onClose}>
+    <Dialog title={`${item.title} · ${CHANNEL_LABELS[cell.channel]}`} onClose={onClose} wide={showForm}>
       {fromPanel ? (
         <p className="text-sm text-gray-300">
           {cell.source === 'panel' ? 'Выпущен из вкладки «Соцсети»' : `Публикация из вкладки «Соцсети»: ${PENDING_LABELS[cell.pending!.status] ?? cell.pending!.status}`}
@@ -315,17 +536,25 @@ function CellDialog({ item, cell, onClose, onSaved }: { item: PlanItem; cell: Pl
               </a>
             </>
           )}
-          {cell.pending?.error && <span className="block text-amber-300 mt-1">{cell.pending.error}</span>}
         </p>
       ) : (
         <label className="flex items-center gap-2 text-sm text-gray-300">
-          <input type="checkbox" checked={planned || published} onChange={(e) => {
+          <input
+            type="checkbox"
+            checked={planned || published}
+            onChange={(e) => {
               setPlanned(e.target.checked);
               if (!e.target.checked) setPublished(false);
             }}
           />
           Выходит здесь
         </label>
+      )}
+      {cell.pending?.error && (
+        <p className="text-sm text-amber-300">
+          {cell.pending.status === 'failed' ? 'Публикация не удалась: ' : ''}
+          {cell.pending.error}
+        </p>
       )}
       {(planned || published || fromPanel) && (
         <>
@@ -338,7 +567,10 @@ function CellDialog({ item, cell, onClose, onSaved }: { item: PlanItem; cell: Pl
           {!fromPanel && (
             <div className="flex flex-col gap-2">
               <label className="flex items-center gap-2 text-sm text-gray-300">
-                <input type="checkbox" checked={published} onChange={(e) => {
+                <input
+                  type="checkbox"
+                  checked={published}
+                  onChange={(e) => {
                     setPublished(e.target.checked);
                     if (e.target.checked) setPlanned(true);
                   }}
@@ -372,12 +604,37 @@ function CellDialog({ item, cell, onClose, onSaved }: { item: PlanItem; cell: Pl
         </>
       )}
       {NO_STATS[cell.channel] && <p className="text-xs text-amber-200/80">{NO_STATS[cell.channel]}</p>}
+      {publishable && planned && status && !linked && (
+        <p className="text-xs text-gray-400">Публикация отсюда — когда {CHANNEL_LABELS[cell.channel]} будет подключён во вкладке «Соцсети».</p>
+      )}
+      {showForm && network && (
+        <PublishForm item={item} channel={cell.channel} network={network} kinds={kinds} draft={draft} setDraft={editDraft} creator={creator} creatorError={creatorError} />
+      )}
       <ErrorBox text={error} />
-      <div className="flex gap-2">
-        <button className={primary} disabled={busy || (published && !publishedDate)} onClick={save}>
-          Сохранить
+      {showForm && (
+        <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300">
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={when === 'now'} onChange={() => setWhen('now')} />
+            Сейчас
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={when === 'later'} onChange={() => setWhen('later')} />
+            Запланировать
+          </label>
+          {when === 'later' && <input type="datetime-local" className={inline} value={at} onChange={(e) => setAt(e.target.value)} aria-label="Время публикации" />}
+          {missing.length > 0 && <span className="text-xs text-gray-500">{missing.join(' · ')}</span>}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button className={showForm ? button : primary} disabled={busy || (published && !publishedDate)} onClick={save}>
+          {showForm ? 'Сохранить черновик' : 'Сохранить'}
         </button>
-        <button className={button} onClick={onClose}>
+        {showForm && (
+          <button className={primary} disabled={busy || missing.length > 0} onClick={publish}>
+            {when === 'later' ? 'Запланировать' : 'Опубликовать'}
+          </button>
+        )}
+        <button className={`${button} ml-auto`} onClick={onClose}>
           Отмена
         </button>
       </div>
@@ -397,6 +654,13 @@ export function PlanPage() {
   const [showCancelled, setShowCancelled] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [loadingStats, setLoadingStats] = useState(false);
+  // Which networks are linked: a planned cell of one can be published from its card
+  const [social, setSocial] = useState<SocialStatus | null>(null);
+  useEffect(() => {
+    api<SocialStatus>('/api/admin/social/status')
+      .then(setSocial)
+      .catch(() => setSocial(null));
+  }, []);
 
   const load = useCallback(() => {
     api<PlanItem[]>('/api/admin/plan')
@@ -464,7 +728,7 @@ export function PlanPage() {
             {STATE_STYLES[state].label}
           </span>
         ))}
-        <span>⏳ в очереди «Соцсетей» · ⚠ ошибка публикации · ↗ есть ссылка</span>
+        <span>📎 материалы готовы · ⏳ в очереди «Соцсетей» · ⚠ ошибка публикации · ↗ есть ссылка</span>
       </div>
 
       {shown.length === 0 ? (
@@ -513,7 +777,7 @@ export function PlanPage() {
 
       {editing?.kind === 'new' && <ItemDialog item={null} onClose={close} onSaved={saved} />}
       {editing?.kind === 'item' && current && <ItemDialog item={current} onClose={close} onSaved={saved} />}
-      {editing?.kind === 'cell' && current && <CellDialog item={current} cell={current.cells[editing.channel]} onClose={close} onSaved={saved} />}
+      {editing?.kind === 'cell' && current && <CellDialog item={current} cell={current.cells[editing.channel]} status={social} onClose={close} onSaved={saved} />}
     </div>
   );
 }

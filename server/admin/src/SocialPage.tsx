@@ -29,7 +29,7 @@ const KIND_HINTS: Record<Kind, string> = {
   post: 'Текст и фото: Instagram, Telegram, ВКонтакте',
 };
 /** Text limits as the server checks them (src/social/common.ts LIMITS) */
-const LIMITS: Record<Network, { text: number; caption: number }> = {
+export const LIMITS: Record<Network, { text: number; caption: number }> = {
   telegram: { text: 4096, caption: 1024 },
   vk: { text: 16384, caption: 16384 },
   youtube: { text: 5000, caption: 5000 },
@@ -141,7 +141,7 @@ async function uploadMedia(file: File, { jpeg = false } = {}): Promise<MediaReco
 }
 
 /** Picks a file and uploads it; shows its name */
-function FilePicker({
+export function FilePicker({
   label,
   accept,
   media,
@@ -195,7 +195,7 @@ function FilePicker({
   );
 }
 
-function MediaPreview({ media }: { media: MediaRecord }) {
+export function MediaPreview({ media }: { media: MediaRecord }) {
   const src = `/api/admin/social/media/${media.id}`;
   return isVideo(media.type) ? (
     <video src={src} controls className="max-h-72 rounded-md bg-black self-start" />
@@ -569,22 +569,22 @@ function KeysCard({ onChanged }: { onChanged: () => void }) {
 // New publication
 
 /** Value of a datetime-local input, an hour from now */
-const inAnHour = () => {
+export const inAnHour = () => {
   const d = new Date(Date.now() + 60 * 60 * 1000);
   d.setSeconds(0, 0);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
-const usable = (status: SocialStatus, network: Network) => !!status.networks[network].account && !status.networks[network].account!.needsReconnect;
+export const usable = (status: SocialStatus, network: Network) => !!status.networks[network].account && !status.networks[network].account!.needsReconnect;
 
 /** VK linked with the community's own key (src/social/vk.ts): text posts only */
 const vkGroupKey = (status: SocialStatus) => status.networks.vk.account?.extra.mode === 'group';
 
 /** Whether a network can take this kind now */
-const canTake = (status: SocialStatus, network: Network, kind: Kind) => usable(status, network) && !(network === 'vk' && kind !== 'post' && vkGroupKey(status));
+export const canTake = (status: SocialStatus, network: Network, kind: Kind) => usable(status, network) && !(network === 'vk' && kind !== 'post' && vkGroupKey(status));
 
 /** What the networks will think of this video, before it is sent */
-function videoWarnings(kind: Kind, media: MediaRecord, networks: Network[], creator: CreatorInfo | null): string[] {
+export function videoWarnings(kind: Kind, media: MediaRecord, networks: Network[], creator: CreatorInfo | null): string[] {
   const warnings: string[] = [];
   const vertical = media.width && media.height ? media.height > media.width : null;
   const duration = media.duration ?? 0;
@@ -604,7 +604,7 @@ function disclosureLabel(options: PostOptions): string | null {
   return null;
 }
 
-function TikTokOptions({
+export function TikTokOptions({
   options,
   setOptions,
   creator,

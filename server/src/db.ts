@@ -107,6 +107,8 @@ export function openDb(dataDir: string): Db {
     options: "TEXT NOT NULL DEFAULT '{}'",
     plan_id: 'INTEGER REFERENCES plan_items(id) ON DELETE SET NULL',
   });
+  // A cell's draft publication: its materials, kept until it is published from the plan
+  addColumns(db, 'plan_cells', { draft: 'TEXT' });
   return db;
 }
 

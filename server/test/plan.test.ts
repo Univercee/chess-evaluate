@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { socialBase } from '../src/app.js';
 import { cellState, channelOf, dayNoon, planDay, type PlanItem } from '../src/plan.js';
 import { saveAccount } from '../src/social/accounts.js';
+import { purgeOldMedia } from '../src/social/media.js';
 import { idle } from '../src/social/posts.js';
 import { resolveSettings } from '../src/social/settings.js';
 import { fakeFetch, login, makeApp } from './helpers.js';
@@ -143,6 +144,47 @@ describe('plan: API', () => {
 
     // A publication can't point at a post that isn't in the plan
     expect((await call('POST', '/api/admin/social/posts', { kind: 'post', text: 'x', networks: ['telegram'], planId: 999 })).statusCode).toBe(400);
+    await close();
+  });
+
+  it('keeps a cell’s materials as a draft and publishes it from the plan', async () => {
+    const fake = fakeFetch((url) => {
+      if (url === `${TG}/sendVideo`) return { body: { ok: true, result: { message_id: 9, chat: { username: 'checkblade' } } } };
+      return { status: 404, body: { error: url } };
+    });
+    vi.stubGlobal('fetch', fake.fetch);
+    const { app, call, cookie, db, config, close } = await setup();
+    const settings = resolveSettings(db, socialBase(config));
+    saveAccount(db, settings, { network: 'telegram', accountId: '-1001', name: 'Checkblade', url: null, avatar: null, tokens: { access: '123:ABC' }, expiresAt: null, extra: { channel: '@checkblade' } });
+    const upload = async (type: string, name: string) =>
+      (
+        await app.inject({ method: 'POST', url: '/api/admin/social/media', headers: { cookie, 'content-type': type, 'x-file-name': name }, payload: Buffer.from(name) })
+      ).json();
+    const video = await upload('video/mp4', 'legall.mp4');
+
+    const item = (await call('POST', '/api/admin/plan', { title: 'Мат Легаля', rubric: 'game', channels: ['boosty'] })).json<PlanItem>();
+    // Nothing to send yet
+    expect((await call('POST', `/api/admin/plan/${item.id}/cells/telegram/publish`, {})).statusCode).toBe(400);
+    // Boosty is published by hand; a YouTube video isn't a post
+    expect((await call('PUT', `/api/admin/plan/${item.id}/cells/boosty/draft`, { text: 'x' })).statusCode).toBe(400);
+    expect((await call('PUT', `/api/admin/plan/${item.id}/cells/youtube/draft`, { kind: 'post' })).statusCode).toBe(400);
+    expect((await call('PUT', `/api/admin/plan/${item.id}/cells/telegram/draft`, { mediaId: '00000000-0000-4000-8000-000000000000' })).statusCode).toBe(400);
+
+    // A draft plans the cell and keeps its file from housekeeping
+    const drafted = (await call('PUT', `/api/admin/plan/${item.id}/cells/telegram/draft`, { kind: 'short', title: 'Ловушка 1750 года', text: 'Смотрите до конца', mediaId: video.id })).json<PlanItem>();
+    expect(drafted.cells.telegram.state).toBe('planned');
+    expect(drafted.cells.telegram.draft).toMatchObject({ kind: 'short', title: 'Ловушка 1750 года', media: { id: video.id, name: 'legall.mp4' } });
+    db.prepare('UPDATE social_media SET created_at = 0').run();
+    purgeOldMedia(db, config.DATA_DIR);
+    expect((await call('GET', '/api/admin/plan')).json<PlanItem[]>()[0].cells.telegram.draft?.media?.id).toBe(video.id);
+
+    const published = await call('POST', `/api/admin/plan/${item.id}/cells/telegram/publish`, {});
+    expect(published.statusCode).toBe(200);
+    expect(published.json()).toMatchObject({ kind: 'short', title: 'Ловушка 1750 года', planId: item.id });
+    await idle();
+    const [after] = (await call('GET', '/api/admin/plan')).json<PlanItem[]>();
+    expect(after.cells.telegram).toMatchObject({ state: 'published', source: 'panel', url: 'https://t.me/checkblade/9', draft: null });
+    expect((await call('POST', `/api/admin/plan/${item.id}/cells/telegram/publish`, {})).statusCode).toBe(409);
     await close();
   });
 });
