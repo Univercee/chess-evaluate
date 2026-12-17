@@ -199,4 +199,27 @@ describe('plan: API', () => {
     expect((await call('GET', '/api/admin/social/posts')).json()).toHaveLength(1);
     await close();
   });
+
+  it('a cell with a failed publication is retried or taken back, not published again', async () => {
+    const fake = fakeFetch(() => ({ status: 400, body: { ok: false, description: 'Bad Request: chat not found' } }));
+    vi.stubGlobal('fetch', fake.fetch);
+    const { call, db, config, close } = await setup();
+    const settings = resolveSettings(db, socialBase(config));
+    saveAccount(db, settings, { network: 'telegram', accountId: '-1001', name: 'Checkblade', url: null, avatar: null, tokens: { access: '123:ABC' }, expiresAt: null, extra: { channel: '@checkblade' } });
+    const item = (await call('POST', '/api/admin/plan', { title: 'Dev log', rubric: 'devlog', channels: ['telegram'] })).json<PlanItem>();
+    await call('PUT', `/api/admin/plan/${item.id}/cells/telegram/draft`, { kind: 'post', text: 'Что нового' });
+    expect((await call('POST', `/api/admin/plan/${item.id}/cells/telegram/publish`, {})).statusCode).toBe(200);
+    await idle();
+    expect((await call('GET', '/api/admin/plan')).json<PlanItem[]>()[0].cells.telegram.pending).toMatchObject({ status: 'failed' });
+
+    // A script saving a new draft can't leave the failed one behind
+    await call('PUT', `/api/admin/plan/${item.id}/cells/telegram/draft`, { kind: 'post', text: 'Ещё раз' });
+    const again = await call('POST', `/api/admin/plan/${item.id}/cells/telegram/publish`, {});
+    expect(again.statusCode).toBe(409);
+    expect(again.json().error).toContain('повторите или отмените');
+    // Taken back: the cell's own newer draft stays
+    const cells = (await call('POST', `/api/admin/plan/${item.id}/cells/telegram/cancel`, {})).json<PlanItem>().cells;
+    expect(cells.telegram).toMatchObject({ pending: null, draft: { text: 'Ещё раз' } });
+    await close();
+  });
 });

@@ -469,7 +469,9 @@ export function publishPlanCell(db: Db, settings: SocialSettings, id: number, ch
   const cell = item.cells[channel];
   if (!network || !CHANNEL_KINDS[channel].length) throw new PlanError('Сюда публикуют вручную');
   if (cell.state === 'published') throw new PlanError('Уже опубликовано', 409);
-  if (cell.pending && cell.pending.status !== 'failed') throw new PlanError('Публикация уже в очереди: она во вкладке «Соцсети»', 409);
+  // One publication per cell: a failed one is retried or taken back first, not left behind
+  if (cell.pending?.status === 'failed') throw new PlanError('Прошлая публикация не удалась: повторите или отмените её', 409);
+  if (cell.pending) throw new PlanError('Публикация уже в очереди', 409);
   const row = db.prepare('SELECT draft FROM plan_cells WHERE item_id = ? AND channel = ?').get(id, channel) as { draft: string | null } | undefined;
   if (!row?.draft) throw new PlanError('Нет материалов для публикации');
   const draft = JSON.parse(row.draft) as StoredDraft;
