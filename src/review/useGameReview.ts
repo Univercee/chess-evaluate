@@ -11,6 +11,7 @@ import {
   winPercent,
 } from './classify';
 import { cacheKeyFor, getCachedReview, setCachedReview } from './reviewCache';
+import { deviceInfo, reviewWorkerCount } from './workers';
 
 export interface GameReview {
   /** Classification per game move (index = ply - 1); null until evaluated */
@@ -39,6 +40,8 @@ const MULTI_PV = 3;
  * Stockfish 19 Lite, about 1-7 s with the legacy 2018 build.
  */
 const GO_COMMAND = 'go nodes 300000';
+/** Progress re-renders at most this often while several workers finish positions */
+const PUBLISH_MS = 120;
 
 /**
  * The UCI position of a game's ply: from the start with the moves played, not as a bare FEN, so the
@@ -57,8 +60,9 @@ export function hasCachedReview(moves: string[], engineUrl: string, startFen?: s
 }
 
 /**
- * Classify every move of a game with a dedicated engine worker, separate from the live analysis.
- * Results arrive progressively; the review restarts whenever `moves` or the engine changes.
+ * Classify every move of a game with dedicated engine workers (several at once, see
+ * reviewWorkerCount), separate from the live analysis. Results arrive progressively; the review
+ * restarts whenever `moves` or the engine changes.
  */
 export function useGameReview(moves: string[] | null, engineUrl: string, startFen?: string): GameReview {
   const [review, setReview] = useState<GameReview>(EMPTY);
@@ -120,18 +124,18 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
       setReview(current);
     };
 
-    // Classify the moves that led to and from a newly evaluated position. Positions are evaluated
-    // in order, so the previous move is already classified (needed for miss detection).
-    const classifyAround = (index: number) => {
-      for (const ply of [index, index + 1]) {
-        const before = evals[ply - 1];
-        const after = evals[ply];
-        if (ply < 1 || ply > moves.length || !before || !after) continue;
+    // Classify moves in game order as soon as both of their positions are evaluated: the workers
+    // finish positions out of order, and a move's class needs the previous move's (miss detection)
+    let nextPly = 1;
+    const classifyReady = () => {
+      while (nextPly <= moves.length && evals[nextPly - 1] && evals[nextPly]) {
+        const ply = nextPly++;
+        const before = evals[ply - 1]!;
         const context = {
           fenBefore: fens[ply - 1],
           playedUci: history[ply - 1].uci,
           before,
-          after,
+          after: evals[ply]!,
           previousMove: history[ply - 2],
           previousClass: classes[ply - 2],
           drawnAfter: drawn[ply],
@@ -144,23 +148,25 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     };
 
     let cancelled = false;
-    let worker: Worker;
-    try {
-      worker = new Worker(engineUrl);
-    } catch {
-      publish({ isRunning: false, error: true });
-      return;
-    }
+    const workers: Worker[] = [];
+    const stopAll = () => {
+      cancelled = true;
+      if (publishTimer !== undefined) clearTimeout(publishTimer);
+      for (const worker of workers) worker.terminate();
+    };
 
-    let index = 0;
-    // Latest line per multipv of the search in progress, and the last complete batch
-    let pending: EngineLine[] = [];
-    let pendingDepth = 0;
-    let complete: EngineLine[] = [];
-    // Lines to expect per batch: fewer when the position has fewer legal moves
-    let expectedLines = MULTI_PV;
+    // Several workers finish positions in quick succession: re-render at most every PUBLISH_MS
+    let done = 0;
+    let publishTimer: ReturnType<typeof setTimeout> | undefined;
+    const publishProgress = () => {
+      if (publishTimer !== undefined) return;
+      publishTimer = setTimeout(() => {
+        publishTimer = undefined;
+        if (!cancelled) publish({ evaluated: done });
+      }, PUBLISH_MS);
+    };
 
-    const finishPosition = (evaluation: PositionEval) => {
+    const finishPosition = (index: number, evaluation: PositionEval) => {
       evals[index] = evaluation;
       const top = evaluation.lines[0];
       if (top) {
@@ -168,79 +174,117 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
         const win = winPercent(top.score);
         whiteWin[index] = fens[index].split(' ')[1] === 'w' ? win : 100 - win;
       }
-      classifyAround(index);
-      index++;
-      publish({ evaluated: index });
-      if (index < total) {
-        startPosition();
-      } else {
-        publish({ isRunning: false });
-        setCachedReview(cacheKey, current);
-        worker.terminate();
-      }
-    };
-
-    const startPosition = () => {
-      if (cancelled) return;
-      // The game's final position, drawn by rule, is a draw (an earlier one only if no one claimed it)
-      const terminal = terminalEval(fens[index], index === total - 1 && drawn[index]);
-      if (terminal) {
-        finishPosition(terminal);
+      classifyReady();
+      done++;
+      if (done < total) {
+        publishProgress();
         return;
       }
-      pending = [];
-      pendingDepth = 0;
-      complete = [];
-      expectedLines = Math.min(MULTI_PV, new Chess(fens[index]).moves().length);
-      worker.postMessage('ucinewgame');
-      worker.postMessage(positionCommand(startFen, history.slice(0, index).map((move) => move.uci)));
-      worker.postMessage(GO_COMMAND);
+      stopAll();
+      publish({ evaluated: done, isRunning: false });
+      setCachedReview(cacheKey, current);
     };
 
-    worker.onmessage = (e) => {
-      if (cancelled) return;
-      const line = String(e.data);
-
-      if (line === 'readyok') {
-        startPosition();
-        return;
+    // The next position no worker has taken yet; positions without a search (mate, stalemate, the
+    // game's final position drawn by rule) are scored on the spot
+    let nextIndex = 0;
+    const takePosition = (): number | undefined => {
+      while (nextIndex < total) {
+        const index = nextIndex++;
+        const terminal = terminalEval(fens[index], index === total - 1 && drawn[index]);
+        if (!terminal) return index;
+        finishPosition(index, terminal);
+        if (cancelled) return undefined;
       }
+      return undefined;
+    };
 
-      if (line.startsWith('info') && line.includes(' pv ')) {
-        const depth = Number(line.match(/ depth (\d+)/)?.[1]);
-        const multipv = Number(line.match(/ multipv (\d+)/)?.[1] ?? 1);
-        const score = line.match(/ score (cp|mate) (-?\d+)/);
-        const pv = line.split(' pv ')[1]?.trim().split(' ') ?? [];
-        // "mate 0" with a pv is a placeholder for a line not searched yet
-        if (!score || (score[1] === 'mate' && score[2] === '0')) return;
+    const runWorker = (worker: Worker) => {
+      let index = -1;
+      // Latest line per multipv of the search in progress, and the last complete batch
+      let pending: EngineLine[] = [];
+      let pendingDepth = 0;
+      let complete: EngineLine[] = [];
+      // Lines to expect per batch: fewer when the position has fewer legal moves
+      let expectedLines = MULTI_PV;
 
-        if (depth !== pendingDepth) {
-          pending = [];
-          pendingDepth = depth;
+      const startPosition = () => {
+        if (cancelled) return;
+        const next = takePosition();
+        if (next === undefined) {
+          // Nothing left for this one; the others finish their positions
+          if (!cancelled) worker.terminate();
+          return;
         }
-        pending[multipv - 1] = { score: { type: score[1] as 'cp' | 'mate', value: Number(score[2]) }, pv };
-        // Keep the last batch that has every line: a batch cut by the node limit mixes depths
-        if (pending.filter(Boolean).length === expectedLines) complete = pending.filter(Boolean);
-        return;
+        index = next;
+        pending = [];
+        pendingDepth = 0;
+        complete = [];
+        expectedLines = Math.min(MULTI_PV, new Chess(fens[index]).moves().length);
+        worker.postMessage('ucinewgame');
+        worker.postMessage(positionCommand(startFen, history.slice(0, index).map((move) => move.uci)));
+        worker.postMessage(GO_COMMAND);
+      };
+
+      worker.onmessage = (e) => {
+        if (cancelled) return;
+        const line = String(e.data);
+
+        if (line === 'readyok') {
+          startPosition();
+          return;
+        }
+
+        if (line.startsWith('info') && line.includes(' pv ')) {
+          const depth = Number(line.match(/ depth (\d+)/)?.[1]);
+          const multipv = Number(line.match(/ multipv (\d+)/)?.[1] ?? 1);
+          const score = line.match(/ score (cp|mate) (-?\d+)/);
+          const pv = line.split(' pv ')[1]?.trim().split(' ') ?? [];
+          // "mate 0" with a pv is a placeholder for a line not searched yet
+          if (!score || (score[1] === 'mate' && score[2] === '0')) return;
+
+          if (depth !== pendingDepth) {
+            pending = [];
+            pendingDepth = depth;
+          }
+          pending[multipv - 1] = { score: { type: score[1] as 'cp' | 'mate', value: Number(score[2]) }, pv };
+          // Keep the last batch that has every line: a batch cut by the node limit mixes depths
+          if (pending.filter(Boolean).length === expectedLines) complete = pending.filter(Boolean);
+          return;
+        }
+
+        if (line.startsWith('bestmove') && index >= 0) {
+          finishPosition(index, { lines: complete.length ? complete : pending.filter(Boolean) });
+          startPosition();
+        }
+      };
+
+      worker.onerror = () => {
+        if (cancelled) return;
+        stopAll();
+        publish({ isRunning: false, error: true });
+      };
+
+      worker.postMessage('uci');
+      worker.postMessage(`setoption name MultiPV value ${MULTI_PV}`);
+      worker.postMessage('isready');
+    };
+
+    const count = reviewWorkerCount(total, deviceInfo());
+    for (let i = 0; i < count; i++) {
+      try {
+        workers.push(new Worker(engineUrl));
+      } catch {
+        break;
       }
+    }
+    if (workers.length === 0) {
+      publish({ isRunning: false, error: true });
+      return;
+    }
+    workers.forEach(runWorker);
 
-      if (line.startsWith('bestmove')) {
-        finishPosition({ lines: complete.length ? complete : pending.filter(Boolean) });
-      }
-    };
-
-    worker.onerror = () => {
-      if (!cancelled) publish({ isRunning: false, error: true });
-    };
-
-    worker.postMessage('uci');
-    worker.postMessage(`setoption name MultiPV value ${MULTI_PV}`);
-    worker.postMessage('isready');
-
-    return () => {
-      cancelled = true;
-      worker.terminate();
-    };
+    return stopAll;
   }, [moves, engineUrl, startFen]);
 
   return review;
