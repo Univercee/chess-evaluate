@@ -31,6 +31,7 @@ jobs:
     outputs:
       site: ${{ steps.diff.outputs.site }}
       admin: ${{ steps.diff.outputs.admin }}
+      tests: ${{ steps.diff.outputs.tests }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" != push ]; then
-            printf 'site=true\nadmin=false\n' >> "$GITHUB_OUTPUT"
+            printf 'site=true\nadmin=false\ntests=false\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           site=false
@@ -67,14 +68,30 @@ jobs:
               *) site=true ;;
             esac
           done <<< "${files:-}"
-          echo "site=$site admin=$admin"
-          printf 'site=%s\nadmin=%s\n' "$site" "$admin" >> "$GITHUB_OUTPUT"
+          # A release (release-please's pull request merged) changes only the version in the package files,
+          # the changelog and the manifest: the code was tested when it came in, so no tests, and only the
+          # site is deployed (its footer shows the version; the admin server doesn't use it). Any other
+          # change in the same push makes it an ordinary one.
+          versions='package.json package-lock.json server/package.json server/package-lock.json'
+          if [ -n "${files:-}" ] \
+            && ! grep -qvxE 'package\.json|package-lock\.json|server/package\.json|server/package-lock\.json|CHANGELOG\.md|\.release-please-manifest\.json' <<< "$files" \
+            && ! git diff -U0 "$BEFORE" "$GITHUB_SHA" -- $versions | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -qvE '^[+-][[:space:]]*"version": '; then
+            echo "A release: the site only, without tests"
+            admin=false
+            tests=false
+          elif [ "$site" = true ] || [ "$admin" = true ]; then
+            tests=true
+          else
+            tests=false
+          fi
+          echo "site=$site admin=$admin tests=$tests"
+          printf 'site=%s\nadmin=%s\ntests=%s\n' "$site" "$admin" "$tests" >> "$GITHUB_OUTPUT"
 
-  # Tests gate the deploys on pushes. A manual run or "Publish" in the admin panel skips them: that code
-  # was already tested when it was pushed, and publishing SEO changes stays quick
+  # Tests gate the deploys on pushes. A manual run, "Publish" in the admin panel and a release skip them:
+  # that code was already tested when it was pushed, and publishing SEO changes stays quick
   tests:
     needs: changes
-    if: github.event_name == 'push' && (needs.changes.outputs.site == 'true' || needs.changes.outputs.admin == 'true')
+    if: needs.changes.outputs.tests == 'true'
     uses: ./.github/workflows/tests.yml
 
   admin:
