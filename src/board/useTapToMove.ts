@@ -1,6 +1,6 @@
-import { CSSProperties, useEffect, useMemo, useState } from 'react';
+import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
-import { captureTargets, nextTap, tapTargets } from './tapMove';
+import { canDragPiece, captureTargets, nextTap, tapTargets } from './tapMove';
 
 /** The selected piece's square, and its targets: a dot, or a ring around a piece it can take */
 // Images (not colors), so they stack over the move's tint (mergeSquareStyles)
@@ -13,15 +13,27 @@ const CAPTURE: CSSProperties = {
 /**
  * Two-tap moves for a board, by finger or mouse (dragging keeps working), and the marks on the squares
  * the selected or dragged piece can move to. Pass the shown position, whether moving is allowed now,
- * and the board's move handler (the same as onPieceDrop: returns whether the move was made). Give the
- * Chessboard `onSquareClick`, `onPieceDragBegin` and `onPieceDragEnd`, and merge `squareStyles` into
- * its customSquareStyles (mergeSquareStyles). The selection clears whenever the position changes (a
- * move, navigation), a drag ends, or moving stops being allowed.
+ * and the board's move handler (returns whether the move was made). Give the Chessboard `onSquareClick`,
+ * `onPieceDragBegin`, `onPieceDragEnd` and `isDraggablePiece`, let its onPieceDrop call `onPieceDrop`
+ * (it calls the move handler), and merge `squareStyles` into its customSquareStyles (mergeSquareStyles).
+ * The selection clears whenever the position changes (a move, navigation), a piece is dropped on
+ * another square, or moving stops being allowed.
+ *
+ * On touch screens react-chessboard's touch backend turns the slightest drift of the finger into a
+ * drag (iOS Safari reports every pixel), and that drag cancels the tap's click. So a drag dropped back
+ * on its own square (the board calls no onPieceDrop then) counts as a tap on the piece: it stays selected, or is
+ * deselected if it was already; and only the side to move's pieces can be dragged, so tapping an
+ * opponent's piece to take it is never swallowed.
  */
 export function useTapToMove(fen: string, active: boolean, onMove: (from: string, to: string) => boolean) {
-  const [selected, setSelected] = useState<Square | null>(null);
+  // Kept with its position: after a move the old selection is gone in the same render
+  const [selection, setSelection] = useState<{ fen: string; square: Square } | null>(null);
+  const selected = active && selection?.fen === fen ? selection.square : null;
+  const select = (square: Square | null) => setSelection(square ? { fen, square } : null);
+  // The dragged piece's square, what was selected before the drag, and whether it was dropped elsewhere
+  const drag = useRef<{ square: Square; before: Square | null; dropped: boolean } | null>(null);
 
-  useEffect(() => setSelected(null), [fen, active]);
+  useEffect(() => setSelection(null), [active]);
 
   const squareStyles = useMemo(() => {
     if (!active || !selected) return {};
@@ -35,17 +47,34 @@ export function useTapToMove(fen: string, active: boolean, onMove: (from: string
   const onSquareClick = (square: Square) => {
     if (!active) return;
     const { selected: next, move } = nextTap(fen, selected, square);
-    if (move && !onMove(move.from, move.to)) return setSelected(null);
-    setSelected(next);
+    if (move && !onMove(move.from, move.to)) return select(null);
+    select(next);
   };
 
   // A dragged piece shows its targets too
   const onPieceDragBegin = (_piece: string, square: Square) => {
-    if (active) setSelected(tapTargets(fen, square).length > 0 ? square : null);
+    if (!active) return;
+    drag.current = { square, before: selected, dropped: false };
+    select(tapTargets(fen, square).length > 0 ? square : null);
   };
-  const onPieceDragEnd = () => setSelected(null);
+  const onPieceDrop = (from: string, to: string) => {
+    if (drag.current) drag.current.dropped = true;
+    return onMove(from, to);
+  };
+  // Dropped back on its square: as a tap on the piece would end
+  const onPieceDragEnd = () => {
+    const dragged = drag.current;
+    drag.current = null;
+    select(dragged && !dragged.dropped ? nextTap(fen, dragged.before, dragged.square).selected : null);
+  };
 
-  return { onSquareClick, onPieceDragBegin, onPieceDragEnd, squareStyles };
+  // A new function with the position, so the board re-reads it
+  const isDraggablePiece = useCallback(
+    ({ piece }: { piece: string }) => active && canDragPiece(fen, piece),
+    [active, fen]
+  );
+
+  return { onSquareClick, onPieceDrop, onPieceDragBegin, onPieceDragEnd, isDraggablePiece, squareStyles };
 }
 
 /**

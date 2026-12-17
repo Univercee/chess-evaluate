@@ -52,6 +52,8 @@ const BOARD_STYLE = {
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
   background: QUAKE_BOARD_BACKGROUND,
+  // Two quick taps on nearby squares (a move in two taps) aren't a double-tap zoom on iOS
+  touchAction: 'manipulation',
 };
 
 /** Navigation state that opens a game on the analysis screen (sent by the profile and Play screens) */
@@ -339,7 +341,7 @@ function App({ hidden = false }: AppProps) {
   // rendering 64 squares each time dropped frames of the effects on phones. So its handlers are
   // stable, and the arrows are drawn apart (BoardArrows).
   const onPieceDrop = useStableCallback((from: string, to: string) => {
-    dropped.current = makeVariationMove(from, to);
+    dropped.current = tapMove.onPieceDrop(from, to);
     return dropped.current;
   });
   const onSquareClick = useStableCallback((square: Square) => tapMove.onSquareClick(square));
@@ -362,6 +364,7 @@ function App({ hidden = false }: AppProps) {
         onSquareClick={onSquareClick}
         onPieceDragBegin={onPieceDragBegin}
         onPieceDragEnd={onPieceDragEnd}
+        isDraggablePiece={tapMove.isDraggablePiece}
         // Nothing to move until a game is imported (playing is on the Play screen)
         arePiecesDraggable={hasGame && !moveFx.leading}
         customSquareStyles={squareStyles}
@@ -371,7 +374,7 @@ function App({ hidden = false }: AppProps) {
         customBoardStyle={BOARD_STYLE}
       />
     ),
-    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd]
+    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
   );
 
   const board = (

@@ -17,17 +17,18 @@ import { StockfishScore } from '../hooks/useStockfish';
  * - Brilliant, blunder and miss follow Chess.com's published descriptions:
  *   - brilliant = a sound sacrifice of a piece or the exchange: after the move the opponent can win
  *     a piece or the exchange (whether or not taking is good for them), and the move loses at most
- *     3.5 win-% points. In the endgame it must be the only strong move, and when the mover is
- *     already well ahead in material it must not lower the evaluation;
+ *     3.5 win-% points; a piece the opponent could already win before their previous move isn't
+ *     sacrificed again (a capture taken back a move late, an offer not taken). In the endgame it
+ *     must be the only strong move, and when the mover is already well ahead in material it must
+ *     not lower the evaluation;
  *   - blunder = a loss of 15+ win-% points that gives up the mover's own material (compared with
  *     the best line: a piece lost whatever is played isn't given up by this move, a piece the
  *     opponent just took and can be taken back is), allows mate, or lets a winning position (70%+)
- *     be drawn by rule (stalemate, repetition, insufficient material, 50 moves); or any loss of
- *     24+; a loss of 15–24 without any of these is a mistake (our own rules: Lichess calls any 15+
- *     loss a blunder);
- *   - miss = after the opponent's blunder, not punishing it: the best line won material or mated
- *     and the played move didn't, or it lost 24+ points without giving up material; it lost 5+
- *     win-% points and isn't a blunder by material or mate.
+ *     be drawn by rule (stalemate, repetition, insufficient material, 50 moves); a loss of 15+
+ *     without any of these, however big, is a mistake (our own rules, closer to Chess.com than
+ *     Lichess, which calls any 15+ loss a blunder);
+ *   - miss = a loss of 5+ win-% points right after the opponent's mistake, blunder or miss (the
+ *     chance it gave was let go), unless the move is a blunder itself.
  */
 
 export type MoveClass =
@@ -90,8 +91,8 @@ function playUci(chess: Chess, uci: string) {
 /** Material (in pawns) that counts as won, lost or sacrificed: at least the exchange */
 const MATERIAL_THRESHOLD = 2;
 
-/** A loss (win-%) that is a blunder by itself, without giving up material or allowing mate */
-const BLUNDER_LOSS_ANY = 24;
+/** The opponent's errors after which a move losing 5+ win-% is a miss rather than an inaccuracy or mistake */
+const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
 /** Win-% at which a position counts as winning: letting it be drawn by rule is a blunder */
 const WINNING = 70;
 /** How far to follow a line when looking for material won or lost */
@@ -142,13 +143,34 @@ function exchangeOutcome(chess: Chess, first: { san: string; to: string }, side:
 }
 
 /**
+ * The most the side to move in `chess` can win (material and pieces only, from `mover`'s balance) by
+ * an exchange on `square`, or nothing when no exchange there pays. `chess` is left unchanged.
+ */
+function bestGainOn(chess: Chess, square: string, mover: Color): { total: number; pieces: number } {
+  const start = materialBalance(chess, mover);
+  const startPieces = materialBalance(chess, mover, false);
+  let best = { total: 0, pieces: 0 };
+  for (const capture of chess.moves({ verbose: true }).filter((m) => m.to === square && m.captured)) {
+    const outcome = exchangeOutcome(chess, capture, mover);
+    const gain = { total: start - outcome.total, pieces: startPieces - outcome.pieces };
+    if (gain.total > best.total || (gain.total === best.total && gain.pieces > best.pieces)) best = gain;
+  }
+  return best;
+}
+
+/**
  * Whether the move sacrifices a piece or the exchange, Chess.com style: afterwards the opponent can
  * capture a piece (knight, bishop, rook or queen) and come out of the exchange on that square ahead,
  * leaving the mover down in pieces by at least the exchange and down in material overall, compared
  * with before the move. Whether taking is actually good for the opponent doesn't matter; that the
  * move is sound is checked separately (its evaluation). Giving up only pawns doesn't count.
+ *
+ * A piece the opponent could already win as much on before their previous move (`previousFen`) is
+ * not given up by this move, however long it has been hanging: e.g. 7.Bxh6 Qh4+ 8.Ng3 (the bishop
+ * that took the knight on h6 is taken back a move late), or a piece offered earlier and still not
+ * taken. A piece the opponent's last move attacked, or one this move leaves less defended, is.
  */
-function isSacrifice(fenBefore: string, playedUci: string): boolean {
+function isSacrifice(fenBefore: string, playedUci: string, previousFen?: string): boolean {
   const chess = new Chess(fenBefore);
   const mover = chess.turn();
   const start = materialBalance(chess, mover);
@@ -158,12 +180,26 @@ function isSacrifice(fenBefore: string, playedUci: string): boolean {
   } catch {
     return false;
   }
+  let earlier: Chess | null = null;
+  try {
+    earlier = previousFen ? new Chess(previousFen) : null;
+  } catch {
+    earlier = null;
+  }
   const captures = chess
     .moves({ verbose: true })
     .filter((m) => m.captured && m.captured !== 'p' && m.captured !== 'k');
   return captures.some((capture) => {
     const outcome = exchangeOutcome(chess, capture, mover);
-    return startPieces - outcome.pieces >= MATERIAL_THRESHOLD && start - outcome.total >= 1;
+    const gain = { total: start - outcome.total, pieces: startPieces - outcome.pieces };
+    if (gain.pieces < MATERIAL_THRESHOLD || gain.total < 1) return false;
+    if (!earlier) return true;
+    // The same piece stood there when the opponent last moved: was it already theirs to win?
+    const now = chess.get(capture.to);
+    const before = earlier.get(capture.to);
+    if (!before || before.type !== now?.type || before.color !== now.color) return true;
+    const earlierGain = bestGainOn(earlier, capture.to, mover);
+    return earlierGain.total < gain.total || earlierGain.pieces < gain.pieces;
   });
 }
 
@@ -215,8 +251,6 @@ function isRecapture(previousMove: { to: string; captured?: string } | undefined
   return !!previousMove?.captured && playedUci.slice(2, 4) === previousMove.to;
 }
 
-/** The side to move has a forced mate */
-const isMateFor = (score: StockfishScore) => score.type === 'mate' && score.value > 0;
 /** The side to move gets mated (mate 0: already checkmated) */
 const isMateAgainst = (score: StockfishScore) => score.type === 'mate' && score.value <= 0;
 /** The same score from the other side's perspective */
@@ -233,6 +267,11 @@ export interface MoveContext {
   after: PositionEval;
   /** The opponent's previous move, for recapture detection */
   previousMove?: { to: string; captured?: string };
+  /**
+   * Position before the opponent's previous move (the opponent to move), for sacrifices: a piece they
+   * could already win there isn't sacrificed by this move
+   */
+  previousFen?: string;
   /** Classification of the opponent's previous move, for miss detection */
   previousClass?: MoveClass | null;
   /** The position after the move is drawn by rule (stalemate, threefold, insufficient material, 50 moves) */
@@ -260,7 +299,7 @@ export function isForcedMove(fenBefore: string): boolean {
 }
 
 export function classifyMove(ctx: MoveContext): MoveClass | null {
-  const { fenBefore, playedUci, before, after, previousMove, previousClass, drawnAfter } = ctx;
+  const { fenBefore, playedUci, before, after, previousMove, previousFen, previousClass, drawnAfter } = ctx;
   if (isForcedMove(fenBefore)) return 'forced';
   const winLoss = moveWinLoss(ctx);
   if (!winLoss) return null;
@@ -280,7 +319,7 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
     // already well ahead in material, it must not lower the evaluation at all
     const stageAllows = isEndgame(position) ? isOnlyStrong : true;
     const materialAllows = materialBalance(position, mover) <= MATERIAL_THRESHOLD || loss <= 1e-9;
-    if (loss <= BRILLIANT_MAX_LOSS && stageAllows && materialAllows && isSacrifice(fenBefore, playedUci)) {
+    if (loss <= BRILLIANT_MAX_LOSS && stageAllows && materialAllows && isSacrifice(fenBefore, playedUci, previousFen)) {
       return 'brilliant';
     }
     // Only move: keeps the evaluation (as best/excellent) while every alternative is much worse
@@ -298,8 +337,6 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
   const startMaterial = materialBalance(position, mover);
   const bestMaterial = settledMaterial(fenBefore, bestLine.pv);
   const playedMaterial = settledMaterial(fenBefore, playedPv);
-  // Worse off in material than with the best line
-  const losesMaterial = bestMaterial - playedMaterial >= MATERIAL_THRESHOLD;
 
   // The mover's own material, what the move shouldn't give up: the material now, counting back a
   // piece the opponent just took (it can be taken back), but no more than the best line keeps (a piece
@@ -309,21 +346,14 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
   const givesUpMaterial = ownMaterial - playedMaterial >= MATERIAL_THRESHOLD;
 
   // Blunder: a big loss that gives up own material, allows a mate that wasn't coming anyway, or lets
-  // a winning position be drawn by rule. A big loss without any of these is only a mistake
+  // a winning position be drawn by rule. A big loss without any of these, however big (a position
+  // only getting worse), is a mistake, as on Chess.com
   const allowsMate = isMateAgainst(playedScore) && !isMateAgainst(bestLine.score);
   const allowsDraw = !!drawnAfter && winBefore >= WINNING;
   if (loss >= 15 && (givesUpMaterial || allowsMate || allowsDraw)) return 'blunder';
 
-  // Miss: the opponent's blunder offered mate or material, and this move didn't take it
-  const afterBlunder = previousClass === 'blunder';
-  if (afterBlunder) {
-    const missedMate = isMateFor(bestLine.score) && !isMateFor(playedScore);
-    const offeredMaterial = bestMaterial - startMaterial >= MATERIAL_THRESHOLD;
-    if (missedMate || (offeredMaterial && losesMaterial)) return 'miss';
-  }
-
-  // A huge drop is a blunder even without material, or a miss right after the opponent's blunder
-  if (loss >= BLUNDER_LOSS_ANY) return afterBlunder ? 'miss' : 'blunder';
+  // Miss: the opponent's error (a mistake, blunder or miss) gave a chance, and this move let it go
+  if (previousClass && CHANCE_GIVING.has(previousClass)) return 'miss';
 
   if (loss < 10) return 'inaccuracy';
   return 'mistake';

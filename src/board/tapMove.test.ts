@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureTargets, nextTap, tapTargets } from './tapMove';
+import { canDragPiece, captureTargets, nextTap, tapTargets } from './tapMove';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // White to move: e4 pawn can take d5, the queen on h5 can take f7
@@ -52,5 +52,14 @@ describe('mergeSquareStyles', () => {
       e2: { background: '#4fb35a80' },
       d5: { background: 'radial-gradient(y)' },
     });
+  });
+});
+
+describe('canDragPiece', () => {
+  it("only the side to move's pieces", () => {
+    expect(canDragPiece(START, 'wN')).toBe(true);
+    expect(canDragPiece(START, 'bP')).toBe(false);
+    expect(canDragPiece(CAPTURES.replace(' w ', ' b '), 'bP')).toBe(true);
+    expect(canDragPiece(CAPTURES.replace(' w ', ' b '), 'wQ')).toBe(false);
   });
 });

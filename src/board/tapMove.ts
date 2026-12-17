@@ -39,6 +39,15 @@ export function captureTargets(fen: string, from: Square, targets: Square[]): Se
   return new Set(targets.filter((t) => captures.includes(t)));
 }
 
+/**
+ * Whether a piece (`wN`, `bP`) may be dragged in this position: only the side to move's. The board's
+ * touch backend starts a drag on the slightest move of the finger, and a drag swallows the tap's
+ * click: an opponent's piece that could be dragged made tapping it to take it fail.
+ */
+export function canDragPiece(fen: string, piece: string): boolean {
+  return piece[0] === fen.split(' ')[1];
+}
+
 export function nextTap(fen: string, selected: Square | null, square: Square): TapResult {
   if (selected && selected !== square && tapTargets(fen, selected).includes(square)) {
     return { selected: null, move: { from: selected, to: square } };
