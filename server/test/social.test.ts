@@ -515,4 +515,33 @@ describe('social: profiles and statistics', () => {
       await close();
     }
   });
+
+  it('cards: every published post counts, in batches, and failing views or likes keep the followers', async () => {
+    let refuse = false;
+    const fake = fakeFetch((url, init) => {
+      if (url.startsWith(`${TIKTOK}/user/info/`)) return { body: { data: { user: { open_id: 'open1', follower_count: 70, likes_count: 900 } }, error: { code: 'ok' } } };
+      if (url.startsWith(`${TIKTOK}/video/query/`)) {
+        if (refuse) return { body: { error: { code: 'scope_not_authorized', message: 'no' } }, status: 401 };
+        const ids = (JSON.parse(String(init.body)) as { filters: { video_ids: string[] } }).filters.video_ids;
+        return { body: { data: { videos: ids.map((id) => ({ id, view_count: 10 })) }, error: { code: 'ok' } } };
+      }
+      return { status: 404 };
+    });
+    const { app, cookie, db, close } = await setup(fake, ['tiktok']);
+    try {
+      const insert = db.prepare("INSERT INTO social_posts (kind, title, text, options, publish_at, targets, created_at) VALUES ('short', '', '', '{}', ?, ?, ?)");
+      for (let i = 0; i < 25; i++) insert.run(i, JSON.stringify({ tiktok: { status: 'published', externalId: `v${i}`, at: i } }), i);
+      const today = new Date().toISOString().slice(0, 10);
+      const history = (await app.inject({ method: 'GET', url: '/api/admin/social/history', headers: { cookie } })).json();
+      expect(history.tiktok.byDay).toEqual([{ date: today, followers: 70, views: 250, likes: 900 }]);
+      expect(fake.calls.filter((c) => c.url.startsWith(`${TIKTOK}/video/query/`))).toHaveLength(2);
+
+      refuse = true;
+      db.prepare('DELETE FROM social_snapshots').run();
+      const again = (await app.inject({ method: 'GET', url: '/api/admin/social/history', headers: { cookie } })).json();
+      expect(again.tiktok).toEqual({ byDay: [{ date: today, followers: 70, views: null, likes: 900 }] });
+    } finally {
+      await close();
+    }
+  });
 });

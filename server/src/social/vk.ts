@@ -1,7 +1,7 @@
 import type { Account } from './accounts.js';
 import type { Adapter, LinkedAccount, PublishContext, PublishResult } from './adapter.js';
 import { withTitle } from './adapter.js';
-import { isVideo, ReconnectError, SocialError, StoredFile, TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './common.js';
+import { batches, isVideo, ReconnectError, SocialError, StoredFile, TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './common.js';
 import { fileBlob } from './media.js';
 import { formData, request } from './http.js';
 
@@ -227,10 +227,12 @@ interface VkWallPost {
 
 /** Views, likes and comments of the community's posts by id (the content plan's cells) */
 export async function vkPostStats(community: VkCommunity, ids: string[]): Promise<{ id: string; views: number; likes: number; comments: number }[]> {
-  if (!ids.length) return [];
-  const posts = ids.slice(0, 100).map((id) => `-${community.groupId}_${id}`).join(',');
-  // 5.186+ answers { items }, older versions a plain list
-  const answer = await call<{ items: VkWallPost[] } | VkWallPost[]>(community, 'wall.getById', { posts });
-  const items = Array.isArray(answer) ? answer : answer.items;
+  // 100 posts per request; 5.186+ answers { items }, older versions a plain list
+  const pages = await Promise.all(
+    batches(ids, 100).map((page) =>
+      call<{ items: VkWallPost[] } | VkWallPost[]>(community, 'wall.getById', { posts: page.map((id) => `-${community.groupId}_${id}`).join(',') })
+    )
+  );
+  const items = pages.flatMap((answer) => (Array.isArray(answer) ? answer : answer.items));
   return items.map((post) => ({ id: String(post.id), views: post.views?.count ?? 0, likes: post.likes?.count ?? 0, comments: post.comments?.count ?? 0 }));
 }

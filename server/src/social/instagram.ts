@@ -153,8 +153,9 @@ export interface InstagramMediaStats {
 }
 
 export async function instagramMediaStats(token: string, ids: string[]): Promise<InstagramMediaStats[]> {
+  // One request per post; a post deleted on Instagram is skipped
   const results = await Promise.all(
-    ids.slice(0, 25).map((id) =>
+    ids.map((id) =>
       graph<{ id: string; like_count?: number; comments_count?: number }>(`/${id}`, { fields: 'like_count,comments_count', access_token: token }).catch(() => null)
     )
   );

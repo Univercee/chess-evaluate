@@ -341,8 +341,8 @@ async function run(db: Db, settings: SocialSettings, now: number): Promise<numbe
 }
 
 /** Ids of what was published to a network, newest first (for its statistics) */
-export function publishedIds(db: Db, network: Network, limit = 20): { id: string; postId: number; title: string; text: string; url: string | null; at: number }[] {
-  const rows = db.prepare(`SELECT * FROM social_posts WHERE targets LIKE '%"published"%' ORDER BY publish_at DESC LIMIT 200`).all() as Row[];
+export function publishedIds(db: Db, network: Network, limit = Infinity): { id: string; postId: number; title: string; text: string; url: string | null; at: number }[] {
+  const rows = db.prepare(`SELECT * FROM social_posts WHERE targets LIKE '%"published"%' ORDER BY publish_at DESC`).all() as Row[];
   const result = [];
   for (const row of rows) {
     const target = (JSON.parse(row.targets) as Post['targets'])[network];

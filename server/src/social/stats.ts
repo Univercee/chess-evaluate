@@ -60,33 +60,38 @@ export function cache(db: Db, key: string, value: { fetchedAt: number }) {
 
 const sum = (values: (number | null | undefined)[]) => values.reduce<number>((total, v) => total + (v ?? 0), 0);
 
+/** Views and likes are extras: one the network refuses (a community key, a missing scope) is left out */
+const optional = <T>(promise: Promise<T>): Promise<T | null> => promise.catch(() => null);
+
 /**
  * A network's numbers now: followers, and views and likes as account totals where the network gives
- * them (YouTube's views, TikTok's likes), else summed over the posts published from the panel
+ * them (YouTube's views, TikTok's likes), else summed over every post published from the panel.
+ * Only the followers must come: views or likes that fail are null for the day.
  */
 export async function accountNumbers(db: Db, settings: SocialSettings, network: Network): Promise<Snapshot> {
   const account = await freshAccount(db, settings, network);
   const token = account.tokens.access;
-  const ours = publishedIds(db, network, 50).map((p) => p.id);
+  const ours = publishedIds(db, network).map((p) => p.id);
+  const total = (posts: { views?: number | null; likes?: number | null }[] | null, key: 'views' | 'likes') => (posts ? sum(posts.map((p) => p[key])) : null);
   switch (network) {
     case 'telegram':
       return { followers: await telegramMembers(telegramChannel(account)), views: null, likes: null };
     case 'vk': {
       const community = vkCommunity(account);
-      const [profile, posts] = await Promise.all([vkProfile(community), vkPostStats(community, ours)]);
-      return { followers: profile.members, views: sum(posts.map((p) => p.views)), likes: sum(posts.map((p) => p.likes)) };
+      const [profile, posts] = await Promise.all([vkProfile(community), optional(vkPostStats(community, ours))]);
+      return { followers: profile.members, views: total(posts, 'views'), likes: total(posts, 'likes') };
     }
     case 'youtube': {
-      const [channel, videos] = await Promise.all([youtubeChannel(token), youtubeVideoStats(token, ours)]);
-      return { followers: Number(channel.statistics?.subscriberCount ?? 0), views: Number(channel.statistics?.viewCount ?? 0), likes: sum(videos.map((v) => v.likes)) };
+      const [channel, videos] = await Promise.all([youtubeChannel(token), optional(youtubeVideoStats(token, ours))]);
+      return { followers: Number(channel.statistics?.subscriberCount ?? 0), views: Number(channel.statistics?.viewCount ?? 0), likes: total(videos, 'likes') };
     }
     case 'tiktok': {
-      const [user, videos] = await Promise.all([tiktokUser(token), tiktokVideoStats(token, ours)]);
-      return { followers: user.follower_count ?? 0, views: sum(videos.map((v) => v.views)), likes: user.likes_count ?? 0 };
+      const [user, videos] = await Promise.all([tiktokUser(token), optional(tiktokVideoStats(token, ours))]);
+      return { followers: user.follower_count ?? 0, views: total(videos, 'views'), likes: user.likes_count ?? 0 };
     }
     case 'instagram': {
-      const [profile, media] = await Promise.all([instagramProfile(token, account.accountId), instagramMediaStats(token, ours)]);
-      return { followers: profile.followers_count ?? 0, views: null, likes: sum(media.map((m) => m.likes)) };
+      const [profile, media] = await Promise.all([instagramProfile(token, account.accountId), optional(instagramMediaStats(token, ours))]);
+      return { followers: profile.followers_count ?? 0, views: null, likes: total(media, 'likes') };
     }
   }
 }
