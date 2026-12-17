@@ -8,7 +8,8 @@ import type { Post } from '../../src/social/posts';
 import type { SocialStatus } from '../../src/social/routes';
 import type { CreatorInfo } from '../../src/social/tiktok';
 import { api } from './api';
-import { canTake, FilePicker, inAnHour, MediaPreview, TikTokOptions, usable, videoWarnings } from './SocialPage';
+import { canTake, FilePicker, inAnHour, MediaPreview, TikTokOptions, usable, videoWarnings } from './publishing';
+import { button, ErrorBox, field, inline, message, primary } from './ui';
 
 /**
  * The content plan: one row per post (dev log, games, animations…), a column per channel. A cell's
@@ -62,23 +63,11 @@ const PENDING_LABELS: Record<string, string> = {
   failed: 'ошибка публикации',
 };
 
-const field = 'w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-md text-white outline-none focus:border-gray-500';
-const inline = field.replace('w-full ', '');
-const button = 'px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-sm';
-const primary = 'px-4 py-2 rounded-md bg-sky-700 hover:bg-sky-600 disabled:opacity-40 text-sm font-medium text-white';
-
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const formatDay = (date: string | null) => (date ? new Date(`${date}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : '—');
-/** Today in the plan's zone (src/plan.ts PLAN_TIME_ZONE) */
 function compact(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
   if (n >= 1000) return `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}K`;
   return String(n);
-}
-
-function ErrorBox({ text }: { text: string | null }) {
-  if (!text) return null;
-  return <div className="bg-red-900/30 border border-red-800 rounded-md p-3 text-sm text-red-200">{text}</div>;
 }
 
 function Dialog({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {

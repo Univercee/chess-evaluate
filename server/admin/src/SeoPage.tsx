@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import type { SeoSettings } from '../../src/seo';
 import type { DeployRun } from '../../src/github';
 import { api, ApiError, Me } from './api';
+import { field } from './ui';
 
 const PAGES = [
   { id: 'home', label: 'Главная', path: '' },
@@ -28,8 +29,6 @@ type LangId = (typeof LANGUAGES)[number]['id'];
 /** Lengths search engines show in full (as the server's TITLE_LIMIT / DESCRIPTION_LIMIT) */
 const TITLE_LIMIT = 60;
 const DESCRIPTION_LIMIT = 160;
-
-const field = 'w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-md text-white outline-none focus:border-gray-500';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
