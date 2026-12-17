@@ -20,15 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-
-      # The image build compiles the API but doesn't typecheck the admin panel, so check both first
-      - run: npm ci && npm run typecheck
-        working-directory: server
+      # No typecheck here: the tests before it (tests.yml) check the API and the admin panel
 
       # GHCR names must be lowercase; the commit tag lets a deploy be rolled back to any build
       - id: image

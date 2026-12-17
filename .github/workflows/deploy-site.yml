@@ -155,9 +155,8 @@ jobs:
           fi
           echo "Created .env with: $(cut -d= -f1 .env | paste -sd ', ')"
 
+      # No typecheck here: the tests before it (tests.yml) check the types
       - run: npm ci
-
-      - run: npm run typecheck
 
       # The site is served from the domain root; set the variable BASE_PATH (e.g. /chess/) to serve
       # it under a subpath instead
