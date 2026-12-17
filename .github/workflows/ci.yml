@@ -14,35 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  site:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      # No .env: the build works without SITE_URL and takes the SEO texts from seo.defaults.json
-      - run: npm run build
-
-  server:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-
-  # Unit tests (site, admin API) and E2E in the browser
+  # Typecheck, unit tests and E2E (which builds the site and the admin server)
   tests:
     uses: ./.github/workflows/tests.yml
