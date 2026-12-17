@@ -70,7 +70,6 @@ describe('social: status and linking', () => {
       let status = (await app.inject({ method: 'GET', url: '/api/admin/social/status', headers: { cookie } })).json();
       expect(status.networks.youtube).toMatchObject({ account: null, oauth: true, missing: 'ключи приложения в разделе «Ключи и прокси»' });
       expect(status.networks.telegram).toMatchObject({ account: null, oauth: false, missing: null });
-      expect(status.kinds.post).toEqual(['instagram', 'telegram', 'vk']);
 
       const badToken = await app.inject({ method: 'POST', url: '/api/admin/social/accounts/telegram', headers: { cookie }, payload: { token: 'nope', channel: '@checkblade' } });
       expect(badToken.statusCode).toBe(400);
@@ -128,7 +127,7 @@ describe("social: VK with the community's own key", () => {
         return { body: { error: { error_code: 27, error_msg: 'Group authorization failed: method is unavailable with group auth.' } } };
       }
       if (url === `${VK}/wall.post`) return vkOk({ post_id: 11, message: body.get('message') });
-      if (url === `${VK}/wall.get`) return vkOk({ items: [{ id: 11, date: 1, text: 'Пост', views: { count: 5 }, likes: { count: 1 } }] });
+      if (url === `${VK}/wall.getById`) return vkOk({ items: [{ id: 11, views: { count: 5 }, likes: { count: 1 } }] });
       return { status: 404 };
     });
     const { app, cookie, upload, post, posts, close } = await setup(fake, ['instagram']);
@@ -154,10 +153,9 @@ describe("social: VK with the community's own key", () => {
       expect(refused.statusCode).toBe(400);
       expect(refused.json().error).toContain('ключом сообщества');
 
-      const stats = (await app.inject({ method: 'GET', url: '/api/admin/social/stats/vk', headers: { cookie } })).json();
-      expect(stats).toMatchObject({ members: 17, limited: true, byDay: [] });
-      expect(stats.posts[0]).toMatchObject({ views: 5, likes: 1 });
-      expect(fake.calls.some((c) => c.url === `${VK}/stats.get`)).toBe(false);
+      // The card's numbers: members, and the views and likes of the post published from here
+      const history = (await app.inject({ method: 'GET', url: '/api/admin/social/history', headers: { cookie } })).json();
+      expect(history.vk.byDay).toEqual([{ date: new Date().toISOString().slice(0, 10), followers: 17, views: 5, likes: 1 }]);
 
       const profile = await app.inject({ method: 'PUT', url: '/api/admin/social/profile/vk', headers: { cookie }, payload: { title: 'X' } });
       expect(profile.statusCode).toBe(409);
@@ -215,6 +213,10 @@ describe('social: what each kind accepts', () => {
       expect(await error({ kind: 'post', text: 'x'.repeat(1100), networks: ['telegram'], mediaId: jpeg.id })).toContain('1024');
       expect(await error({ kind: 'post', networks: ['telegram'] })).toContain('Пустой пост');
       expect(await error({ kind: 'video', title: 'T', networks: ['youtube'], mediaId: video.id, coverId: video.id })).toContain('Обложка');
+      // A short's cover is Instagram Reels' only, in JPEG
+      expect(await error({ kind: 'short', networks: ['vk'], mediaId: video.id, coverId: jpeg.id })).toContain('только для Instagram Reels');
+      expect(await error({ kind: 'short', networks: ['instagram'], mediaId: video.id, coverId: png.id })).toContain('только JPEG');
+      expect(await error({ kind: 'post', text: 'hi', networks: ['telegram'], coverId: jpeg.id })).toContain('Обложка');
       // A video over the Bot API's 50 MB
       db.prepare('UPDATE social_media SET size = ? WHERE id = ?').run(60 * 1024 * 1024, video.id);
       expect(await error({ kind: 'video', title: 'T', networks: ['youtube', 'telegram'], mediaId: video.id })).toContain('50 МБ');
@@ -330,6 +332,38 @@ describe('social: publishing', () => {
       await publishDue(db, settings);
       [result] = await posts();
       expect(result.targets.tiktok).toMatchObject({ status: 'published', url: 'https://www.tiktok.com/@checkblade/video/7311', externalId: '7311' });
+    } finally {
+      await close();
+    }
+  });
+
+  it('a Reel gets its cover from a signed link; Telegram leaves a short without it', async () => {
+    const fake = fakeFetch((url, init) => {
+      if (url === `${IG}/1789/media` && init.method === 'POST') return { body: { id: 'c2' } };
+      if (url.startsWith(`${IG}/c2?`)) return { body: { status_code: 'FINISHED' } };
+      if (url === `${IG}/1789/media_publish`) return { body: { id: 'm2' } };
+      if (url.startsWith(`${IG}/m2?`)) return { body: { permalink: 'https://www.instagram.com/reel/r2/' } };
+      if (url === `${TG}/sendVideo`) return tgOk({ message_id: 8, chat: { username: 'checkblade' } });
+      return { status: 404 };
+    });
+    const { app, upload, post, posts, settings, db, close } = await setup(fake, ['instagram', 'telegram']);
+    try {
+      const video = (await upload('video/mp4', Buffer.from('mp4'), 'reel.mp4')).json();
+      const cover = (await upload('image/jpeg', Buffer.from('cover-bytes'), 'cover.jpg')).json();
+      expect((await post({ kind: 'short', title: 'Ход', mediaId: video.id, coverId: cover.id, networks: ['instagram', 'telegram'] })).statusCode).toBe(200);
+      await publishDue(db, settings);
+      const [result] = await posts();
+      expect(result.cover.id).toBe(cover.id);
+      expect(result.targets.instagram).toMatchObject({ status: 'published', url: 'https://www.instagram.com/reel/r2/' });
+
+      const created = new URLSearchParams(String(fake.calls.find((c) => c.url === `${IG}/1789/media`)!.init.body));
+      expect(created.get('media_type')).toBe('REELS');
+      const link = new URL(created.get('cover_url')!);
+      const served = await app.inject({ method: 'GET', url: `${link.pathname}${link.search}` });
+      expect(served.body).toBe('cover-bytes');
+
+      const sent = fake.calls.find((c) => c.url === `${TG}/sendVideo`)!.init.body as FormData;
+      expect(sent.get('cover')).toBeNull();
     } finally {
       await close();
     }
@@ -456,7 +490,7 @@ describe('social: profiles and statistics', () => {
     }
   });
 
-  it('shows YouTube totals and the numbers of the videos published from here', async () => {
+  it('YouTube cards: the channel’s views and the likes of the videos published from here', async () => {
     const fake = fakeFetch((url) => {
       if (url.startsWith(`${YT_UPLOAD}/videos`)) return { headers: { Location: 'https://upload.example/s3' } };
       if (url === 'https://upload.example/s3') return { body: { id: 'v9' } };
@@ -473,11 +507,38 @@ describe('social: profiles and statistics', () => {
       const video = (await upload('video/mp4', Buffer.alloc(10), 'v.mp4')).json();
       await post({ kind: 'video', title: 'Разбор', mediaId: video.id, networks: ['youtube'] });
       await publishDue(db, settings);
-      const stats = (await app.inject({ method: 'GET', url: '/api/admin/social/stats/youtube?days=30', headers: { cookie } })).json();
-      expect(stats.followers).toBe(15);
-      expect(stats.totals).toContainEqual({ label: 'Просмотры', value: 900 });
-      expect(stats.posts).toEqual([expect.objectContaining({ title: 'Разбор', views: 400, likes: 20, comments: 4, url: 'https://www.youtube.com/watch?v=v9' })]);
-      expect(stats.byDay).toEqual([{ date: new Date().toISOString().slice(0, 10), followers: 15 }]);
+      // The cards' history: YouTube's views are the channel's, its likes those of the videos published from here
+      const history = (await app.inject({ method: 'GET', url: '/api/admin/social/history?days=30', headers: { cookie } })).json();
+      expect(history).toEqual({ youtube: { byDay: [{ date: new Date().toISOString().slice(0, 10), followers: 15, views: 900, likes: 20 }] } });
+    } finally {
+      await close();
+    }
+  });
+
+  it('cards: every published post counts, in batches, and failing views or likes keep the followers', async () => {
+    let refuse = false;
+    const fake = fakeFetch((url, init) => {
+      if (url.startsWith(`${TIKTOK}/user/info/`)) return { body: { data: { user: { open_id: 'open1', follower_count: 70, likes_count: 900 } }, error: { code: 'ok' } } };
+      if (url.startsWith(`${TIKTOK}/video/query/`)) {
+        if (refuse) return { body: { error: { code: 'scope_not_authorized', message: 'no' } }, status: 401 };
+        const ids = (JSON.parse(String(init.body)) as { filters: { video_ids: string[] } }).filters.video_ids;
+        return { body: { data: { videos: ids.map((id) => ({ id, view_count: 10 })) }, error: { code: 'ok' } } };
+      }
+      return { status: 404 };
+    });
+    const { app, cookie, db, close } = await setup(fake, ['tiktok']);
+    try {
+      const insert = db.prepare("INSERT INTO social_posts (kind, title, text, options, publish_at, targets, created_at) VALUES ('short', '', '', '{}', ?, ?, ?)");
+      for (let i = 0; i < 25; i++) insert.run(i, JSON.stringify({ tiktok: { status: 'published', externalId: `v${i}`, at: i } }), i);
+      const today = new Date().toISOString().slice(0, 10);
+      const history = (await app.inject({ method: 'GET', url: '/api/admin/social/history', headers: { cookie } })).json();
+      expect(history.tiktok.byDay).toEqual([{ date: today, followers: 70, views: 250, likes: 900 }]);
+      expect(fake.calls.filter((c) => c.url.startsWith(`${TIKTOK}/video/query/`))).toHaveLength(2);
+
+      refuse = true;
+      db.prepare('DELETE FROM social_snapshots').run();
+      const again = (await app.inject({ method: 'GET', url: '/api/admin/social/history', headers: { cookie } })).json();
+      expect(again.tiktok).toEqual({ byDay: [{ date: today, followers: 70, views: null, likes: 900 }] });
     } finally {
       await close();
     }

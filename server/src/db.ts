@@ -74,6 +74,29 @@ export function openDb(dataDir: string): Db {
       json TEXT NOT NULL,
       PRIMARY KEY (network, day)
     );
+    -- The content plan (src/plan.ts): posts to come out, each with its channels. A cell row means the
+    -- post is planned there; publications made in the panel are linked by social_posts.plan_id
+    CREATE TABLE IF NOT EXISTS plan_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      rubric TEXT NOT NULL,
+      planned_date TEXT,
+      notes TEXT NOT NULL DEFAULT '',
+      cancelled INTEGER NOT NULL DEFAULT 0,
+      cancel_reason TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS plan_cells (
+      item_id INTEGER NOT NULL REFERENCES plan_items(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL,
+      planned_date TEXT,
+      published_at INTEGER,
+      url TEXT,
+      views INTEGER,
+      likes INTEGER,
+      comments INTEGER,
+      PRIMARY KEY (item_id, channel)
+    );
   `);
   // Databases created before these columns existed
   addColumns(db, 'social_media', { width: 'INTEGER', height: 'INTEGER', duration: 'REAL' });
@@ -82,7 +105,10 @@ export function openDb(dataDir: string): Db {
     title: "TEXT NOT NULL DEFAULT ''",
     cover_id: 'TEXT REFERENCES social_media(id)',
     options: "TEXT NOT NULL DEFAULT '{}'",
+    plan_id: 'INTEGER REFERENCES plan_items(id) ON DELETE SET NULL',
   });
+  // A cell's draft publication: its materials, kept until it is published from the plan
+  addColumns(db, 'plan_cells', { draft: 'TEXT' });
   return db;
 }
 

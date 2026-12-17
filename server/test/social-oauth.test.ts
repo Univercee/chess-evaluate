@@ -185,8 +185,9 @@ describe('social: linking accounts through OAuth', () => {
     const { app, db, cookie, settings, close } = await setup(fake);
     try {
       saveAccount(db, settings, { network: 'youtube', accountId: 'UC1', name: 'Checkblade', url: null, avatar: null, tokens: { access: 'yt-old', refresh: 'yt-refresh' }, expiresAt: Date.now() + 60_000, extra: {} });
-      const stats = await app.inject({ method: 'GET', url: '/api/admin/social/stats/youtube', headers: { cookie } });
-      expect(stats.statusCode).toBe(200);
+      // The cards' numbers are the first call of the day to YouTube
+      const history = await app.inject({ method: 'GET', url: '/api/admin/social/history', headers: { cookie } });
+      expect(history.json().youtube).toMatchObject({ byDay: [expect.objectContaining({ followers: 3 })] });
       const refresh = new URLSearchParams(String(fake.calls.find((c) => c.url === GOOGLE_TOKEN)!.init.body));
       expect(refresh.get('grant_type')).toBe('refresh_token');
       const channelCall = fake.calls.find((c) => c.url.startsWith('https://www.googleapis.com/youtube/v3/channels'))!;
@@ -195,10 +196,11 @@ describe('social: linking accounts through OAuth', () => {
 
       refusing = true;
       db.prepare('UPDATE social_accounts SET expires_at = ?').run(Date.now() + 60_000);
-      const refused = await app.inject({ method: 'GET', url: '/api/admin/social/stats/youtube?refresh=1', headers: { cookie } });
+      db.prepare('DELETE FROM social_snapshots').run();
+      const refused = await app.inject({ method: 'GET', url: '/api/admin/social/history', headers: { cookie } });
       // 401 would log the admin out of the panel
-      expect(refused.statusCode).toBe(409);
-      expect(refused.json().error).toContain('подключите аккаунт заново');
+      expect(refused.statusCode).toBe(200);
+      expect(refused.json().youtube.error).toContain('подключите аккаунт заново');
       const status = (await app.inject({ method: 'GET', url: '/api/admin/social/status', headers: { cookie } })).json();
       expect(status.networks.youtube.account.needsReconnect).toBe(true);
       // Nothing is scheduled to an account that must be relinked
@@ -217,10 +219,10 @@ describe('social: linking accounts through OAuth', () => {
     const { app, db, cookie, settings, close } = await setup(fake);
     try {
       saveAccount(db, settings, { network: 'instagram', accountId: '1784', name: 'checkblade', url: null, avatar: null, tokens: { access: 'revoked' }, expiresAt: null, extra: {} });
-      const stats = await app.inject({ method: 'GET', url: '/api/admin/social/stats/instagram?days=90', headers: { cookie } });
-      // The panel shows the login form on 401
-      expect(stats.statusCode).toBe(409);
-      expect(stats.json().error).toContain('Instagram: доступ отозван или истёк, подключите аккаунт заново');
+      const history = await app.inject({ method: 'GET', url: '/api/admin/social/history?days=90', headers: { cookie } });
+      // The panel shows the login form on 401: the card shows the network's error instead
+      expect(history.statusCode).toBe(200);
+      expect(history.json().instagram.error).toContain('Instagram: доступ отозван или истёк, подключите аккаунт заново');
       expect((await app.inject({ method: 'GET', url: '/api/admin/me', headers: { cookie } })).statusCode).toBe(200);
     } finally {
       await close();

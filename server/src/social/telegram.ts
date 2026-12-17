@@ -142,7 +142,9 @@ export const telegramAdapter: Adapter = {
   async publish({ account, publication }: PublishContext): Promise<PublishResult> {
     const channel = telegramChannel(account);
     const chat = { chat_id: channel.channel };
-    const { media, cover } = publication;
+    const { media } = publication;
+    // A short's cover is Instagram's (posts.ts)
+    const cover = publication.kind === 'video' ? publication.cover : null;
     const text = withTitle(publication);
     if (media && media.size > TELEGRAM_MAX_BYTES) throw new SocialError('Telegram: бот может отправить файл не больше 50 МБ', 400);
     let message: { message_id: number; chat: { username?: string } };

@@ -4,19 +4,18 @@ import type { Readable } from 'node:stream';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { AccountView, deleteAccount, listAccounts, saveAccount, updateAvatar } from './accounts.js';
-import { isOAuthNetwork, Kind, KIND_NETWORKS, missingKeys, Network, NETWORKS, SocialError, StoredFile } from './common.js';
+import { isOAuthNetwork, missingKeys, Network, NETWORKS, SocialError, StoredFile } from './common.js';
 import { checkPublicLink, getMedia, MEDIA_TYPES, saveMediaStream, storedFile } from './media.js';
 import { BaseSettings, checkConnections, resolveSettings, settingsView, updateSettings } from './settings.js';
 import { finishLogin, freshAccount, startLogin } from './oauth.js';
 import { createPost, deletePost, listPosts, publishDue, retryPost } from './posts.js';
-import { getChannelStats, getTelegramStats, getVkStats } from './stats.js';
+import { socialHistory } from './stats.js';
 import { linkTelegram, telegramAvatar, telegramChannel, telegramProfile, updateTelegramProfile } from './telegram.js';
 import { creatorInfo } from './tiktok.js';
 import { linkVk, updateVkProfile, vkCommunity, vkProfile } from './vk.js';
 
 export interface SocialStatus {
   networks: Record<Network, { account: AccountView | null; oauth: boolean; missing: string | null }>;
-  kinds: Record<Kind, readonly Network[]>;
 }
 
 const networkParam = z.object({ network: z.enum(NETWORKS) });
@@ -96,7 +95,7 @@ export async function registerSocialRoutes(admin: FastifyInstance, db: Db, base:
       const networks = Object.fromEntries(
         NETWORKS.map((network) => [network, { account: accounts.get(network) ?? null, oauth: isOAuthNetwork(network), missing: missingKeys(current(), network) }])
       ) as SocialStatus['networks'];
-      return { networks, kinds: KIND_NETWORKS };
+      return { networks };
     });
 
     // App keys and the proxy (secrets are never sent back: only whether they are set)
@@ -213,14 +212,11 @@ export async function registerSocialRoutes(admin: FastifyInstance, db: Db, base:
       return post;
     });
 
-    social.get('/api/admin/social/stats/:network', async (request) => {
-      const { network } = networkParam.parse(request.params);
-      const query = days.parse(request.query);
-      const period = Number(query.days);
-      const refresh = query.refresh === '1';
-      if (network === 'telegram') return getTelegramStats(db, current(), period);
-      if (network === 'vk') return getVkStats(db, current(), period, refresh);
-      return getChannelStats(db, current(), network, period, refresh);
+    // The cards' small charts: followers, views and likes by day
+    social.get('/api/admin/social/history', async (request) => {
+      const { days: period } = days.parse(request.query);
+      return socialHistory(db, current(), Number(period));
     });
+
   });
 }

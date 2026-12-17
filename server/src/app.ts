@@ -9,7 +9,9 @@ import { getSeo, saveSeo, seoSchema } from './seo.js';
 import { GithubError, listDeploys, startDeploy } from './github.js';
 import { ensureGoals, getStats, MetrikaError } from './metrika.js';
 import { SocialError } from './social/common.js';
-import type { BaseSettings } from './social/settings.js';
+import { BaseSettings, resolveSettings } from './social/settings.js';
+import { cancelPlanPublication, CHANNELS, createPlanItem, deletePlanItem, listPlan, PlanError, planStats, publishPlanCell, savePlanDraft, updatePlanCell, updatePlanItem } from './plan.js';
+import { publishDue } from './social/posts.js';
 import { registerPublicSocialRoutes, registerSocialRoutes } from './social/routes.js';
 
 export type AppConfig = Config & { seoDefaultsFile: string; adminDir: string };
@@ -33,7 +35,7 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
     if (error instanceof GithubError || error instanceof MetrikaError) {
       return reply.code(error.status >= 500 ? error.status : 502).send({ error: error.message });
     }
-    if (error instanceof SocialError) return reply.code(error.status).send({ error: error.message });
+    if (error instanceof SocialError || error instanceof PlanError) return reply.code(error.status).send({ error: error.message });
     if (error instanceof z.ZodError) {
       return reply.code(400).send({ error: 'Неверные данные', issues: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
     }
@@ -86,6 +88,42 @@ export async function buildApp(config: AppConfig, db: Db, { logLevel = 'info' }:
     }));
 
     await registerSocialRoutes(admin, db, social);
+
+    // The content plan (src/plan.ts)
+    const planId = z.object({ id: z.coerce.number().int().positive() });
+    admin.get('/api/admin/plan', async () => listPlan(db));
+    admin.post('/api/admin/plan', async (request) => createPlanItem(db, request.body));
+    admin.put('/api/admin/plan/:id', async (request) => updatePlanItem(db, planId.parse(request.params).id, request.body));
+    admin.delete('/api/admin/plan/:id', async (request) => {
+      deletePlanItem(db, planId.parse(request.params).id);
+      return { ok: true };
+    });
+    admin.put('/api/admin/plan/:id/cells/:channel', async (request) => {
+      const params = planId.extend({ channel: z.enum(CHANNELS) }).parse(request.params);
+      return updatePlanCell(db, params.id, params.channel, request.body);
+    });
+    const planCell = planId.extend({ channel: z.enum(CHANNELS) });
+    admin.put('/api/admin/plan/:id/cells/:channel/draft', async (request) => {
+      const params = planCell.parse(request.params);
+      return savePlanDraft(db, params.id, params.channel, request.body);
+    });
+    admin.post('/api/admin/plan/:id/cells/:channel/publish', async (request) => {
+      const params = planCell.parse(request.params);
+      const { publishAt } = z.object({ publishAt: z.number().int().positive().nullable().default(null) }).parse(request.body ?? {});
+      const settings = resolveSettings(db, social);
+      const post = publishPlanCell(db, settings, params.id, params.channel, publishAt);
+      // In the background, like the Social tab's "now"
+      if (post.publishAt <= Date.now()) void publishDue(db, settings).catch((err) => request.log.error({ err }, 'social publishing failed'));
+      return post;
+    });
+    admin.post('/api/admin/plan/:id/cells/:channel/cancel', async (request) => {
+      const params = planCell.parse(request.params);
+      return cancelPlanPublication(db, params.id, params.channel);
+    });
+    admin.get('/api/admin/plan/stats', async (request) => {
+      const { refresh } = z.object({ refresh: z.enum(['0', '1']).default('0') }).parse(request.query);
+      return planStats(db, resolveSettings(db, social), refresh === '1');
+    });
 
     admin.get('/api/admin/seo', async () => getSeo(db, config.seoDefaultsFile));
 

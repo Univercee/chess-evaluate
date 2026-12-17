@@ -1,7 +1,7 @@
 import type { Account } from './accounts.js';
 import type { Adapter, CheckResult, LinkedAccount, OAuthProvider, PublishContext, PublishResult } from './adapter.js';
 import { withTitle } from './adapter.js';
-import { ReconnectError, SocialError, SocialSettings, UPLOAD_TIMEOUT_MS } from './common.js';
+import { batches, ReconnectError, SocialError, SocialSettings, UPLOAD_TIMEOUT_MS } from './common.js';
 import { readRange } from './media.js';
 import { form, json, request } from './http.js';
 
@@ -240,11 +240,15 @@ export interface TikTokVideoStats {
 }
 
 export async function tiktokVideoStats(token: string, ids: string[]): Promise<TikTokVideoStats[]> {
-  if (!ids.length) return [];
-  const { videos = [] } = await api<{ videos?: { id: string; view_count?: number; like_count?: number; comment_count?: number; share_count?: number }[] }>(
-    token,
-    '/video/query/?fields=id,view_count,like_count,comment_count,share_count',
-    { filters: { video_ids: ids.slice(0, 20) } }
+  // 20 ids per request
+  const pages = await Promise.all(
+    batches(ids, 20).map((page) =>
+      api<{ videos?: { id: string; view_count?: number; like_count?: number; comment_count?: number; share_count?: number }[] }>(
+        token,
+        '/video/query/?fields=id,view_count,like_count,comment_count,share_count',
+        { filters: { video_ids: page } }
+      )
+    )
   );
-  return videos.map((v) => ({ id: v.id, views: v.view_count ?? 0, likes: v.like_count ?? 0, comments: v.comment_count ?? 0, shares: v.share_count ?? 0 }));
+  return pages.flatMap(({ videos = [] }) => videos).map((v) => ({ id: v.id, views: v.view_count ?? 0, likes: v.like_count ?? 0, comments: v.comment_count ?? 0, shares: v.share_count ?? 0 }));
 }

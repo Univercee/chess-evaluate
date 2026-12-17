@@ -147,14 +147,15 @@ export function checkPublicLink(id: string, exp: number, sig: string, secret: st
   return !!secret && exp > now && verify(`${id}:${exp}`, sig, secret);
 }
 
-/** Housekeeping: files older than KEEP_DAYS that no unfinished publication still needs */
+/** Housekeeping: files older than KEEP_DAYS that no unfinished publication or plan draft still needs */
 export function purgeOldMedia(db: Db, dataDir: string) {
   const before = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
   const old = db
     .prepare(
       `SELECT id, type FROM social_media m WHERE created_at < ? AND NOT EXISTS (
          SELECT 1 FROM social_posts p WHERE (p.media_id = m.id OR p.cover_id = m.id)
-           AND (p.targets LIKE '%"scheduled"%' OR p.targets LIKE '%"failed"%' OR p.targets LIKE '%"processing"%'))`
+           AND (p.targets LIKE '%"scheduled"%' OR p.targets LIKE '%"failed"%' OR p.targets LIKE '%"processing"%'))
+       AND NOT EXISTS (SELECT 1 FROM plan_cells c WHERE c.draft LIKE '%' || m.id || '%')`
     )
     .all(before) as { id: string; type: string }[];
   for (const record of old) {

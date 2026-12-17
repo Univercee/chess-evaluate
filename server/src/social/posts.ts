@@ -70,6 +70,8 @@ export interface Post {
   options: PostOptions;
   publishAt: number;
   targets: Partial<Record<Network, Target>>;
+  /** The content plan's post it belongs to (src/plan.ts) */
+  planId: number | null;
   createdAt: number;
 }
 
@@ -83,13 +85,14 @@ interface Row {
   options: string;
   publish_at: number;
   targets: string;
+  plan_id: number | null;
   created_at: number;
 }
 
 /** A processing publication that hasn't finished in this long has failed */
 export const PROCESSING_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
-const options = z
+export const postOptions = z
   .object({
     youtubePrivacy: z.enum(['public', 'unlisted', 'private']).optional(),
     tiktokPrivacy: z.string().max(40).optional(),
@@ -108,9 +111,11 @@ export const postInput = z.object({
   mediaId: z.string().uuid().nullable().default(null),
   coverId: z.string().uuid().nullable().default(null),
   networks: z.array(z.enum(NETWORKS)).min(1, 'Выберите хотя бы одну сеть'),
-  options,
+  options: postOptions,
   /** Unix ms; null or in the past: now */
   publishAt: z.number().int().positive().nullable().default(null),
+  /** The content plan's post (src/plan.ts) */
+  planId: z.number().int().positive().nullable().default(null),
 });
 export type PostInput = z.input<typeof postInput>;
 
@@ -125,6 +130,7 @@ function toPost(db: Db, row: Row): Post {
     options: JSON.parse(row.options) as PostOptions,
     publishAt: row.publish_at,
     targets: JSON.parse(row.targets),
+    planId: row.plan_id ?? null,
     createdAt: row.created_at,
   };
 }
@@ -167,7 +173,10 @@ function validate(db: Db, settings: SocialSettings, input: z.output<typeof postI
       throw fail('TikTok: брендированный контент нельзя опубликовать с видимостью «Только я»');
     }
   }
-  if (cover && (kind !== 'video' || isVideo(cover.type))) throw fail('Обложка — это фото, и только для «Видео»');
+  // A video's cover goes to YouTube and Telegram; a short's only to Instagram Reels (cover_url)
+  if (cover && (kind === 'post' || isVideo(cover.type))) throw fail('Обложка — это фото, и только для «Видео» или «Короткого видео»');
+  if (cover && kind === 'short' && !networks.includes('instagram')) throw fail('Обложка короткого видео — только для Instagram Reels');
+  if (cover && kind === 'short' && cover.type !== 'image/jpeg') throw fail('Instagram: обложка Reels — только JPEG');
   if (networks.includes('telegram') && media && media.size > TELEGRAM_MAX_BYTES) {
     throw fail('Telegram: бот может отправить файл не больше 50 МБ; уберите Telegram или сожмите файл');
   }
@@ -191,12 +200,13 @@ export function createPost(db: Db, settings: SocialSettings, raw: PostInput): Po
   const text = input.text.trim();
   const title = input.kind === 'post' ? '' : input.title;
   validate(db, settings, { ...input, text, title }, networks, media, cover);
+  if (input.planId && !db.prepare('SELECT 1 FROM plan_items WHERE id = ?').get(input.planId)) throw fail('Пост из плана не найден');
   const now = Date.now();
   const publishAt = Math.max(now, input.publishAt ?? now);
   const targets = Object.fromEntries(networks.map((network) => [network, { status: 'scheduled' } satisfies Target]));
   const { lastInsertRowid } = db
-    .prepare('INSERT INTO social_posts (kind, title, text, media_id, cover_id, options, publish_at, targets, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(input.kind, title, text, media?.id ?? null, input.kind === 'video' ? (cover?.id ?? null) : null, JSON.stringify(input.options), publishAt, JSON.stringify(targets), now);
+    .prepare('INSERT INTO social_posts (kind, title, text, media_id, cover_id, options, publish_at, targets, plan_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(input.kind, title, text, media?.id ?? null, input.kind === 'post' ? null : (cover?.id ?? null), JSON.stringify(input.options), publishAt, JSON.stringify(targets), input.planId, now);
   return toPost(db, getRow(db, Number(lastInsertRowid)));
 }
 
@@ -331,8 +341,8 @@ async function run(db: Db, settings: SocialSettings, now: number): Promise<numbe
 }
 
 /** Ids of what was published to a network, newest first (for its statistics) */
-export function publishedIds(db: Db, network: Network, limit = 20): { id: string; postId: number; title: string; text: string; url: string | null; at: number }[] {
-  const rows = db.prepare(`SELECT * FROM social_posts WHERE targets LIKE '%"published"%' ORDER BY publish_at DESC LIMIT 200`).all() as Row[];
+export function publishedIds(db: Db, network: Network, limit = Infinity): { id: string; postId: number; title: string; text: string; url: string | null; at: number }[] {
+  const rows = db.prepare(`SELECT * FROM social_posts WHERE targets LIKE '%"published"%' ORDER BY publish_at DESC`).all() as Row[];
   const result = [];
   for (const row of rows) {
     const target = (JSON.parse(row.targets) as Post['targets'])[network];

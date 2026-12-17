@@ -1,6 +1,6 @@
 import type { Account } from './accounts.js';
 import type { Adapter, LinkedAccount, OAuthProvider, PublishContext, PublishResult } from './adapter.js';
-import { ReconnectError, SocialError, SocialSettings, StoredFile, TITLE_MAX, UPLOAD_TIMEOUT_MS } from './common.js';
+import { batches, ReconnectError, SocialError, SocialSettings, StoredFile, TITLE_MAX, UPLOAD_TIMEOUT_MS } from './common.js';
 import { fileBlob, readRange } from './media.js';
 import { form, json, request } from './http.js';
 
@@ -192,12 +192,13 @@ export interface YoutubeVideoStats {
 }
 
 export async function youtubeVideoStats(token: string, ids: string[]): Promise<YoutubeVideoStats[]> {
-  if (!ids.length) return [];
-  const { items = [] } = await api<{ items?: { id: string; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }>(
-    token,
-    `/videos?part=statistics&id=${ids.slice(0, 50).join(',')}`
+  // 50 ids per request
+  const pages = await Promise.all(
+    batches(ids, 50).map((page) =>
+      api<{ items?: { id: string; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }>(token, `/videos?part=statistics&id=${page.join(',')}`)
+    )
   );
-  return items.map((item) => ({
+  return pages.flatMap(({ items = [] }) => items).map((item) => ({
     id: item.id,
     views: Number(item.statistics?.viewCount ?? 0),
     likes: Number(item.statistics?.likeCount ?? 0),

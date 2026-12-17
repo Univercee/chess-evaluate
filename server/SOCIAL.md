@@ -116,9 +116,9 @@ http://<PROXY_USER>:<PROXY_PASSWORD>@<адрес прокси>:8888
 | Статистика | участники по дням, просмотры и лайки последних постов | плюс охват, посетители, вступления и выходы |
 | Профиль (название, описание, аватар) | нет | да |
 
-**Ключ сообщества** (проще): сообщество → «Управление → Работа с API → Ключи доступа → Создать ключ» → право **«Доступ к стене сообщества»**. VK не даёт такому ключу загружать фото и видео и читать `stats.get`, отсюда ограничения.
+**Ключ сообщества** (проще): сообщество → «Управление → Работа с API → Ключи доступа → Создать ключ» → право **«Доступ к стене сообщества»**. VK не даёт такому ключу загружать фото и видео, отсюда ограничения.
 
-**Токен администратора** — пользовательский токен с правами `wall`, `photos`, `video`, `groups`, `stats`, `offline`. Через VK ID эти права выдаются только как «расширенные доступы» по заявке в devsupport@corp.vk.com, поэтому получить такой токен сейчас трудно. Если получится старым способом: приложение VK ID (базовый домен `checkblade.ru` и `admin.checkblade.ru`, доверенный redirect URL `https://admin.checkblade.ru/api/social/oauth/vk/callback`), затем ссылка `https://oauth.vk.com/authorize?client_id=<ID>&display=page&redirect_uri=https://admin.checkblade.ru/api/social/oauth/vk/callback&scope=wall,photos,video,groups,stats,offline&response_type=token&v=5.199` — токен будет в адресной строке после `#access_token=`.
+**Токен администратора** — пользовательский токен с правами `wall`, `photos`, `video`, `groups`, `offline`. Через VK ID эти права выдаются только как «расширенные доступы» по заявке в devsupport@corp.vk.com, поэтому получить такой токен сейчас трудно. Если получится старым способом: приложение VK ID (базовый домен `checkblade.ru` и `admin.checkblade.ru`, доверенный redirect URL `https://admin.checkblade.ru/api/social/oauth/vk/callback`), затем ссылка `https://oauth.vk.com/authorize?client_id=<ID>&display=page&redirect_uri=https://admin.checkblade.ru/api/social/oauth/vk/callback&scope=wall,photos,video,groups,offline&response_type=token&v=5.199` — токен будет в адресной строке после `#access_token=`.
 
 В админке: ВКонтакте → «Подключить» → ключ и id сообщества (цифры из `vk.com/club123456` или «Управление → Основная информация»). С ключом сообщества админка проверит, что он от этого сообщества, с токеном — что его владелец администратор.
 

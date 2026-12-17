@@ -107,6 +107,13 @@ export interface StoredFile {
 
 export const isVideo = (type: string) => type.startsWith('video/');
 
+/** Ids in batches of an API's limit per request */
+export function batches<T>(items: T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let i = 0; i < items.length; i += size) result.push(items.slice(i, i + size));
+  return result;
+}
+
 /** Text limits per network: a Telegram caption under media is shorter than a message */
 export const LIMITS = {
   telegram: { text: 4096, caption: 1024 },
