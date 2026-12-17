@@ -324,6 +324,8 @@ export function updatePlanItem(db: Db, id: number, raw: unknown): PlanItem {
   const current = getPlanItem(db, id);
   const input = itemInput.omit({ channels: true }).partial().parse(raw);
   const next = { ...current, ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) };
+  // A cancelled post doesn't come out: what is queued goes back to the cells' drafts
+  if (next.cancelled && !current.cancelled) takeBackQueued(db, id);
   db.prepare('UPDATE plan_items SET title = ?, rubric = ?, planned_date = ?, notes = ?, cancelled = ?, cancel_reason = ? WHERE id = ?').run(
     next.title,
     next.rubric,
@@ -336,9 +338,10 @@ export function updatePlanItem(db: Db, id: number, raw: unknown): PlanItem {
   return getPlanItem(db, id);
 }
 
-/** Removes a post from the plan; its publications stay in the Social tab, unlinked */
+/** Removes a post from the plan with what is queued for it; what has come out stays, unlinked */
 export function deletePlanItem(db: Db, id: number) {
   getPlanItem(db, id);
+  takeBackQueued(db, id);
   db.prepare('DELETE FROM plan_items WHERE id = ?').run(id);
 }
 
@@ -500,14 +503,35 @@ export function publishPlanCell(db: Db, settings: SocialSettings, id: number, ch
 export function cancelPlanPublication(db: Db, id: number, channel: Channel): PlanItem {
   const cell = getPlanItem(db, id).cells[channel];
   if (!cell.pending || (cell.pending.status !== 'scheduled' && cell.pending.status !== 'failed')) throw new PlanError('Нечего отменять: публикация уже отправляется или вышла', 409);
-  const post = listPosts(db, 1000).find((p) => p.id === cell.pending!.postId);
+  const post = listPosts(db, Number.MAX_SAFE_INTEGER).find((p) => p.id === cell.pending!.postId);
   if (!post) throw new PlanError('Публикация не найдена', 404);
-  if (Object.keys(post.targets).length > 1) throw new PlanError('Эта публикация уходит и в другие сети: отмените её во вкладке «Соцсети»', 409);
+  if (Object.keys(post.targets).length > 1) throw new PlanError('Эта публикация уходит и в другие сети: отмените её в очереди во вкладке «Соцсети»', 409);
+  takeBack(db, id, post);
+  return getPlanItem(db, id);
+}
+
+/** Deletes a publication that hasn't gone out; its materials become the draft of each cell it was for */
+function takeBack(db: Db, id: number, post: Post) {
   deletePost(db, post.id);
   const draft: StoredDraft = { kind: post.kind, title: post.title, text: post.text, mediaId: post.media?.id ?? null, coverId: post.cover?.id ?? null, options: post.options };
-  db.prepare(
+  const save = db.prepare(
     `INSERT INTO plan_cells (item_id, channel, draft) VALUES (?, ?, ?)
      ON CONFLICT(item_id, channel) DO UPDATE SET draft = COALESCE(plan_cells.draft, excluded.draft)`
-  ).run(id, channel, JSON.stringify(draft));
-  return getPlanItem(db, id);
+  );
+  for (const network of Object.keys(post.targets) as Network[]) save.run(id, channelOf(network, post.kind), JSON.stringify(draft));
+}
+
+/**
+ * Takes back every publication of a post that hasn't gone out (queued or failed), before the post is
+ * cancelled or deleted. Refused, changing nothing, while one is being sent or has partly come out.
+ */
+function takeBackQueued(db: Db, id: number) {
+  const linked = listPosts(db, Number.MAX_SAFE_INTEGER).filter((p) => p.planId === id);
+  const open = (t: Target) => t.status === 'scheduled' || t.status === 'failed';
+  for (const post of linked) {
+    const targets = Object.values(post.targets).filter((t): t is Target => !!t);
+    if (targets.some((t) => t.status === 'publishing' || t.status === 'processing')) throw new PlanError('Публикация этого поста сейчас отправляется: подождите минуту', 409);
+    if (targets.some(open) && !targets.every(open)) throw new PlanError('Публикация этого поста уже вышла в части сетей: отмените остаток в очереди во вкладке «Соцсети»', 409);
+  }
+  for (const post of linked) if (Object.values(post.targets).every((t) => !t || open(t))) takeBack(db, id, post);
 }

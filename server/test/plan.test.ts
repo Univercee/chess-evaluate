@@ -222,4 +222,32 @@ describe('plan: API', () => {
     expect(cells.telegram).toMatchObject({ pending: null, draft: { text: 'Ещё раз' } });
     await close();
   });
+
+  it('cancelling or deleting a post takes back what is queued for it', async () => {
+    const { call, db, config, close } = await setup();
+    const settings = resolveSettings(db, socialBase(config));
+    saveAccount(db, settings, { network: 'vk', accountId: '42', name: 'Checkblade', url: null, avatar: null, tokens: { access: 'vk-token' }, expiresAt: null, extra: { groupId: '42' } });
+    const item = (await call('POST', '/api/admin/plan', { title: 'Анонс', rubric: 'other', channels: ['vk'] })).json<PlanItem>();
+    const schedule = async () => {
+      await call('PUT', `/api/admin/plan/${item.id}/cells/vk/draft`, { kind: 'post', text: 'Завтра' });
+      expect((await call('POST', `/api/admin/plan/${item.id}/cells/vk/publish`, { publishAt: Date.now() + DAY })).statusCode).toBe(200);
+    };
+    const queued = async () => (await call('GET', '/api/admin/social/posts')).json<unknown[]>().length;
+
+    await schedule();
+    const cancelled = (await call('PUT', `/api/admin/plan/${item.id}`, { cancelled: true })).json<PlanItem>();
+    expect(cancelled.cells.vk).toMatchObject({ state: 'cancelled', pending: null, draft: { text: 'Завтра' } });
+    expect(await queued()).toBe(0);
+
+    await call('PUT', `/api/admin/plan/${item.id}`, { cancelled: false });
+    await schedule();
+    // Being sent: nothing changes
+    const [post] = (await call('GET', '/api/admin/social/posts')).json<{ id: number }[]>();
+    db.prepare('UPDATE social_posts SET targets = ? WHERE id = ?').run(JSON.stringify({ vk: { status: 'publishing' } }), post.id);
+    expect((await call('DELETE', `/api/admin/plan/${item.id}`)).statusCode).toBe(409);
+    db.prepare('UPDATE social_posts SET targets = ? WHERE id = ?').run(JSON.stringify({ vk: { status: 'scheduled' } }), post.id);
+    expect((await call('DELETE', `/api/admin/plan/${item.id}`)).statusCode).toBe(200);
+    expect(await queued()).toBe(0);
+    await close();
+  });
 });

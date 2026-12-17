@@ -209,7 +209,7 @@ function ItemDialog({ item, onClose, onSaved }: { item: PlanItem | null; onClose
     }
   };
   const remove = async () => {
-    if (!item || !confirm(`Удалить «${item.title}» из плана? Публикации во вкладке «Соцсети» останутся.`)) return;
+    if (!item || !confirm(`Удалить «${item.title}» из плана? Его публикации, которые ещё не вышли, тоже удалятся; вышедшие останутся в сетях.`)) return;
     setBusy(true);
     try {
       await api(`/api/admin/plan/${item.id}`, { method: 'DELETE' });
@@ -265,6 +265,9 @@ function ItemDialog({ item, onClose, onSaved }: { item: PlanItem | null; onClose
             <input type="checkbox" checked={cancelled} onChange={(e) => setCancelled(e.target.checked)} />
             Отменён
           </label>
+          {cancelled && !item.cancelled && item.postIds.length > 0 && (
+            <span className="text-xs text-gray-400">Публикации, которые ещё не вышли, вернутся в черновики ячеек.</span>
+          )}
           {cancelled && <input className={field} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Почему (необязательно)" maxLength={500} />}
         </div>
       )}
