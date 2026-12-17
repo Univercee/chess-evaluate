@@ -218,69 +218,11 @@ export const vkAdapter: Adapter = {
   },
 };
 
-export interface VkStats {
-  members: number;
-  /** The community's key: no reach or visitors (stats.get), only members and posts */
-  limited?: boolean;
-  byDay: { date: string; visitors: number; views: number; reach: number; subscribed: number; unsubscribed: number }[];
-  posts: { url: string; date: number; text: string; views: number; likes: number; reposts: number; comments: number }[];
-}
-
-interface VkPeriod {
-  period_from: number;
-  visitors?: { views?: number; visitors?: number };
-  reach?: { reach?: number };
-  activity?: { subscribed?: number; unsubscribed?: number };
-}
-
 interface VkWallPost {
   id: number;
-  date: number;
-  text: string;
   views?: { count: number };
   likes?: { count: number };
-  reposts?: { count: number };
   comments?: { count: number };
-}
-
-/** The community's statistics for the last `days` days and its latest posts */
-export async function vkStats(community: VkCommunity, days: number): Promise<VkStats> {
-  const from = Math.floor(Date.now() / 1000) - days * 24 * 60 * 60;
-  const group = community.mode === 'group';
-  const [profile, periods, wall] = await Promise.all([
-    vkProfile(community),
-    // Reach and visitors only with a user token; the community's key gets the members' history
-    group
-      ? Promise.resolve([] as VkPeriod[])
-      : call<VkPeriod[]>(community, 'stats.get', { group_id: community.groupId, timestamp_from: from, interval: 'day', intervals_count: days }),
-    call<{ items: VkWallPost[] }>(community, 'wall.get', { owner_id: `-${community.groupId}`, count: 20 }).catch((err) => {
-      if (group) return { items: [] as VkWallPost[] };
-      throw err;
-    }),
-  ]);
-  return {
-    members: profile.members,
-    limited: group,
-    byDay: periods
-      .map((p) => ({
-        date: new Date(p.period_from * 1000).toISOString().slice(0, 10),
-        visitors: p.visitors?.visitors ?? 0,
-        views: p.visitors?.views ?? 0,
-        reach: p.reach?.reach ?? 0,
-        subscribed: p.activity?.subscribed ?? 0,
-        unsubscribed: p.activity?.unsubscribed ?? 0,
-      }))
-      .sort((a, b) => a.date.localeCompare(b.date)),
-    posts: wall.items.map((post) => ({
-      url: `https://vk.com/wall-${community.groupId}_${post.id}`,
-      date: post.date,
-      text: post.text,
-      views: post.views?.count ?? 0,
-      likes: post.likes?.count ?? 0,
-      reposts: post.reposts?.count ?? 0,
-      comments: post.comments?.count ?? 0,
-    })),
-  };
 }
 
 /** Views, likes and comments of the community's posts by id (the content plan's cells) */

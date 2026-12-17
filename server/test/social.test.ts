@@ -128,7 +128,7 @@ describe("social: VK with the community's own key", () => {
         return { body: { error: { error_code: 27, error_msg: 'Group authorization failed: method is unavailable with group auth.' } } };
       }
       if (url === `${VK}/wall.post`) return vkOk({ post_id: 11, message: body.get('message') });
-      if (url === `${VK}/wall.get`) return vkOk({ items: [{ id: 11, date: 1, text: 'Пост', views: { count: 5 }, likes: { count: 1 } }] });
+      if (url === `${VK}/wall.getById`) return vkOk({ items: [{ id: 11, views: { count: 5 }, likes: { count: 1 } }] });
       return { status: 404 };
     });
     const { app, cookie, upload, post, posts, close } = await setup(fake, ['instagram']);
@@ -154,10 +154,9 @@ describe("social: VK with the community's own key", () => {
       expect(refused.statusCode).toBe(400);
       expect(refused.json().error).toContain('ключом сообщества');
 
-      const stats = (await app.inject({ method: 'GET', url: '/api/admin/social/stats/vk', headers: { cookie } })).json();
-      expect(stats).toMatchObject({ members: 17, limited: true, byDay: [] });
-      expect(stats.posts[0]).toMatchObject({ views: 5, likes: 1 });
-      expect(fake.calls.some((c) => c.url === `${VK}/stats.get`)).toBe(false);
+      // The card's numbers: members, and the views and likes of the post published from here
+      const history = (await app.inject({ method: 'GET', url: '/api/admin/social/history', headers: { cookie } })).json();
+      expect(history.vk.byDay).toEqual([{ date: new Date().toISOString().slice(0, 10), followers: 17, views: 5, likes: 1 }]);
 
       const profile = await app.inject({ method: 'PUT', url: '/api/admin/social/profile/vk', headers: { cookie }, payload: { title: 'X' } });
       expect(profile.statusCode).toBe(409);
@@ -492,7 +491,7 @@ describe('social: profiles and statistics', () => {
     }
   });
 
-  it('shows YouTube totals and the numbers of the videos published from here', async () => {
+  it('YouTube cards: the channel’s views and the likes of the videos published from here', async () => {
     const fake = fakeFetch((url) => {
       if (url.startsWith(`${YT_UPLOAD}/videos`)) return { headers: { Location: 'https://upload.example/s3' } };
       if (url === 'https://upload.example/s3') return { body: { id: 'v9' } };
@@ -509,12 +508,6 @@ describe('social: profiles and statistics', () => {
       const video = (await upload('video/mp4', Buffer.alloc(10), 'v.mp4')).json();
       await post({ kind: 'video', title: 'Разбор', mediaId: video.id, networks: ['youtube'] });
       await publishDue(db, settings);
-      const stats = (await app.inject({ method: 'GET', url: '/api/admin/social/stats/youtube?days=30', headers: { cookie } })).json();
-      expect(stats.followers).toBe(15);
-      expect(stats.totals).toContainEqual({ label: 'Просмотры', value: 900 });
-      expect(stats.posts).toEqual([expect.objectContaining({ title: 'Разбор', views: 400, likes: 20, comments: 4, url: 'https://www.youtube.com/watch?v=v9' })]);
-      expect(stats.byDay).toEqual([{ date: new Date().toISOString().slice(0, 10), followers: 15 }]);
-
       // The cards' history: YouTube's views are the channel's, its likes those of the videos published from here
       const history = (await app.inject({ method: 'GET', url: '/api/admin/social/history?days=30', headers: { cookie } })).json();
       expect(history).toEqual({ youtube: { byDay: [{ date: new Date().toISOString().slice(0, 10), followers: 15, views: 900, likes: 20 }] } });

@@ -9,7 +9,7 @@ import { checkPublicLink, getMedia, MEDIA_TYPES, saveMediaStream, storedFile } f
 import { BaseSettings, checkConnections, resolveSettings, settingsView, updateSettings } from './settings.js';
 import { finishLogin, freshAccount, startLogin } from './oauth.js';
 import { createPost, deletePost, listPosts, publishDue, retryPost } from './posts.js';
-import { getChannelStats, getTelegramStats, getVkStats, socialHistory } from './stats.js';
+import { socialHistory } from './stats.js';
 import { linkTelegram, telegramAvatar, telegramChannel, telegramProfile, updateTelegramProfile } from './telegram.js';
 import { creatorInfo } from './tiktok.js';
 import { linkVk, updateVkProfile, vkCommunity, vkProfile } from './vk.js';
@@ -219,14 +219,5 @@ export async function registerSocialRoutes(admin: FastifyInstance, db: Db, base:
       return socialHistory(db, current(), Number(period));
     });
 
-    social.get('/api/admin/social/stats/:network', async (request) => {
-      const { network } = networkParam.parse(request.params);
-      const query = days.parse(request.query);
-      const period = Number(query.days);
-      const refresh = query.refresh === '1';
-      if (network === 'telegram') return getTelegramStats(db, current(), period);
-      if (network === 'vk') return getVkStats(db, current(), period, refresh);
-      return getChannelStats(db, current(), network, period, refresh);
-    });
   });
 }
