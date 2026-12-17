@@ -2,51 +2,25 @@ name: Deploy admin server
 
 # Builds the admin server image, pushes it to GHCR and restarts it on the VPS over SSH.
 # Setup (once): see "Admin panel → Automatic deployment" in README.md.
+# Called by deploy-site.yml after the tests of a push to master that changed the admin server, and
+# runs by hand (without tests: that code was already tested when it was pushed).
 on:
-  push:
-    branches: [master]
-    paths:
-      - server/**
-      - seo.defaults.json
-      - deploy/compose.admin.yml
-      - deploy/social-tunnel.sh
-      - .github/workflows/deploy-admin.yml
-      - .github/actions/ssh-setup/**
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
-concurrency:
-  group: deploy-admin
-  cancel-in-progress: false
-
 jobs:
-  # Tests gate the deploy on pushes. A manual run or "Publish" in the admin panel skips them: that code
-  # was already tested when it was pushed, and publishing SEO changes stays quick
-  tests:
-    if: github.event_name == 'push'
-    uses: ./.github/workflows/tests.yml
-
   build:
-    needs: tests
-    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.image.outputs.name }}
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-
-      # The image build compiles the API but doesn't typecheck the admin panel, so check both first
-      - run: npm ci && npm run typecheck
-        working-directory: server
+      # No typecheck here: the tests before it (tests.yml) check the API and the admin panel
 
       # GHCR names must be lowercase; the commit tag lets a deploy be rolled back to any build
       - id: image
@@ -78,6 +52,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # One deployment at a time; let an in-progress one finish
+    concurrency:
+      group: deploy-admin
+      cancel-in-progress: false
     # Secrets and variables of the "production" environment, shared with the site's deployment
     environment: production
     permissions:

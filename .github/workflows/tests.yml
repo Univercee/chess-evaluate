@@ -1,15 +1,23 @@
 name: Tests
 
-# Reusable: called by ci.yml (branches, pull requests) and by both deploy workflows, whose deploy
-# jobs wait for it. Unit tests of the site and the admin API (Vitest), then E2E in Chromium (Playwright).
+# Reusable: called by ci.yml (pull requests) and once per push to master by deploy-site.yml, whose
+# deploys of the site and the admin server wait for it. Typecheck and unit tests of the site and the
+# admin server (Vitest); E2E in Chromium (Playwright), which also builds both.
 on:
   workflow_call:
+    inputs:
+      # false: the jobs are skipped (a pull request changing only Markdown), still reported to the
+      # required checks under their names
+      run:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   unit:
+    if: inputs.run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,11 +29,14 @@ jobs:
             package-lock.json
             server/package-lock.json
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
-      - run: npm ci && npm test
+      # The API, its tests and the admin panel
+      - run: npm ci && npm run typecheck && npm test
         working-directory: server
 
   e2e:
+    if: inputs.run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

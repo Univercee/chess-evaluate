@@ -1,19 +1,19 @@
-name: Deploy site
+name: Deploy
 
-# Builds the site and publishes it to the VPS over SSH, where nginx serves it (deploy/nginx-site.conf).
-# Runs on pushes to master, by hand, and when "Publish" is pressed in the admin panel.
+# Every push to master: finds what it changed, runs the tests once, then deploys the site (built and
+# published to the VPS over SSH, where nginx serves it: deploy/nginx-site.conf) and/or the admin server
+# (deploy-admin.yml, called from here), each only when its files changed. A merge touching both, such
+# as a release, is tested once. Also runs by hand and when "Publish" is pressed in the admin panel:
+# then it only deploys the site.
 on:
   push:
     branches: [master]
-    # Changes that don't affect the site (the admin server has its own workflow)
+    # Changes that deploy nothing
     paths-ignore:
-      - server/**
-      - deploy/compose.admin.yml
-      - deploy/nginx-admin.conf
       - Caddyfile
       - docker-compose.yml
+      - deploy/nginx-admin.conf
       - .github/workflows/ci.yml
-      - .github/workflows/deploy-admin.yml
       - .github/workflows/release-please.yml
       - release-please-config.json
       - .release-please-manifest.json
@@ -23,23 +23,95 @@ on:
 permissions:
   contents: read
 
-# One deployment at a time; let an in-progress one finish
-concurrency:
-  group: deploy-site
-  cancel-in-progress: false
-
 jobs:
-  # Tests gate the deploy on pushes. A manual run or "Publish" in the admin panel skips them: that code
-  # was already tested when it was pushed, and publishing SEO changes stays quick
+  # What the push changed: the site (anything but the admin server, its deploy files and root
+  # Markdown) and the admin server (server/, the SEO defaults it serves, its deploy files)
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.diff.outputs.site }}
+      admin: ${{ steps.diff.outputs.admin }}
+      tests: ${{ steps.diff.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            printf 'site=true\nadmin=false\ntests=false\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          site=false
+          admin=false
+          # An unknown previous commit: deploy both
+          if ! files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null)"; then
+            site=true
+            admin=true
+          fi
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              server/*|seo.defaults.json|deploy/compose.admin.yml|deploy/social-tunnel.sh|.github/workflows/deploy-admin.yml|.github/actions/ssh-setup/*)
+                admin=true ;;
+            esac
+            case "$f" in
+              server/*|deploy/compose.admin.yml|deploy/social-tunnel.sh|deploy/nginx-admin.conf|Caddyfile|docker-compose.yml) ;;
+              .github/workflows/ci.yml|.github/workflows/deploy-admin.yml|.github/workflows/release-please.yml) ;;
+              release-please-config.json|.release-please-manifest.json) ;;
+              */*) site=true ;;
+              *.md) ;;
+              *) site=true ;;
+            esac
+          done <<< "${files:-}"
+          # A release (release-please's pull request merged) changes only the version in the package files,
+          # the changelog and the manifest: the code was tested when it came in, so no tests, and only the
+          # site is deployed (its footer shows the version; the admin server doesn't use it). Any other
+          # change in the same push makes it an ordinary one.
+          versions='package.json package-lock.json server/package.json server/package-lock.json'
+          if [ -n "${files:-}" ] \
+            && ! grep -qvxE 'package\.json|package-lock\.json|server/package\.json|server/package-lock\.json|CHANGELOG\.md|\.release-please-manifest\.json' <<< "$files" \
+            && ! git diff -U0 "$BEFORE" "$GITHUB_SHA" -- $versions | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -qvE '^[+-][[:space:]]*"version": '; then
+            echo "A release: the site only, without tests"
+            admin=false
+            tests=false
+          elif [ "$site" = true ] || [ "$admin" = true ]; then
+            tests=true
+          else
+            tests=false
+          fi
+          echo "site=$site admin=$admin tests=$tests"
+          printf 'site=%s\nadmin=%s\ntests=%s\n' "$site" "$admin" "$tests" >> "$GITHUB_OUTPUT"
+
+  # Tests gate the deploys on pushes. A manual run, "Publish" in the admin panel and a release skip them:
+  # that code was already tested when it was pushed, and publishing SEO changes stays quick
   tests:
-    if: github.event_name == 'push'
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
     uses: ./.github/workflows/tests.yml
+
+  admin:
+    needs: [changes, tests]
+    if: ${{ !cancelled() && needs.changes.outputs.admin == 'true' && needs.tests.result == 'success' }}
+    uses: ./.github/workflows/deploy-admin.yml
+    permissions:
+      contents: read
+      packages: write
+    secrets: inherit
 
   # A single job: variables and secrets of "production" are only available to jobs that run in it
   deploy:
-    needs: tests
-    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
+    needs: [changes, tests]
+    if: ${{ !cancelled() && needs.changes.outputs.site == 'true' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
+    # One site deployment at a time; let an in-progress one finish
+    concurrency:
+      group: deploy-site
+      cancel-in-progress: false
     environment:
       name: production
       url: ${{ vars.SITE_URL }}
@@ -83,9 +155,8 @@ jobs:
           fi
           echo "Created .env with: $(cut -d= -f1 .env | paste -sd ', ')"
 
+      # No typecheck here: the tests before it (tests.yml) check the types
       - run: npm ci
-
-      - run: npm run typecheck
 
       # The site is served from the domain root; set the variable BASE_PATH (e.g. /chess/) to serve
       # it under a subpath instead
@@ -110,14 +181,22 @@ jobs:
       # Each build goes into its own folder; nginx serves $SITE_PATH/current, a link switched in one
       # step (mv -T is atomic), so visitors never see a half-copied site. The newest 5 are kept:
       # roll back with  ln -sfn releases/<older> current  in $SITE_PATH.
+      # Files the live release already has (the engine, hashed assets) are hard-linked from it instead
+      # of being sent again: compared by checksum (-c), as every build gives them a new time.
       - name: Upload and switch
         env:
           RELEASE: ${{ steps.release.outputs.name }}
         run: |
           set -euo pipefail
-          tar -C dist -czf - . | ssh target "set -e
-            mkdir -p '$SITE_PATH/releases/$RELEASE'
-            tar -xzf - --no-same-owner -C '$SITE_PATH/releases/$RELEASE'
+          live="$(ssh target "readlink -f '$SITE_PATH/current' 2>/dev/null || true")"
+          ssh target "mkdir -p '$SITE_PATH/releases/$RELEASE'"
+          if ssh target 'command -v rsync' >/dev/null; then
+            rsync -rlcz --stats ${live:+--link-dest="$live"} dist/ "target:$SITE_PATH/releases/$RELEASE/" | grep -E 'transferred|Total file size'
+          else
+            echo "::warning::No rsync on the server (apt install rsync): the whole site is sent"
+            tar -C dist -czf - . | ssh target "tar -xzf - --no-same-owner -C '$SITE_PATH/releases/$RELEASE'"
+          fi
+          ssh target "set -e
             chmod -R a+rX '$SITE_PATH/releases/$RELEASE'
             cd '$SITE_PATH'
             ln -sfn 'releases/$RELEASE' current.tmp

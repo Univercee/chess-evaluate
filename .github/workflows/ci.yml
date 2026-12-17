@@ -1,10 +1,10 @@
 name: CI
 
-# Checks branches and pull requests; master itself is checked by the deploy workflows
+# Checks pull requests (once per commit: a push to a branch without a pull request isn't checked;
+# run it by hand there). Master itself is checked by deploy-site.yml before it deploys.
 on:
   pull_request:
-  push:
-    branches-ignore: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,35 +14,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  site:
+  # Whether the pull request changes anything besides Markdown (README, CLAUDE.md, docs)
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      # No .env: the build works without SITE_URL and takes the SEO texts from seo.defaults.json
-      - run: npm run build
+          fetch-depth: 2
+      - id: diff
+        run: |
+          set -euo pipefail
+          code=true
+          # A pull request is checked out as its merge commit: the first parent is its base
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qvE '\.md$'; then
+            code=false
+            echo "Only Markdown changed: the tests are skipped"
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
-  server:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-
-  # Unit tests (site, admin API) and E2E in the browser
+  # Typecheck, unit tests and E2E (which builds the site and the admin server). Skipped jobs count
+  # as passed for the required checks, which is why they skip inside tests.yml, not here
   tests:
+    needs: changes
     uses: ./.github/workflows/tests.yml
+    with:
+      run: ${{ needs.changes.outputs.code == 'true' }}
