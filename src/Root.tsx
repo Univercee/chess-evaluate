@@ -86,7 +86,7 @@ export function Root() {
           {!nav.fits && <NavMenu menuRef={nav.menuRef} />}
         </div>
       </header>
-      {/* The page's heading from the SEO config (edited in the admin panel), in the current language */}
+      {/* The page's heading from the SEO config (seo.defaults.json), in the current language */}
       <h1 className="w-full text-center text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">
         {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
       </h1>

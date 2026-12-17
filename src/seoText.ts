@@ -1,5 +1,5 @@
 /**
- * The page's SEO text (SEO config `text`, edited in the admin panel) as blocks. Plain text, no HTML:
+ * The page's SEO text (SEO config `text`, edited in seo.defaults.json) as blocks. Plain text, no HTML:
  * blocks are separated by blank lines; a block starting with "## " is a heading, one whose lines
  * all start with "- " is a list, with "1. " a numbered list, anything else a paragraph.
  * Used by both the build (seo-plugin.js, static HTML for crawlers) and the app (SeoText).

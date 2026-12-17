@@ -1,18 +1,14 @@
 name: Deploy
 
-# Every push to master: finds what it changed, runs the tests once, then deploys the site (built and
-# published to the VPS over SSH, where nginx serves it: deploy/nginx-site.conf) and/or the admin server
-# (deploy-admin.yml, called from here), each only when its files changed. A merge touching both, such
-# as a release, is tested once. Also runs by hand and when "Publish" is pressed in the admin panel:
-# then it only deploys the site.
+# Every push to master: the tests, then the site, built and published to the VPS over SSH, where
+# nginx serves it (deploy/nginx-site.conf). A release (release-please's pull request merged) is
+# deployed without tests. Also runs by hand, without tests.
 on:
   push:
     branches: [master]
     # Changes that deploy nothing
     paths-ignore:
-      - Caddyfile
       - docker-compose.yml
-      - deploy/nginx-admin.conf
       - .github/workflows/ci.yml
       - .github/workflows/release-please.yml
       - release-please-config.json
@@ -24,13 +20,13 @@ permissions:
   contents: read
 
 jobs:
-  # What the push changed: the site (anything but the admin server, its deploy files and root
-  # Markdown) and the admin server (server/, the SEO defaults it serves, its deploy files)
+  # Whether the push is a release: release-please's merge changes only the "version" lines of the
+  # package files, the changelog and the manifest. That code was tested when it came in, so no tests
+  # (the site is deployed for its footer's version). Any other change in the same push makes it an
+  # ordinary one.
   changes:
     runs-on: ubuntu-latest
     outputs:
-      site: ${{ steps.diff.outputs.site }}
-      admin: ${{ steps.diff.outputs.admin }}
       tests: ${{ steps.diff.outputs.tests }}
     steps:
       - uses: actions/checkout@v7
@@ -43,70 +39,31 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" != push ]; then
-            printf 'site=true\nadmin=false\ntests=false\n' >> "$GITHUB_OUTPUT"
+            echo "tests=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          site=false
-          admin=false
-          # An unknown previous commit: deploy both
-          if ! files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null)"; then
-            site=true
-            admin=true
-          fi
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            case "$f" in
-              server/*|seo.defaults.json|deploy/compose.admin.yml|deploy/social-tunnel.sh|.github/workflows/deploy-admin.yml|.github/actions/ssh-setup/*)
-                admin=true ;;
-            esac
-            case "$f" in
-              server/*|deploy/compose.admin.yml|deploy/social-tunnel.sh|deploy/nginx-admin.conf|Caddyfile|docker-compose.yml) ;;
-              .github/workflows/ci.yml|.github/workflows/deploy-admin.yml|.github/workflows/release-please.yml) ;;
-              release-please-config.json|.release-please-manifest.json) ;;
-              */*) site=true ;;
-              *.md) ;;
-              *) site=true ;;
-            esac
-          done <<< "${files:-}"
-          # A release (release-please's pull request merged) changes only the version in the package files,
-          # the changelog and the manifest: the code was tested when it came in, so no tests, and only the
-          # site is deployed (its footer shows the version; the admin server doesn't use it). Any other
-          # change in the same push makes it an ordinary one.
-          versions='package.json package-lock.json server/package.json server/package-lock.json'
-          if [ -n "${files:-}" ] \
-            && ! grep -qvxE 'package\.json|package-lock\.json|server/package\.json|server/package-lock\.json|CHANGELOG\.md|\.release-please-manifest\.json' <<< "$files" \
-            && ! git diff -U0 "$BEFORE" "$GITHUB_SHA" -- $versions | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -qvE '^[+-][[:space:]]*"version": '; then
-            echo "A release: the site only, without tests"
-            admin=false
-            tests=false
-          elif [ "$site" = true ] || [ "$admin" = true ]; then
-            tests=true
-          else
+          tests=true
+          # An unknown previous commit: an ordinary push
+          if files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null)" \
+            && [ -n "$files" ] \
+            && ! grep -qvxE 'package\.json|package-lock\.json|CHANGELOG\.md|\.release-please-manifest\.json' <<< "$files" \
+            && ! git diff -U0 "$BEFORE" "$GITHUB_SHA" -- package.json package-lock.json | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -qvE '^[+-][[:space:]]*"version": '; then
+            echo "A release: without tests"
             tests=false
           fi
-          echo "site=$site admin=$admin tests=$tests"
-          printf 'site=%s\nadmin=%s\ntests=%s\n' "$site" "$admin" "$tests" >> "$GITHUB_OUTPUT"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
 
-  # Tests gate the deploys on pushes. A manual run, "Publish" in the admin panel and a release skip them:
-  # that code was already tested when it was pushed, and publishing SEO changes stays quick
+  # Tests gate the deploy on pushes. A manual run and a release skip them: that code was already
+  # tested when it was pushed
   tests:
     needs: changes
     if: needs.changes.outputs.tests == 'true'
     uses: ./.github/workflows/tests.yml
 
-  admin:
-    needs: [changes, tests]
-    if: ${{ !cancelled() && needs.changes.outputs.admin == 'true' && needs.tests.result == 'success' }}
-    uses: ./.github/workflows/deploy-admin.yml
-    permissions:
-      contents: read
-      packages: write
-    secrets: inherit
-
   # A single job: variables and secrets of "production" are only available to jobs that run in it
   deploy:
     needs: [changes, tests]
-    if: ${{ !cancelled() && needs.changes.outputs.site == 'true' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
     # One site deployment at a time; let an in-progress one finish
     concurrency:

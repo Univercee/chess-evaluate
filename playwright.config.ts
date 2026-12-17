@@ -1,13 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { ADMIN, ADMIN_PASSWORD_HASH, ADMIN_PORT, ADMIN_USER, SITE, SITE_PORT } from './e2e/fixtures';
+import { SITE, SITE_PORT } from './e2e/fixtures';
 
 const CI = !!process.env.CI;
 
 /**
- * E2E tests (npm run test:e2e): the built site served like nginx serves it, and the admin server
- * with its panel, both on their own ports. Pasted PGN/FEN only: no Chess.com/Lichess requests.
+ * E2E tests (npm run test:e2e): the built site served like nginx serves it, on its own port. Pasted PGN/FEN only: no Chess.com/Lichess requests.
  * Run `npx playwright install chromium` once before the first run.
  */
 export default defineConfig({
@@ -20,28 +17,12 @@ export default defineConfig({
   reporter: CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: { baseURL: SITE, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: [
-    {
-      // No Metrica counter, whatever the local .env says (a real environment variable wins)
-      command: `npm run build && node e2e/static-server.mjs dist ${SITE_PORT}`,
-      url: `${SITE}/`,
-      env: { METRIKA_COUNTER: '', SITE_URL: 'https://chess.example.test' },
-      timeout: 180_000,
-      reuseExistingServer: !CI,
-    },
-    {
-      command: 'npm --prefix server run build && node server/dist/index.js',
-      url: `${ADMIN}/health`,
-      env: {
-        PORT: String(ADMIN_PORT),
-        DATA_DIR: join(tmpdir(), `chess-admin-e2e-${process.pid}`),
-        ADMIN_USER,
-        ADMIN_PASSWORD_HASH,
-        SITE_URL: 'https://chess.example.test',
-        COOKIE_SECURE: 'false',
-      },
-      timeout: 180_000,
-      reuseExistingServer: !CI,
-    },
-  ],
+  webServer: {
+    // No Metrica counter, whatever the local .env says (a real environment variable wins)
+    command: `npm run build && node e2e/static-server.mjs dist ${SITE_PORT}`,
+    url: `${SITE}/`,
+    env: { METRIKA_COUNTER: '', SITE_URL: 'https://chess.example.test' },
+    timeout: 180_000,
+    reuseExistingServer: !CI,
+  },
 });
