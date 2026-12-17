@@ -50,11 +50,11 @@ The Stockfish engine files are included in `public/stockfish/` (see its README f
 Build settings go in `.env`; copy `.env.example`.
 
 - `SITE_URL` — the public address of the site. With it, the build adds canonical and hreflang tags and absolute social-preview image URLs, and emits `sitemap.xml`.
-- `ADMIN_API_URL` (optional) — the admin server, where the build reads the SEO settings.
+- `METRIKA_COUNTER` (optional) — the Yandex Metrica counter number, for the production build only.
 
 Without them, the build still works.
 
-Page titles, descriptions, search-engine verification codes and the Yandex Metrica counter come from `seo.defaults.json`, or from the admin server when it is set up. Each page (`/`, `/play`, `/profile`) is built as its own HTML file with its own texts.
+Page titles, descriptions, search-engine verification codes and the support pages live in `seo.defaults.json`; edit them there and push to `master`. Each page (`/`, `/play`, `/profile`) is built as its own HTML file with its own texts.
 
 ## Deployment
 
@@ -87,10 +87,10 @@ Repository settings → Environments → `production`:
   - `SSH_KNOWN_HOSTS`, the output of `ssh-keyscan -t ed25519 <host>`;
 - variables:
   - `SITE_URL` (required), e.g. `https://chess.example.com`;
-  - `ADMIN_API_URL`, e.g. `https://admin.chess.example.com`;
+  - `METRIKA_COUNTER`, the Yandex Metrica counter number (without it the site has no analytics);
   - optional: `SSH_PORT` (22), `SITE_PATH` (`/var/www/chess-evaluate`), `DEPLOY_PATH` (`/opt/chess-admin`), `BASE_PATH` (`/`).
 
-Then run "Deploy admin server" and "Deploy site" (Actions tab). In the admin panel: enter the Metrica counter number, save, press "Create goals" on the statistics tab, and publish.
+Then run "Deploy admin server" and "Deploy site" (Actions tab). In the admin panel: enter the Metrica counter number, save and press "Create goals" on the statistics tab.
 
 ### How the site is deployed
 - Each build is uploaded to its own folder, `releases/<date>-<commit>`, and the `current` link is switched to it in one step, so visitors never see a half-copied site. The newest 5 builds are kept.

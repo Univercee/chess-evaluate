@@ -35,7 +35,7 @@ export interface SeoConfig {
   siteName: string;
   /** Yandex Metrica counter number; empty = no counter */
   metrika: string;
-  /** The project's support pages, from the admin panel; empty = none (src/support.ts) */
+  /** The project's support pages (seo.defaults.json); empty = none (src/support.ts) */
   support?: SupportLinks;
   pages: Record<SeoPage, Record<Language, SeoTexts>>;
 }

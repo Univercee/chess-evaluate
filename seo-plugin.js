@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { parseSeoText } from "./src/seoText.ts";
 
 /**
- * SEO for the static site, from one config: seo.defaults.json, or the admin server's version
- * (GET {ADMIN_API_URL}/api/seo) when ADMIN_API_URL is set and reachable at build time.
+ * SEO for the static site, from one config: seo.defaults.json (edited in the repository), plus the
+ * Yandex Metrica counter, which comes from the build's METRIKA_COUNTER (production builds only).
  *
  * - index.html placeholders (__SEO_*__) get the page's texts; %SITE_URL% the site address. The
  *   SITE_URL:START…END block (canonical, og:url, hreflang) is kept only with an address.
@@ -54,70 +54,27 @@ const FEATURES = [
   "Player statistics: results, rating, openings, opponents and streaks",
 ];
 
-const DEFAULTS_FILE = new URL("./seo.defaults.json", import.meta.url);
+const CONFIG_FILE = new URL("./seo.defaults.json", import.meta.url);
 
-function readDefaults() {
-  return JSON.parse(readFileSync(DEFAULTS_FILE, "utf8"));
-}
-
-/**
- * Settings saved before the home page became the landing page: their "home" texts describe the
- * analysis screen, which moved to /analysis. Those texts become the analysis page's, and the home
- * page takes the defaults. (The admin server does the same; this covers a build against an older one.)
- */
-/**
- * The og:image alt text per language. Settings saved when it was one (English) string keep it for
- * English and take the defaults for the other languages. (The admin server does the same.)
- */
-export function localizedAlt(saved, defaults) {
-  if (typeof saved === "string") return { ...defaults, en: saved };
-  return { ...defaults, ...saved };
-}
-
-export function migratePages(pages) {
-  if (!pages || pages.analysis || !pages.home) return pages;
-  const { home, ...rest } = pages;
-  return { ...rest, analysis: home };
-}
-
-/** The config with every page and language filled in from the defaults where missing */
-function complete(config, defaults) {
-  const saved = migratePages(config?.pages);
-  const pages = {};
-  for (const page of Object.keys(PAGES)) {
-    pages[page] = {};
-    for (const lang of LANGUAGES) {
-      pages[page][lang] = { ...defaults.pages[page][lang], ...saved?.[page]?.[lang] };
-    }
-  }
-  return {
-    ...defaults,
-    ...config,
-    verification: { ...defaults.verification, ...config?.verification },
-    support: { ...defaults.support, ...config?.support },
-    ogImageAlt: localizedAlt(config?.ogImageAlt, defaults.ogImageAlt),
-    pages,
-  };
-}
+/** The texts every page has in every language */
+export const PAGE_FIELDS = ["title", "description", "heading", "intro", "text"];
 
 /**
- * SEO config for the build: the admin server's when ADMIN_API_URL is set and answers, otherwise
- * seo.defaults.json (a warning, not a failure: the site must still deploy with the server down)
+ * The SEO config for the build: seo.defaults.json, with the Metrica counter of this build (none for
+ * local, E2E and video builds, so they never count visits). A page, language or text missing from
+ * the file fails the build.
  */
-export async function loadSeoConfig(adminApiUrl) {
-  const defaults = readDefaults();
-  if (!adminApiUrl) return complete(defaults, defaults);
-  const url = `${adminApiUrl.replace(/\/+$/, "")}/api/seo`;
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const config = complete(await response.json(), defaults);
-    console.log(`[seo] using SEO settings from ${url}`);
-    return config;
-  } catch (err) {
-    console.warn(`[seo] couldn't load ${url} (${err.message}); using seo.defaults.json`);
-    return complete(defaults, defaults);
-  }
+export function loadSeoConfig(metrikaCounter = "") {
+  const config = JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
+  const missing = Object.keys(PAGES).flatMap((page) =>
+    LANGUAGES.flatMap((lang) =>
+      PAGE_FIELDS.filter((field) => typeof config.pages?.[page]?.[lang]?.[field] !== "string").map((field) => `${page}.${lang}.${field}`)
+    )
+  );
+  if (missing.length) throw new Error(`seo.defaults.json lacks pages.${missing.join(", pages.")}`);
+  const metrika = String(metrikaCounter ?? "").trim();
+  if (metrika && !/^\d+$/.test(metrika)) throw new Error(`METRIKA_COUNTER must be a number, got "${metrika}"`);
+  return { ...config, metrika };
 }
 
 const escapeHtml = (text) =>

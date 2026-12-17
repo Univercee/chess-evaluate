@@ -20,9 +20,9 @@ COPY . .
 # (.env is excluded from the build context by .dockerignore, so it arrives as a build arg)
 ARG SITE_URL=""
 ENV SITE_URL=$SITE_URL
-# Optional admin server the build reads the SEO settings from (falls back to seo.defaults.json)
-ARG ADMIN_API_URL=""
-ENV ADMIN_API_URL=$ADMIN_API_URL
+# Optional Yandex Metrica counter (see .env.example)
+ARG METRIKA_COUNTER=""
+ENV METRIKA_COUNTER=$METRIKA_COUNTER
 
 # Build the application
 RUN npm run build

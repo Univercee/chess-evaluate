@@ -13,8 +13,8 @@ export default defineConfig(async ({ mode }) => {
   const siteUrl = (env.SITE_URL || "").replace(/\/+$/, "");
   // Public path the app is served from, e.g. "/chess/"; "/" (the domain root) by default
   const base = env.BASE_PATH || "/";
-  // Page texts, verification codes and the Metrica counter (see seo-plugin.js)
-  const seoConfig = await loadSeoConfig(env.ADMIN_API_URL);
+  // Page texts and verification codes (seo.defaults.json) and the Metrica counter (see seo-plugin.js)
+  const seoConfig = loadSeoConfig(env.METRIKA_COUNTER);
 
   // The release version (package.json, bumped by release-please), shown in the footer
   const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));

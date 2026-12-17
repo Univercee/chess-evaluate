@@ -7,8 +7,8 @@ services:
         # Public site address for SEO tags and sitemap.xml. Compose reads it from .env in this
         # folder (see .env.example); .env itself isn't sent to the build (.dockerignore)
         SITE_URL: ${SITE_URL:-}
-        # Optional admin server: the build reads the SEO settings from it (see .env.example)
-        ADMIN_API_URL: ${ADMIN_API_URL:-}
+        # Optional Yandex Metrica counter (see .env.example)
+        METRIKA_COUNTER: ${METRIKA_COUNTER:-}
     container_name: chess-app
     ports:
       - "8080:80"

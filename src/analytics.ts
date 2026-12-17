@@ -3,8 +3,8 @@ import { getSeoConfig } from './seo';
 import { getMotion } from './motion';
 
 /**
- * Yandex Metrica. The counter number comes from the SEO config (set in the admin panel); without
- * one nothing loads and no consent banner shows. Metrica sets cookies, so the tag loads only after
+ * Yandex Metrica. The counter number comes from the SEO config (the build's METRIKA_COUNTER);
+ * without one nothing loads and no consent banner shows. Metrica sets cookies, so the tag loads only after
  * the visitor accepts (CookieBanner); the choice is kept in localStorage.
  *
  * The app is a single page, so the tag is initialized with defer and page views are sent by hand
