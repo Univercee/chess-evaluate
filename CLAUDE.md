@@ -42,7 +42,7 @@ Settings saved before the home page existed (no `pages.analysis`) are migrated o
 The app reads that config through `src/seo.ts`: `applyToDocument` in `src/i18n.ts` sets the title, description and canonical for the current page (`setSeoPage`, called by `Root` on tab changes) and language. Edit SEO texts in `seo.defaults.json` or the admin panel, never in `index.html`.
 
 **Deployment:** the site and the admin server run on one VPS behind its own nginx (other sites may share it). GitHub Actions deploys both over SSH, with the secrets and variables of the `production` environment. The SSH setup is the local composite action `.github/actions/ssh-setup`: it takes secrets `SSH_HOST`/`SSH_USER`/`SSH_KEY`/`SSH_KNOWN_HOSTS` and var `SSH_PORT`, and defines the host alias `target`.
-- `ci.yml`: typecheck + build of the site and `server/` on pull requests and pushes to other branches. Master is checked by the deploy workflows.
+- `ci.yml`: typecheck + build of the site and `server/`, and the tests, on pull requests (once per commit; a branch without a pull request only by hand, `workflow_dispatch`). Master is checked by the deploy workflows.
 - `deploy-site.yml`: runs on pushes to master (`paths-ignore`: admin server, its deploy files, Docker files, root Markdown), by hand, and from the admin panel's "Publish" (`GITHUB_WORKFLOW`, `workflow_dispatch`). One job:
   - writes `.env` from the keys of `.env.example`, taking values from the environment's variables (`vars`), and fails if a required key (one with an example value) has no value;
   - builds with `BASE_PATH` (var, default `/`, deliberately not an `.env` key) and writes `dist/version.txt` with the commit;

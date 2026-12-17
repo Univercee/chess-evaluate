@@ -1,10 +1,10 @@
 name: CI
 
-# Checks branches and pull requests; master itself is checked by the deploy workflows
+# Checks pull requests (once per commit: a push to a branch without a pull request isn't checked;
+# run it by hand there). Master itself is checked by deploy-site.yml before it deploys.
 on:
   pull_request:
-  push:
-    branches-ignore: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
