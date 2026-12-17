@@ -18,17 +18,17 @@ import { StockfishScore } from '../hooks/useStockfish';
  *   - brilliant = a sound sacrifice of a piece or the exchange: after the move the opponent can win
  *     a piece or the exchange (whether or not taking is good for them), and the move loses at most
  *     3.5 win-% points; a piece the opponent could already win before their previous move isn't
- *     sacrificed again (a capture taken back a move late, an offer not taken). In the endgame it must be the only strong move, and when the mover is
- *     already well ahead in material it must not lower the evaluation;
+ *     sacrificed again (a capture taken back a move late, an offer not taken). In the endgame it
+ *     must be the only strong move, and when the mover is already well ahead in material it must
+ *     not lower the evaluation;
  *   - blunder = a loss of 15+ win-% points that gives up the mover's own material (compared with
  *     the best line: a piece lost whatever is played isn't given up by this move, a piece the
  *     opponent just took and can be taken back is), allows mate, or lets a winning position (70%+)
- *     be drawn by rule (stalemate, repetition, insufficient material, 50 moves); or any loss of
- *     24+; a loss of 15–24 without any of these is a mistake (our own rules: Lichess calls any 15+
- *     loss a blunder);
- *   - miss = after the opponent's blunder, not punishing it: the best line won material or mated
- *     and the played move didn't, or it lost 24+ points without giving up material; it lost 5+
- *     win-% points and isn't a blunder by material or mate.
+ *     be drawn by rule (stalemate, repetition, insufficient material, 50 moves); a loss of 15+
+ *     without any of these, however big, is a mistake (our own rules, closer to Chess.com than
+ *     Lichess, which calls any 15+ loss a blunder);
+ *   - miss = a loss of 5+ win-% points right after the opponent's mistake, blunder or miss (the
+ *     chance it gave was let go), unless the move is a blunder itself.
  */
 
 export type MoveClass =
@@ -91,8 +91,8 @@ function playUci(chess: Chess, uci: string) {
 /** Material (in pawns) that counts as won, lost or sacrificed: at least the exchange */
 const MATERIAL_THRESHOLD = 2;
 
-/** A loss (win-%) that is a blunder by itself, without giving up material or allowing mate */
-const BLUNDER_LOSS_ANY = 24;
+/** The opponent's errors after which a move losing 5+ win-% is a miss rather than an inaccuracy or mistake */
+const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
 /** Win-% at which a position counts as winning: letting it be drawn by rule is a blunder */
 const WINNING = 70;
 /** How far to follow a line when looking for material won or lost */
@@ -251,8 +251,6 @@ function isRecapture(previousMove: { to: string; captured?: string } | undefined
   return !!previousMove?.captured && playedUci.slice(2, 4) === previousMove.to;
 }
 
-/** The side to move has a forced mate */
-const isMateFor = (score: StockfishScore) => score.type === 'mate' && score.value > 0;
 /** The side to move gets mated (mate 0: already checkmated) */
 const isMateAgainst = (score: StockfishScore) => score.type === 'mate' && score.value <= 0;
 /** The same score from the other side's perspective */
@@ -339,8 +337,6 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
   const startMaterial = materialBalance(position, mover);
   const bestMaterial = settledMaterial(fenBefore, bestLine.pv);
   const playedMaterial = settledMaterial(fenBefore, playedPv);
-  // Worse off in material than with the best line
-  const losesMaterial = bestMaterial - playedMaterial >= MATERIAL_THRESHOLD;
 
   // The mover's own material, what the move shouldn't give up: the material now, counting back a
   // piece the opponent just took (it can be taken back), but no more than the best line keeps (a piece
@@ -350,21 +346,14 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
   const givesUpMaterial = ownMaterial - playedMaterial >= MATERIAL_THRESHOLD;
 
   // Blunder: a big loss that gives up own material, allows a mate that wasn't coming anyway, or lets
-  // a winning position be drawn by rule. A big loss without any of these is only a mistake
+  // a winning position be drawn by rule. A big loss without any of these, however big (a position
+  // only getting worse), is a mistake, as on Chess.com
   const allowsMate = isMateAgainst(playedScore) && !isMateAgainst(bestLine.score);
   const allowsDraw = !!drawnAfter && winBefore >= WINNING;
   if (loss >= 15 && (givesUpMaterial || allowsMate || allowsDraw)) return 'blunder';
 
-  // Miss: the opponent's blunder offered mate or material, and this move didn't take it
-  const afterBlunder = previousClass === 'blunder';
-  if (afterBlunder) {
-    const missedMate = isMateFor(bestLine.score) && !isMateFor(playedScore);
-    const offeredMaterial = bestMaterial - startMaterial >= MATERIAL_THRESHOLD;
-    if (missedMate || (offeredMaterial && losesMaterial)) return 'miss';
-  }
-
-  // A huge drop is a blunder even without material, or a miss right after the opponent's blunder
-  if (loss >= BLUNDER_LOSS_ANY) return afterBlunder ? 'miss' : 'blunder';
+  // Miss: the opponent's error (a mistake, blunder or miss) gave a chance, and this move let it go
+  if (previousClass && CHANCE_GIVING.has(previousClass)) return 'miss';
 
   if (loss < 10) return 'inaccuracy';
   return 'mistake';

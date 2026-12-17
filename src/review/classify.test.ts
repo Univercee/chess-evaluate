@@ -70,24 +70,26 @@ describe('classifyMove: by the win-% lost', () => {
     expect(classifyMove(ctx(ITALIAN, 'b1c3', before, evalOf(['g8f6', cp(0)])))).toBe('good');
   });
 
-  it('inaccuracy (5–10), mistake (10–24), blunder (24+) when no material is lost', () => {
+  it('inaccuracy (5–10), mistake (10+) when no material is lost, however big the loss', () => {
     // A quiet move outside the engine's lines: judged by the evaluation after it
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(50)])))).toBe('inaccuracy');
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(110)])))).toBe('mistake');
-    // A loss under 24 that gives up no material and allows no mate is not a blunder…
+    // Giving up no material and allowing no mate, the position only gets worse: never a blunder
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(200)])))).toBe('mistake');
-    // …one of 24+ is
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)])))).toBe('blunder');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)])))).toBe('mistake');
   });
 
-  it("a loss of 24+ right after the opponent's blunder is a miss", () => {
-    const after = evalOf(['d7d5', cp(800)]);
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, after, { previousClass: 'blunder' }))).toBe('miss');
-    // After a lesser error it stays a blunder
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, after, { previousClass: 'mistake' }))).toBe('blunder');
+  it("a loss of 5+ right after the opponent's mistake, blunder or miss is a miss", () => {
+    for (const previousClass of ['mistake', 'blunder', 'miss'] as const) {
+      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)]), { previousClass }))).toBe('miss');
+      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(60)]), { previousClass }))).toBe('miss');
+    }
+    // Not after an inaccuracy, and not when losing under 5
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)]), { previousClass: 'inaccuracy' }))).toBe('mistake');
+    expect(classifyMove(ctx(ITALIAN, 'b1c3', before, evalOf(['g8f6', cp(0)]), { previousClass: 'blunder' }))).toBe('good');
   });
 
-  it('the thresholds themselves: just past 5, 10 and 24 win-%', () => {
+  it('the thresholds themselves: just past 5 and 10 win-%', () => {
     // Losses of about 6, 11, 18, 23 and 25.5 points
     const lossAfter = (afterCp: number) => winPercent(cp(35)) - (100 - winPercent(cp(afterCp)));
     for (const [afterCp, expected, min, max] of [
@@ -95,7 +97,7 @@ describe('classifyMove: by the win-% lost', () => {
       [120, 'mistake', 10, 15],
       [170, 'mistake', 15, 25],
       [230, 'mistake', 20, 24],
-      [260, 'blunder', 24, 28],
+      [260, 'mistake', 24, 28],
     ] as const) {
       expect(lossAfter(afterCp)).toBeGreaterThan(min);
       expect(lossAfter(afterCp)).toBeLessThan(max);
@@ -121,9 +123,8 @@ describe('classifyMove: blunder and miss', () => {
     // d3 keeps White's own material: the queen just escapes
     const after = evalOf([['h4f6', 'b1c3'], cp(0)]);
     expect(classifyMove(ctx(HANGING_QUEEN, 'd2d3', takeQueen, after, { previousClass: 'blunder' }))).toBe('miss');
-    // After a lesser error, or none, it's no miss: a loss of 46 points, a blunder even without material
-    expect(classifyMove(ctx(HANGING_QUEEN, 'd2d3', takeQueen, after, { previousClass: 'mistake' }))).toBe('blunder');
-    expect(classifyMove(ctx(HANGING_QUEEN, 'd2d3', takeQueen, after))).toBe('blunder');
+    // Without an error before it, a loss of 46 points that keeps own material is a mistake
+    expect(classifyMove(ctx(HANGING_QUEEN, 'd2d3', takeQueen, after))).toBe('mistake');
   });
 
   it('a loss that gives up own material is a blunder', () => {
@@ -142,8 +143,8 @@ describe('classifyMove: blunder and miss', () => {
     const before = evalOf(['f1b5', mate(3)], ['f1c4', cp(300)]);
     const after = evalOf(['d7d6', cp(-300)]);
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, after, { previousClass: 'blunder' }))).toBe('miss');
-    // Not after a mistake: then it is judged by the loss
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, after, { previousClass: 'mistake' }))).toBe('mistake');
+    // Without an error before it, it is judged by the loss
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, after))).toBe('mistake');
   });
 });
 
