@@ -37,13 +37,13 @@ function snapshots(db: Db, network: string, days: number): { date: string; follo
   });
 }
 
-function cached<T>(db: Db, key: string, refresh: boolean): T | null {
+export function cached<T>(db: Db, key: string, refresh: boolean): T | null {
   if (refresh) return null;
   const row = db.prepare('SELECT json, fetched_at FROM stats_cache WHERE query = ?').get(key) as { json: string; fetched_at: number } | undefined;
   return row && Date.now() - row.fetched_at < CACHE_MS ? (JSON.parse(row.json) as T) : null;
 }
 
-function cache(db: Db, key: string, value: { fetchedAt: number }) {
+export function cache(db: Db, key: string, value: { fetchedAt: number }) {
   db.prepare(
     'INSERT INTO stats_cache (query, json, fetched_at) VALUES (?, ?, ?) ON CONFLICT(query) DO UPDATE SET json = excluded.json, fetched_at = excluded.fetched_at'
   ).run(key, JSON.stringify(value), value.fetchedAt);

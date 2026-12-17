@@ -282,3 +282,13 @@ export async function vkStats(community: VkCommunity, days: number): Promise<VkS
     })),
   };
 }
+
+/** Views, likes and comments of the community's posts by id (the content plan's cells) */
+export async function vkPostStats(community: VkCommunity, ids: string[]): Promise<{ id: string; views: number; likes: number; comments: number }[]> {
+  if (!ids.length) return [];
+  const posts = ids.slice(0, 100).map((id) => `-${community.groupId}_${id}`).join(',');
+  // 5.186+ answers { items }, older versions a plain list
+  const answer = await call<{ items: VkWallPost[] } | VkWallPost[]>(community, 'wall.getById', { posts });
+  const items = Array.isArray(answer) ? answer : answer.items;
+  return items.map((post) => ({ id: String(post.id), views: post.views?.count ?? 0, likes: post.likes?.count ?? 0, comments: post.comments?.count ?? 0 }));
+}
