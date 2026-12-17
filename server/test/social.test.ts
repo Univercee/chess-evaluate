@@ -215,6 +215,10 @@ describe('social: what each kind accepts', () => {
       expect(await error({ kind: 'post', text: 'x'.repeat(1100), networks: ['telegram'], mediaId: jpeg.id })).toContain('1024');
       expect(await error({ kind: 'post', networks: ['telegram'] })).toContain('Пустой пост');
       expect(await error({ kind: 'video', title: 'T', networks: ['youtube'], mediaId: video.id, coverId: video.id })).toContain('Обложка');
+      // A short's cover is Instagram Reels' only, in JPEG
+      expect(await error({ kind: 'short', networks: ['vk'], mediaId: video.id, coverId: jpeg.id })).toContain('только для Instagram Reels');
+      expect(await error({ kind: 'short', networks: ['instagram'], mediaId: video.id, coverId: png.id })).toContain('только JPEG');
+      expect(await error({ kind: 'post', text: 'hi', networks: ['telegram'], coverId: jpeg.id })).toContain('Обложка');
       // A video over the Bot API's 50 MB
       db.prepare('UPDATE social_media SET size = ? WHERE id = ?').run(60 * 1024 * 1024, video.id);
       expect(await error({ kind: 'video', title: 'T', networks: ['youtube', 'telegram'], mediaId: video.id })).toContain('50 МБ');
@@ -330,6 +334,38 @@ describe('social: publishing', () => {
       await publishDue(db, settings);
       [result] = await posts();
       expect(result.targets.tiktok).toMatchObject({ status: 'published', url: 'https://www.tiktok.com/@checkblade/video/7311', externalId: '7311' });
+    } finally {
+      await close();
+    }
+  });
+
+  it('a Reel gets its cover from a signed link; Telegram leaves a short without it', async () => {
+    const fake = fakeFetch((url, init) => {
+      if (url === `${IG}/1789/media` && init.method === 'POST') return { body: { id: 'c2' } };
+      if (url.startsWith(`${IG}/c2?`)) return { body: { status_code: 'FINISHED' } };
+      if (url === `${IG}/1789/media_publish`) return { body: { id: 'm2' } };
+      if (url.startsWith(`${IG}/m2?`)) return { body: { permalink: 'https://www.instagram.com/reel/r2/' } };
+      if (url === `${TG}/sendVideo`) return tgOk({ message_id: 8, chat: { username: 'checkblade' } });
+      return { status: 404 };
+    });
+    const { app, upload, post, posts, settings, db, close } = await setup(fake, ['instagram', 'telegram']);
+    try {
+      const video = (await upload('video/mp4', Buffer.from('mp4'), 'reel.mp4')).json();
+      const cover = (await upload('image/jpeg', Buffer.from('cover-bytes'), 'cover.jpg')).json();
+      expect((await post({ kind: 'short', title: 'Ход', mediaId: video.id, coverId: cover.id, networks: ['instagram', 'telegram'] })).statusCode).toBe(200);
+      await publishDue(db, settings);
+      const [result] = await posts();
+      expect(result.cover.id).toBe(cover.id);
+      expect(result.targets.instagram).toMatchObject({ status: 'published', url: 'https://www.instagram.com/reel/r2/' });
+
+      const created = new URLSearchParams(String(fake.calls.find((c) => c.url === `${IG}/1789/media`)!.init.body));
+      expect(created.get('media_type')).toBe('REELS');
+      const link = new URL(created.get('cover_url')!);
+      const served = await app.inject({ method: 'GET', url: `${link.pathname}${link.search}` });
+      expect(served.body).toBe('cover-bytes');
+
+      const sent = fake.calls.find((c) => c.url === `${TG}/sendVideo`)!.init.body as FormData;
+      expect(sent.get('cover')).toBeNull();
     } finally {
       await close();
     }

@@ -109,7 +109,7 @@ export const instagramOAuth: OAuthProvider = {
 
 export const instagramAdapter: Adapter = {
   async publish({ settings, account, publication }: PublishContext): Promise<PublishResult> {
-    const { kind, media } = publication;
+    const { kind, media, cover } = publication;
     if (!media) throw new SocialError(`Instagram: нужен ${kind === 'post' ? 'снимок' : 'видеофайл'}`, 400);
     if (kind === 'post' && media.type !== 'image/jpeg') throw new SocialError('Instagram: фото в ленту принимаются только в JPEG', 400);
     if (!settings.publicUrl) throw new SocialError('Instagram: задайте ADMIN_PUBLIC_URL, Instagram скачивает файлы по ссылке', 503);
@@ -119,7 +119,15 @@ export const instagramAdapter: Adapter = {
       `/${account.accountId}/media`,
       kind === 'post'
         ? { image_url: url, caption, access_token: account.tokens.access }
-        : { media_type: 'REELS', video_url: url, caption, share_to_feed: 'true', access_token: account.tokens.access },
+        : {
+            media_type: 'REELS',
+            video_url: url,
+            // The Reel's own cover picture (JPEG), else Instagram takes a frame
+            cover_url: cover ? publicMediaUrl(settings.publicUrl, settings.secret, cover) : undefined,
+            caption,
+            share_to_feed: 'true',
+            access_token: account.tokens.access,
+          },
       'POST'
     );
     return { status: 'processing', ref: container.id };

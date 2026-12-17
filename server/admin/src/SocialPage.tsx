@@ -741,10 +741,14 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
     setKind(next);
     // A photo doesn't fit a video and back
     if (media && isVideo(media.type) !== (next !== 'post')) setMedia(null);
-    if (next !== 'video') setCover(null);
+    // A video's cover may be a PNG, a Reel's is JPEG
+    setCover(null);
   };
   const toggle = (network: Network) =>
     setChosen((all) => ({ ...all, [kind]: all[kind].includes(network) ? all[kind].filter((n) => n !== network) : [...all[kind], network] }));
+
+  // A video's cover goes to YouTube and Telegram, a short's to Instagram Reels only
+  const coverUsed = !!cover && (kind === 'video' || (kind === 'short' && networks.includes('instagram')));
 
   const counters = networks.map((network) => {
     const sent = network === 'youtube' ? text.trim() : [kind === 'post' ? '' : title.trim(), text.trim()].filter(Boolean).join('\n\n');
@@ -771,7 +775,7 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
       const publishAt = when === 'later' ? new Date(at).getTime() : null;
       await api<Post>('/api/admin/social/posts', {
         method: 'POST',
-        body: { kind, title: kind === 'post' ? '' : title, text, mediaId: media?.id ?? null, coverId: cover?.id ?? null, networks, options, publishAt, planId },
+        body: { kind, title: kind === 'post' ? '' : title, text, mediaId: media?.id ?? null, coverId: coverUsed ? cover!.id : null, networks, options, publishAt, planId },
       });
       setTitle('');
       setText('');
@@ -840,6 +844,9 @@ function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () =
       {media && <MediaPreview media={media} />}
       {kind === 'video' && (
         <FilePicker label="Обложка (YouTube, Telegram)" accept="image/jpeg,image/png" media={cover} onUploaded={setCover} onClear={() => setCover(null)} />
+      )}
+      {kind === 'short' && networks.includes('instagram') && (
+        <FilePicker label="Обложка Reels (Instagram)" accept="image/jpeg,image/png,image/webp" jpeg media={cover} onUploaded={setCover} onClear={() => setCover(null)} />
       )}
       {kind === 'post' && media && networks.includes('vk') && vkGroupKey(status) && (
         <p className="text-xs text-amber-300">ВКонтакте: уйдёт только текст — ключ сообщества не умеет загружать фото</p>

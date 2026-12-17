@@ -173,7 +173,10 @@ function validate(db: Db, settings: SocialSettings, input: z.output<typeof postI
       throw fail('TikTok: брендированный контент нельзя опубликовать с видимостью «Только я»');
     }
   }
-  if (cover && (kind !== 'video' || isVideo(cover.type))) throw fail('Обложка — это фото, и только для «Видео»');
+  // A video's cover goes to YouTube and Telegram; a short's only to Instagram Reels (cover_url)
+  if (cover && (kind === 'post' || isVideo(cover.type))) throw fail('Обложка — это фото, и только для «Видео» или «Короткого видео»');
+  if (cover && kind === 'short' && !networks.includes('instagram')) throw fail('Обложка короткого видео — только для Instagram Reels');
+  if (cover && kind === 'short' && cover.type !== 'image/jpeg') throw fail('Instagram: обложка Reels — только JPEG');
   if (networks.includes('telegram') && media && media.size > TELEGRAM_MAX_BYTES) {
     throw fail('Telegram: бот может отправить файл не больше 50 МБ; уберите Telegram или сожмите файл');
   }
@@ -203,7 +206,7 @@ export function createPost(db: Db, settings: SocialSettings, raw: PostInput): Po
   const targets = Object.fromEntries(networks.map((network) => [network, { status: 'scheduled' } satisfies Target]));
   const { lastInsertRowid } = db
     .prepare('INSERT INTO social_posts (kind, title, text, media_id, cover_id, options, publish_at, targets, plan_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(input.kind, title, text, media?.id ?? null, input.kind === 'video' ? (cover?.id ?? null) : null, JSON.stringify(input.options), publishAt, JSON.stringify(targets), input.planId, now);
+    .run(input.kind, title, text, media?.id ?? null, input.kind === 'post' ? null : (cover?.id ?? null), JSON.stringify(input.options), publishAt, JSON.stringify(targets), input.planId, now);
   return toPost(db, getRow(db, Number(lastInsertRowid)));
 }
 
