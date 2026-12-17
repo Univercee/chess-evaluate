@@ -1,33 +1,26 @@
-import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from 'recharts';
 import type { AccountView } from '../../src/social/accounts';
 import type { PostOptions } from '../../src/social/adapter';
 import type { Kind, Network } from '../../src/social/common';
-import type { PlanItem } from '../../src/plan';
 import type { MediaRecord } from '../../src/social/media';
-import type { Post, Target } from '../../src/social/posts';
 import type { SocialStatus } from '../../src/social/routes';
 import type { ProxyCheck, SettingsView } from '../../src/social/settings';
-import type { ChannelStats, TelegramStats } from '../../src/social/stats';
+import type { NetworkHistory } from '../../src/social/stats';
 import type { TelegramProfile } from '../../src/social/telegram';
 import type { CreatorInfo } from '../../src/social/tiktok';
-import type { VkProfile, VkStats } from '../../src/social/vk';
+import type { VkProfile } from '../../src/social/vk';
 import { api, uploadFile } from './api';
 
 /**
  * Social networks: linking the accounts (YouTube, TikTok, Instagram through their login pages,
- * Telegram and VK with a token), publishing by kind (video, short video, post) now or at a time, the
- * queue, the Telegram and VK profiles, and statistics.
+ * Telegram and VK with a token), each card with small charts of its followers, views and likes, the
+ * apps' keys and the proxy, and the Telegram and VK profiles. Publications are prepared and sent
+ * from the content plan (PlanPage.tsx), which reuses the pickers and checks exported here.
  */
 
 const NETWORK_LABELS: Record<Network, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', telegram: 'Telegram', vk: 'ВКонтакте' };
 const ORDER: Network[] = ['youtube', 'tiktok', 'instagram', 'telegram', 'vk'];
-const KIND_LABELS: Record<Kind, string> = { video: 'Видео', short: 'Короткое видео', post: 'Пост' };
-const KIND_HINTS: Record<Kind, string> = {
-  video: 'Горизонтальное видео: YouTube, Telegram, ВКонтакте',
-  short: 'Вертикальное видео: TikTok, Reels, Shorts, ВКонтакте, Telegram',
-  post: 'Текст и фото: Instagram, Telegram, ВКонтакте',
-};
 /** Text limits as the server checks them (src/social/common.ts LIMITS) */
 export const LIMITS: Record<Network, { text: number; caption: number }> = {
   telegram: { text: 4096, caption: 1024 },
@@ -65,8 +58,6 @@ const field = 'w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-md te
 const inline = field.replace('w-full ', '');
 const button = 'px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-sm';
 const primary = 'px-4 py-2 rounded-md bg-sky-700 hover:bg-sky-600 disabled:opacity-40 text-sm font-medium text-white';
-const GRID = '#374151';
-const AXIS_TICK = { fill: '#9ca3af', fontSize: 12 };
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const formatNumber = (n: number) => n.toLocaleString('ru-RU');
@@ -239,7 +230,71 @@ function TokenForm({ network, onLinked }: { network: 'telegram' | 'vk'; onLinked
   );
 }
 
-function ConnectionCard({ network, info, reload }: { network: Network; info: SocialStatus['networks'][Network]; reload: () => void }) {
+/** Where a network's views and likes come from (src/social/stats.ts accountNumbers) */
+const SOURCES: Record<Network, { views: string | null; likes: string | null }> = {
+  youtube: { views: 'всего на канале', likes: 'публикаций из админки' },
+  tiktok: { views: 'публикаций из админки', likes: 'всего в аккаунте' },
+  instagram: { views: null, likes: 'публикаций из админки' },
+  vk: { views: 'публикаций из админки', likes: 'публикаций из админки' },
+  telegram: { views: null, likes: null },
+};
+
+/** A small line of one number by day, with its latest value and the change over the period */
+function Sparkline({ label, hint, points, color }: { label: string; hint: string; points: { date: string; value: number }[]; color: string }) {
+  const last = points.at(-1)?.value ?? null;
+  const change = points.length > 1 && last !== null ? last - points[0].value : null;
+  return (
+    <div className="flex flex-col gap-0.5" title={`${label}: ${hint}`}>
+      <div className="flex items-baseline gap-1.5 text-xs">
+        <span className="text-gray-400">{label}</span>
+        <span className="ml-auto text-white font-semibold tabular-nums">{last === null ? '—' : formatNumber(last)}</span>
+        {change !== null && change !== 0 && (
+          <span className={`tabular-nums ${change > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+            {change > 0 ? '+' : ''}
+            {formatNumber(change)}
+          </span>
+        )}
+      </div>
+      <div className="h-8">
+        {points.length > 1 ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={points} margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
+              <YAxis hide domain={['dataMin', 'dataMax']} />
+              <Tooltip
+                contentStyle={{ background: '#111827', border: '1px solid #374151', borderRadius: 6, fontSize: 12, padding: '2px 6px' }}
+                labelStyle={{ color: '#9ca3af' }}
+                labelFormatter={(_, payload) => (payload?.[0] ? formatDay(String(payload[0].payload.date)) : '')}
+                formatter={(value) => [formatNumber(Number(value)), label]}
+              />
+              <Line type="monotone" dataKey="value" stroke={color} strokeWidth={1.5} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="h-full border-b border-dashed border-gray-700 text-[10px] text-gray-500 flex items-end">{points.length ? 'история копится с сегодняшнего дня' : ''}</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Followers, views and likes of a linked network over the last 30 days */
+function CardCharts({ network, history }: { network: Network; history: NetworkHistory | undefined }) {
+  if (!history) return <span className="text-xs text-gray-500">Загрузка статистики…</span>;
+  const series = (key: 'followers' | 'views' | 'likes') =>
+    history.byDay.filter((d) => d[key] !== null).map((d) => ({ date: d.date, value: d[key] as number }));
+  const source = SOURCES[network];
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-gray-700 pt-2">
+      <Sparkline label="Подписчики" hint="за 30 дней" points={series('followers')} color="#38bdf8" />
+      {source.views && <Sparkline label="Просмотры" hint={source.views} points={series('views')} color="#a78bfa" />}
+      {source.likes && <Sparkline label="Лайки" hint={source.likes} points={series('likes')} color="#f472b6" />}
+      {!source.views && !source.likes && <span className="text-[11px] text-gray-500">{network === 'telegram' ? 'Просмотры и лайки Telegram не отдаёт боту' : 'Просмотры не отдаются через API'}</span>}
+      {history.error && <span className="text-[11px] text-amber-300">Сегодняшние цифры не получены: {history.error}</span>}
+    </div>
+  );
+}
+
+function ConnectionCard({ network, info, history, reload }: { network: Network; info: SocialStatus['networks'][Network]; history: NetworkHistory | undefined; reload: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState(false);
   const account: AccountView | null = info.account;
@@ -301,6 +356,7 @@ function ConnectionCard({ network, info, reload }: { network: Network; info: Soc
               Отвязать
             </button>
           </div>
+          {!account.needsReconnect && <CardCharts network={network} history={history} />}
         </>
       ) : info.missing ? (
         <span className="text-xs text-gray-400">Задайте {info.missing} (server/SOCIAL.md)</span>
@@ -698,296 +754,6 @@ export function TikTokOptions({
   );
 }
 
-function Composer({ status, onCreated }: { status: SocialStatus; onCreated: () => void }) {
-  const [kind, setKind] = useState<Kind>('post');
-  const available = status.kinds[kind].filter((n) => canTake(status, n, kind));
-  const [chosen, setChosen] = useState<Record<Kind, Network[]>>(() => ({
-    video: status.kinds.video.filter((n) => canTake(status, n, 'video')),
-    short: status.kinds.short.filter((n) => canTake(status, n, 'short')),
-    post: status.kinds.post.filter((n) => canTake(status, n, 'post')),
-  }));
-  const networks = chosen[kind].filter((n) => available.includes(n));
-  const [title, setTitle] = useState('');
-  const [text, setText] = useState('');
-  const [media, setMedia] = useState<MediaRecord | null>(null);
-  const [cover, setCover] = useState<MediaRecord | null>(null);
-  const [options, setOptions] = useState<PostOptions>({ youtubePrivacy: 'public' });
-  const [creator, setCreator] = useState<CreatorInfo | null>(null);
-  const [disclose, setDisclose] = useState(false);
-  const [creatorError, setCreatorError] = useState<string | null>(null);
-  const [when, setWhen] = useState<'now' | 'later'>('now');
-  const [at, setAt] = useState(inAnHour);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
-  // The content plan's post it belongs to (its cells are filled when it is published)
-  const [plan, setPlan] = useState<PlanItem[]>([]);
-  const [planId, setPlanId] = useState<number | null>(null);
-  useEffect(() => {
-    api<PlanItem[]>('/api/admin/plan')
-      .then((items) => setPlan(items.filter((item) => !item.cancelled && Object.values(item.cells).some((c) => c.state === 'planned' || c.state === 'overdue'))))
-      .catch(() => setPlan([]));
-  }, []);
-
-  const tiktok = networks.includes('tiktok');
-  useEffect(() => {
-    if (!tiktok || creator) return;
-    api<CreatorInfo>('/api/admin/social/tiktok/creator')
-      .then(setCreator)
-      .catch((err) => setCreatorError(message(err)));
-  }, [tiktok, creator]);
-
-  const switchKind = (next: Kind) => {
-    setKind(next);
-    // A photo doesn't fit a video and back
-    if (media && isVideo(media.type) !== (next !== 'post')) setMedia(null);
-    // A video's cover may be a PNG, a Reel's is JPEG
-    setCover(null);
-  };
-  const toggle = (network: Network) =>
-    setChosen((all) => ({ ...all, [kind]: all[kind].includes(network) ? all[kind].filter((n) => n !== network) : [...all[kind], network] }));
-
-  // A video's cover goes to YouTube and Telegram, a short's to Instagram Reels only
-  const coverUsed = !!cover && (kind === 'video' || (kind === 'short' && networks.includes('instagram')));
-
-  const counters = networks.map((network) => {
-    const sent = network === 'youtube' ? text.trim() : [kind === 'post' ? '' : title.trim(), text.trim()].filter(Boolean).join('\n\n');
-    const limit = media ? LIMITS[network].caption : LIMITS[network].text;
-    return { network, length: sent.length, limit };
-  });
-  const warnings = useMemo(() => (media && isVideo(media.type) ? videoWarnings(kind, media, networks, creator) : []), [kind, media, networks, creator]);
-  const missing = [
-    !networks.length && 'выберите сети',
-    kind !== 'post' && !media && 'загрузите видео',
-    kind === 'post' && !media && !text.trim() && 'нужен текст или фото',
-    kind === 'post' && networks.includes('instagram') && !media && 'Instagram: нужно фото',
-    kind !== 'post' && networks.includes('youtube') && !title.trim() && 'YouTube: нужно название',
-    tiktok && !options.tiktokPrivacy && 'TikTok: выберите, кто увидит',
-    tiktok && disclose && !options.tiktokBrandOrganic && !options.tiktokBrandContent && 'TikTok: отметьте, что продвигает видео',
-    counters.some((c) => c.length > c.limit) && 'текст длиннее лимита',
-  ].filter(Boolean) as string[];
-
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    setDone(null);
-    try {
-      const publishAt = when === 'later' ? new Date(at).getTime() : null;
-      await api<Post>('/api/admin/social/posts', {
-        method: 'POST',
-        body: { kind, title: kind === 'post' ? '' : title, text, mediaId: media?.id ?? null, coverId: coverUsed ? cover!.id : null, networks, options, publishAt, planId },
-      });
-      setTitle('');
-      setText('');
-      setMedia(null);
-      setCover(null);
-      setPlanId(null);
-      setDone(when === 'later' ? `Запланировано на ${formatTime(publishAt!)}` : 'Публикуется…');
-      onCreated();
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card title="Новая публикация">
-      <div className="flex flex-wrap items-center gap-2">
-        {(['video', 'short', 'post'] as const).map((k) => (
-          <button key={k} className={`${button} ${k === kind ? '!bg-sky-700 text-white' : ''}`} onClick={() => switchKind(k)}>
-            {KIND_LABELS[k]}
-          </button>
-        ))}
-        <span className="text-xs text-gray-400 ml-2">{KIND_HINTS[kind]}</span>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-4 text-sm">
-        {status.kinds[kind].map((network) => {
-          const ok = canTake(status, network, kind);
-          const why = !usable(status, network) ? 'Не подключён' : 'Ключ сообщества не умеет загружать видео';
-          return (
-            <label key={network} className={`flex items-center gap-2 ${ok ? '' : 'opacity-40'}`} title={ok ? undefined : why}>
-              <input type="checkbox" disabled={!ok} checked={networks.includes(network)} onChange={() => toggle(network)} />
-              {NETWORK_LABELS[network]}
-            </label>
-          );
-        })}
-      </div>
-
-      {kind !== 'post' && (
-        <label className="flex flex-col gap-1 text-sm text-gray-300">
-          <span>
-            Название <span className="text-xs text-gray-500">{title.trim().length} / 100{kind === 'short' && networks.includes('youtube') ? ' · YouTube добавит #Shorts' : ''}</span>
-          </span>
-          <input className={field} value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-      )}
-      <textarea className={`${field} min-h-32`} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'post' ? 'Текст поста' : 'Описание'} />
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400">
-        {counters.map(({ network, length, limit }) => (
-          <span key={network} className={length > limit ? 'text-red-400' : ''}>
-            {NETWORK_LABELS[network]}: {length} / {limit}
-            {media && network === 'telegram' ? ' (подпись к файлу)' : ''}
-          </span>
-        ))}
-      </div>
-
-      <FilePicker
-        label={kind === 'post' ? 'Фото' : 'Видео'}
-        accept={kind === 'post' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/webm,video/quicktime'}
-        jpeg={kind === 'post'}
-        media={media}
-        onUploaded={setMedia}
-        onClear={() => setMedia(null)}
-      />
-      {media && <MediaPreview media={media} />}
-      {kind === 'video' && (
-        <FilePicker label="Обложка (YouTube, Telegram)" accept="image/jpeg,image/png" media={cover} onUploaded={setCover} onClear={() => setCover(null)} />
-      )}
-      {kind === 'short' && networks.includes('instagram') && (
-        <FilePicker label="Обложка Reels (Instagram)" accept="image/jpeg,image/png,image/webp" jpeg media={cover} onUploaded={setCover} onClear={() => setCover(null)} />
-      )}
-      {kind === 'post' && media && networks.includes('vk') && vkGroupKey(status) && (
-        <p className="text-xs text-amber-300">ВКонтакте: уйдёт только текст — ключ сообщества не умеет загружать фото</p>
-      )}
-      {warnings.map((w) => (
-        <p key={w} className="text-xs text-amber-300">
-          {w}
-        </p>
-      ))}
-
-      {kind !== 'post' && networks.includes('youtube') && (
-        <label className="flex items-center gap-2 text-sm">
-          YouTube: доступ
-          <select className={inline} value={options.youtubePrivacy ?? 'public'} onChange={(e) => setOptions({ ...options, youtubePrivacy: e.target.value as PostOptions['youtubePrivacy'] })}>
-            <option value="public">Открытый</option>
-            <option value="unlisted">По ссылке</option>
-            <option value="private">Ограниченный</option>
-          </select>
-          <span className="text-xs text-gray-500">Пока Google не проверил проект, видео будут ограниченными</span>
-        </label>
-      )}
-      {kind === 'short' && tiktok && <TikTokOptions options={options} setOptions={setOptions} creator={creator} error={creatorError} disclose={disclose} setDisclose={setDisclose} />}
-
-      {plan.length > 0 && (
-        <label className="flex items-center gap-2 text-sm">
-          Пост из плана
-          <select className={inline} value={planId ?? ''} onChange={(e) => setPlanId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">— не из плана —</option>
-            {plan.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-                {item.plannedDate ? ` · ${formatDay(item.plannedDate)}` : ''}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-gray-500">Ячейки плана отметятся сами</span>
-        </label>
-      )}
-
-      <div className="flex flex-wrap items-center gap-4 text-sm">
-        <label className="flex items-center gap-2">
-          <input type="radio" checked={when === 'now'} onChange={() => setWhen('now')} />
-          Сейчас
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="radio" checked={when === 'later'} onChange={() => setWhen('later')} />
-          Запланировать
-        </label>
-        {when === 'later' && <input type="datetime-local" className={inline} value={at} onChange={(e) => setAt(e.target.value)} />}
-        {missing.length > 0 && <span className="text-xs text-gray-500">{missing.join(' · ')}</span>}
-        <button className={`${primary} ml-auto`} disabled={busy || missing.length > 0} onClick={submit}>
-          {busy ? 'Отправка…' : when === 'later' ? 'Запланировать' : 'Опубликовать'}
-        </button>
-      </div>
-      <ErrorBox text={error} />
-      {done && <p className="text-sm text-emerald-400">{done}</p>}
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
-// Queue and history
-
-const TARGET_LABELS: Record<Target['status'], { text: string; color: string }> = {
-  scheduled: { text: 'Запланировано', color: 'text-sky-300' },
-  publishing: { text: 'Отправляется…', color: 'text-amber-300' },
-  processing: { text: 'Обрабатывается сетью…', color: 'text-amber-300' },
-  published: { text: 'Опубликовано', color: 'text-emerald-400' },
-  failed: { text: 'Ошибка', color: 'text-red-400' },
-};
-
-function Posts({ posts, reload }: { posts: Post[]; reload: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  const act = async (path: string, method: 'POST' | 'DELETE') => {
-    setError(null);
-    try {
-      await api(path, { method });
-      reload();
-    } catch (err) {
-      setError(message(err));
-    }
-  };
-  return (
-    <Card title="Очередь и история" actions={<button className={button} onClick={reload}>Обновить</button>}>
-      <ErrorBox text={error} />
-      {posts.length === 0 && <p className="text-sm text-gray-500">Публикаций пока нет</p>}
-      <div className="flex flex-col divide-y divide-gray-700">
-        {posts.map((post) => {
-          const targets = ORDER.filter((n) => post.targets[n]).map((n) => [n, post.targets[n]!] as const);
-          const anyFailed = targets.some(([, t]) => t.status === 'failed');
-          const deletable = targets.every(([, t]) => t.status === 'scheduled' || t.status === 'failed');
-          return (
-            <div key={post.id} className="py-3 flex flex-col gap-1.5">
-              <div className="flex items-center gap-3 text-xs text-gray-400">
-                <span className="text-gray-300">{KIND_LABELS[post.kind]}</span>
-                <span>{formatTime(post.publishAt)}</span>
-                {post.media && (
-                  <span className="truncate">
-                    {post.media.name} · {formatSize(post.media.size)}
-                  </span>
-                )}
-                <span className="ml-auto flex gap-3 shrink-0">
-                  {anyFailed && (
-                    <button className="text-sky-400 hover:underline" onClick={() => act(`/api/admin/social/posts/${post.id}/retry`, 'POST')}>
-                      Повторить
-                    </button>
-                  )}
-                  {deletable && (
-                    <button className="text-gray-400 hover:text-red-300" onClick={() => act(`/api/admin/social/posts/${post.id}`, 'DELETE')}>
-                      Удалить
-                    </button>
-                  )}
-                </span>
-              </div>
-              {post.title && <p className="text-sm font-semibold text-white">{post.title}</p>}
-              <p className="text-sm text-gray-200 whitespace-pre-wrap line-clamp-3">{post.text || (post.title ? '' : '—')}</p>
-              <div className="flex flex-col gap-0.5 text-xs">
-                {targets.map(([network, target]) => (
-                  <span key={network} className={TARGET_LABELS[target.status].color}>
-                    {NETWORK_LABELS[network]}: {TARGET_LABELS[target.status].text}
-                    {target.url && (
-                      <>
-                        {' · '}
-                        <a href={target.url} target="_blank" rel="noreferrer" className="underline">
-                          открыть
-                        </a>
-                      </>
-                    )}
-                    {target.warning && <span className="text-amber-300"> — {target.warning}</span>}
-                    {target.error && <span className={target.status === 'failed' ? 'text-red-300' : 'text-gray-400'}> — {target.error}</span>}
-                  </span>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </Card>
-  );
-}
-
 // ---------------------------------------------------------------------------------------------
 // Profiles (Telegram and VK: the others don't allow it through their APIs)
 
@@ -1133,202 +899,6 @@ function VkProfileCard() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Statistics
-
-function Chart<T extends { date: string }>({ data, series }: { data: T[]; series: { key: keyof T & string; label: string; color: string }[] }) {
-  if (data.length === 0) return <p className="text-sm text-gray-500">Пока нет данных</p>;
-  return (
-    <ResponsiveContainer width="100%" height={220}>
-      <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey="date" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={formatDay} minTickGap={24} />
-        <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={44} allowDecimals={false} />
-        <Tooltip
-          contentStyle={{ background: '#111827', border: '1px solid #374151', borderRadius: 6 }}
-          labelStyle={{ color: '#9ca3af' }}
-          labelFormatter={(date) => formatDay(String(date))}
-          formatter={(value, name) => [formatNumber(Number(value)), series.find((s) => s.key === name)?.label ?? name]}
-        />
-        {series.length > 1 && <Legend formatter={(key) => <span className="text-gray-300">{series.find((s) => s.key === key)?.label ?? key}</span>} />}
-        {series.map((s) => (
-          <Line key={s.key} type="monotone" dataKey={s.key} stroke={s.color} strokeWidth={2} dot={false} />
-        ))}
-      </LineChart>
-    </ResponsiveContainer>
-  );
-}
-
-function Totals({ items }: { items: { label: string; value: number }[] }) {
-  return (
-    <div className="grid grid-cols-3 gap-3">
-      {items.map(({ label, value }) => (
-        <div key={label}>
-          <div className="text-xs text-gray-400">{label}</div>
-          <div className="text-2xl font-bold text-white tabular-nums">{formatNumber(value)}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function TelegramStatsCard() {
-  const [stats, setStats] = useState<TelegramStats | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api<TelegramStats>('/api/admin/social/stats/telegram?days=90').then(setStats).catch((err) => setError(message(err)));
-  }, []);
-  return (
-    <Card title="Telegram: подписчики">
-      <ErrorBox text={error} />
-      {stats && (
-        <>
-          <div className="text-3xl font-bold text-white tabular-nums">{formatNumber(stats.members)}</div>
-          <Chart data={stats.byDay} series={[{ key: 'followers', label: 'Подписчики', color: '#60a5fa' }]} />
-          <p className="text-xs text-gray-500">
-            Число подписчиков записывается раз в сутки. Просмотры постов Bot API не отдаёт: они в статистике канала в самом Telegram.
-          </p>
-        </>
-      )}
-    </Card>
-  );
-}
-
-function VkStatsCard() {
-  const [stats, setStats] = useState<(VkStats & { fetchedAt: number }) | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback((refresh = false) => {
-    setError(null);
-    api<VkStats & { fetchedAt: number }>(`/api/admin/social/stats/vk?days=30${refresh ? '&refresh=1' : ''}`)
-      .then(setStats)
-      .catch((err) => setError(message(err)));
-  }, []);
-  useEffect(() => load(), [load]);
-  const sum = (key: 'subscribed' | 'unsubscribed') => stats?.byDay.reduce((total, day) => total + day[key], 0) ?? 0;
-  return (
-    <Card title="ВКонтакте: 30 дней" actions={<button className={button} onClick={() => load(true)}>Обновить</button>}>
-      <ErrorBox text={error} />
-      {stats && (
-        <>
-          <Totals
-            items={
-              stats.limited
-                ? [{ label: 'Участники', value: stats.members }]
-                : [
-                    { label: 'Участники', value: stats.members },
-                    { label: 'Вступили', value: sum('subscribed') },
-                    { label: 'Вышли', value: sum('unsubscribed') },
-                  ]
-            }
-          />
-          {stats.limited ? (
-            <p className="text-xs text-gray-500">
-              Охват, посетители, вступления и выходы доступны только с токеном администратора: ключ сообщества их не отдаёт. Число участников записывается раз в сутки.
-            </p>
-          ) : (
-            <Chart
-              data={stats.byDay}
-              series={[
-                { key: 'reach', label: 'Охват', color: '#60a5fa' },
-                { key: 'visitors', label: 'Посетители', color: '#f59e0b' },
-              ]}
-            />
-          )}
-          <table className="w-full text-sm">
-            <thead className="text-xs text-gray-400 text-left">
-              <tr>
-                <th className="font-normal py-1">Пост</th>
-                <th className="font-normal text-right">Просмотры</th>
-                <th className="font-normal text-right">Лайки</th>
-                <th className="font-normal text-right">Репосты</th>
-                <th className="font-normal text-right">Комментарии</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.posts.map((post) => (
-                <tr key={post.url} className="border-t border-gray-700">
-                  <td className="py-1.5 pr-3 max-w-0 w-full">
-                    <a href={post.url} target="_blank" rel="noreferrer" className="block truncate text-gray-200 hover:text-sky-300">
-                      {new Date(post.date * 1000).toLocaleDateString('ru-RU')} · {post.text || '—'}
-                    </a>
-                  </td>
-                  {[post.views, post.likes, post.reposts, post.comments].map((n, i) => (
-                    <td key={i} className="text-right tabular-nums text-gray-300 pl-3">
-                      {formatNumber(n)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="text-xs text-gray-500">Данные на {new Date(stats.fetchedAt).toLocaleTimeString('ru-RU')} (кэш 10 минут)</p>
-        </>
-      )}
-    </Card>
-  );
-}
-
-/** YouTube, TikTok, Instagram: account totals, followers by day, our publications' numbers */
-function ChannelStatsCard({ network }: { network: 'youtube' | 'tiktok' | 'instagram' }) {
-  const [stats, setStats] = useState<ChannelStats | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(
-    (refresh = false) => {
-      setError(null);
-      api<ChannelStats>(`/api/admin/social/stats/${network}?days=90${refresh ? '&refresh=1' : ''}`)
-        .then(setStats)
-        .catch((err) => setError(message(err)));
-    },
-    [network]
-  );
-  useEffect(() => load(), [load]);
-  const cell = (n: number | null) => (n === null ? '—' : formatNumber(n));
-  return (
-    <Card title={NETWORK_LABELS[network]} actions={<button className={button} onClick={() => load(true)}>Обновить</button>}>
-      <ErrorBox text={error} />
-      {stats && (
-        <>
-          <Totals items={stats.totals} />
-          <Chart data={stats.byDay} series={[{ key: 'followers', label: 'Подписчики', color: '#60a5fa' }]} />
-          {stats.posts.length > 0 && (
-            <table className="w-full text-sm">
-              <thead className="text-xs text-gray-400 text-left">
-                <tr>
-                  <th className="font-normal py-1">Опубликовано отсюда</th>
-                  {network !== 'instagram' && <th className="font-normal text-right">Просмотры</th>}
-                  <th className="font-normal text-right">Лайки</th>
-                  <th className="font-normal text-right">Комментарии</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.posts.map((post, i) => (
-                  <tr key={i} className="border-t border-gray-700">
-                    <td className="py-1.5 pr-3 max-w-0 w-full">
-                      {post.url ? (
-                        <a href={post.url} target="_blank" rel="noreferrer" className="block truncate text-gray-200 hover:text-sky-300">
-                          {new Date(post.at).toLocaleDateString('ru-RU')} · {post.title}
-                        </a>
-                      ) : (
-                        <span className="block truncate text-gray-200">
-                          {new Date(post.at).toLocaleDateString('ru-RU')} · {post.title}
-                        </span>
-                      )}
-                    </td>
-                    {network !== 'instagram' && <td className="text-right tabular-nums text-gray-300 pl-3">{cell(post.views)}</td>}
-                    <td className="text-right tabular-nums text-gray-300 pl-3">{cell(post.likes)}</td>
-                    <td className="text-right tabular-nums text-gray-300 pl-3">{cell(post.comments)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <p className="text-xs text-gray-500">Данные на {new Date(stats.fetchedAt).toLocaleTimeString('ru-RU')} (кэш 10 минут); подписчики записываются раз в сутки</p>
-        </>
-      )}
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
 
 /** The result of a network's login page, passed back in the address; shown once */
 function useLoginResult(): string | null {
@@ -1345,27 +915,27 @@ function useLoginResult(): string | null {
 
 export function SocialPage() {
   const [status, setStatus] = useState<SocialStatus | null>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
+  const [history, setHistory] = useState<Partial<Record<Network, NetworkHistory>>>({});
   const [error, setError] = useState<string | null>(null);
   const login = useLoginResult();
 
   const loadStatus = useCallback(() => {
     api<SocialStatus>('/api/admin/social/status').then(setStatus).catch((err) => setError(message(err)));
   }, []);
-  const loadPosts = useCallback(() => {
-    api<Post[]>('/api/admin/social/posts').then(setPosts).catch((err) => setError(message(err)));
+  // The cards' charts: the linked networks' daily numbers (today's are taken on the first visit of the day)
+  const loadHistory = useCallback(() => {
+    api<Partial<Record<Network, NetworkHistory>>>('/api/admin/social/history?days=30')
+      .then(setHistory)
+      .catch(() => setHistory({}));
   }, []);
   useEffect(() => {
     loadStatus();
-    loadPosts();
-  }, [loadStatus, loadPosts]);
-  // While something is being published, the list follows it (the networks' processing is checked every minute)
-  const pending = posts.some((p) => Object.values(p.targets).some((t) => t.status === 'publishing' || t.status === 'processing' || (t.status === 'scheduled' && p.publishAt <= Date.now())));
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setInterval(loadPosts, 5000);
-    return () => clearInterval(timer);
-  }, [pending, loadPosts]);
+    loadHistory();
+  }, [loadStatus, loadHistory]);
+  const reload = useCallback(() => {
+    loadStatus();
+    loadHistory();
+  }, [loadStatus, loadHistory]);
 
   if (error) return <ErrorBox text={error} />;
   if (!status) return <p className="text-gray-400">Загрузка…</p>;
@@ -1377,27 +947,17 @@ export function SocialPage() {
       {login?.startsWith('error:') && <ErrorBox text={login.slice(6)} />}
       <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {ORDER.map((network) => (
-          <ConnectionCard key={network} network={network} info={status.networks[network]} reload={loadStatus} />
+          <ConnectionCard key={network} network={network} info={status.networks[network]} history={history[network]} reload={reload} />
         ))}
       </div>
       <KeysCard onChanged={loadStatus} />
-      {ORDER.some(linked) ? (
-        <Composer key={ORDER.filter(linked).join()} status={status} onCreated={loadPosts} />
-      ) : (
-        <Card title="Новая публикация">
-          <p className="text-sm text-gray-400">Подключите хотя бы одну сеть.</p>
-        </Card>
+      <p className="text-sm text-gray-400">Публикации готовятся и выходят из вкладки «План»: в карточке запланированной ячейки.</p>
+      {(linked('telegram') || (linked('vk') && !vkGroupKey(status))) && (
+        <div className="grid lg:grid-cols-2 gap-4">
+          {linked('telegram') && <TelegramProfileCard />}
+          {linked('vk') && !vkGroupKey(status) && <VkProfileCard />}
+        </div>
       )}
-      <Posts posts={posts} reload={loadPosts} />
-      <div className="grid lg:grid-cols-2 gap-4">
-        {linked('telegram') && <TelegramProfileCard />}
-        {linked('vk') && !vkGroupKey(status) && <VkProfileCard />}
-        {linked('youtube') && <ChannelStatsCard network="youtube" />}
-        {linked('tiktok') && <ChannelStatsCard network="tiktok" />}
-        {linked('instagram') && <ChannelStatsCard network="instagram" />}
-        {linked('telegram') && <TelegramStatsCard />}
-        {linked('vk') && <VkStatsCard />}
-      </div>
     </div>
   );
 }
