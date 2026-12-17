@@ -182,14 +182,22 @@ jobs:
       # Each build goes into its own folder; nginx serves $SITE_PATH/current, a link switched in one
       # step (mv -T is atomic), so visitors never see a half-copied site. The newest 5 are kept:
       # roll back with  ln -sfn releases/<older> current  in $SITE_PATH.
+      # Files the live release already has (the engine, hashed assets) are hard-linked from it instead
+      # of being sent again: compared by checksum (-c), as every build gives them a new time.
       - name: Upload and switch
         env:
           RELEASE: ${{ steps.release.outputs.name }}
         run: |
           set -euo pipefail
-          tar -C dist -czf - . | ssh target "set -e
-            mkdir -p '$SITE_PATH/releases/$RELEASE'
-            tar -xzf - --no-same-owner -C '$SITE_PATH/releases/$RELEASE'
+          live="$(ssh target "readlink -f '$SITE_PATH/current' 2>/dev/null || true")"
+          ssh target "mkdir -p '$SITE_PATH/releases/$RELEASE'"
+          if ssh target 'command -v rsync' >/dev/null; then
+            rsync -rlcz --stats ${live:+--link-dest="$live"} dist/ "target:$SITE_PATH/releases/$RELEASE/" | grep -E 'transferred|Total file size'
+          else
+            echo "::warning::No rsync on the server (apt install rsync): the whole site is sent"
+            tar -C dist -czf - . | ssh target "tar -xzf - --no-same-owner -C '$SITE_PATH/releases/$RELEASE'"
+          fi
+          ssh target "set -e
             chmod -R a+rX '$SITE_PATH/releases/$RELEASE'
             cd '$SITE_PATH'
             ln -sfn 'releases/$RELEASE' current.tmp

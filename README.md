@@ -69,7 +69,7 @@ The site and the admin server run on one VPS with Docker and nginx; GitHub Actio
 ### Server setup (once)
 Other sites already served by nginx on the server are not affected: each domain is its own nginx site.
 1. DNS A records for the site's domain and the admin domain, pointing at the server.
-2. A deploy user in the `docker` group, owning the site folder: `sudo mkdir -p /var/www/chess-evaluate && sudo chown <user> /var/www/chess-evaluate`.
+2. A deploy user in the `docker` group, owning the site folder: `sudo mkdir -p /var/www/chess-evaluate && sudo chown <user> /var/www/chess-evaluate`. `rsync` (`sudo apt install rsync`): deploys send only the files that changed.
 3. The admin server: copy `deploy/compose.admin.yml` to `/opt/chess-admin/compose.yml`, and put the settings next to it in `/opt/chess-admin/.env`, from `server/.env.example`:
    - `ADMIN_USER`, and `ADMIN_PASSWORD_HASH` from `cd server && npm run hash-password`;
    - `SITE_URL`;
