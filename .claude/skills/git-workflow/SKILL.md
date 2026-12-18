@@ -85,7 +85,8 @@ For a complex branch, before the push, also run the `code-review` skill on the b
   `fix:`/`perf:` → patch, `feat!:` or a `BREAKING CHANGE:` footer → major. `feat`/`fix`/`perf`
   summaries are written for the site's users; `chore`/`refactor`/`test`/`docs`/`ci`/`build` stay out of
   the changelog. Optional scope: `feat(play): …`. Body: why, if not obvious. End with the attribution
-  line from the system reminder.
+  line from the system reminder. The commit-msg hook refuses another form (`git config core.hooksPath
+  .githooks` once per clone), and `commit-messages.yml` checks a pull request's commits and title.
 - Never amend or force-push a commit that has been pushed; add a new commit instead.
 
 ## 5. Pushing and the pull request

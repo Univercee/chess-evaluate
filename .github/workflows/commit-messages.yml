@@ -1,0 +1,33 @@
+name: Commit messages
+
+# Every commit of a pull request and its title follow the project's rules (the git-workflow skill:
+# Conventional Commits, in English), checked by scripts/check-commit-msg.mjs, the same script as the
+# local commit-msg hook (.githooks). Runs on Markdown-only pull requests too, and again when the
+# title is edited.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commit-messages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: commit messages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-commit-msg.mjs --title "$TITLE" --range "$BASE..$HEAD"

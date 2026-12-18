@@ -1,0 +1,4 @@
+#!/bin/sh
+# Checks the commit message (Conventional Commits, in English): scripts/check-commit-msg.mjs.
+# Turned on once per clone: git config core.hooksPath .githooks
+exec node scripts/check-commit-msg.mjs "$1"
