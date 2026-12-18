@@ -63,7 +63,7 @@ small fix: it is short then.
    a BOM or broken line endings (PowerShell 5.1 `Set-Content -Encoding utf8` adds a BOM).
 5. **Project rules**: CLAUDE.md's (brand colors, `t()`, `withLang()`, `BASE_URL`, reduced motion through
    the store, `CACHE_VERSION` when review rules change, performance rules of effects…), and CLAUDE.md,
-   README and other docs updated with the change they describe.
+   the area's skill (`.claude/skills/`), README and other docs updated with the change they describe.
 6. **Checks**: `npm run typecheck`, `npm test`, and the E2E tests the change affects.
 
 Then tell the user in a few lines what the review found and fixed, and what was deliberately kept.
@@ -77,11 +77,12 @@ For a complex branch, before the push, also run the `code-review` skill on the b
 - Each commit is reviewed (section 3) and stands on its own: it builds, `npm run typecheck` and `npm test` pass (run the E2E tests it
   affects), so any commit can be reverted or bisected.
 - A refactor without behavior change is its own commit (`refactor:`), before the change that needs it.
-- Tests go with the change they test; CLAUDE.md lines go with the change they describe.
+- Tests go with the change they test; CLAUDE.md and skill lines go with the change they describe.
 - A file with changes of two subtasks: stage the parts separately (a patch with `git apply --cached`, or
   temporarily take the other part out of the file, stage, put it back); `git add -p` is interactive and
   not available.
-- Messages: Conventional Commits (release-please builds the changelog from them). `feat`/`fix`/`perf`
+- Messages: Conventional Commits (release-please builds the changelog from them): `feat:` → minor,
+  `fix:`/`perf:` → patch, `feat!:` or a `BREAKING CHANGE:` footer → major. `feat`/`fix`/`perf`
   summaries are written for the site's users; `chore`/`refactor`/`test`/`docs`/`ci`/`build` stay out of
   the changelog. Optional scope: `feat(play): …`. Body: why, if not obvious. End with the attribution
   line from the system reminder.
