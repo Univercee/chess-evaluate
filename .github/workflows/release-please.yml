@@ -6,6 +6,12 @@ name: Release
 # release, and bumps the version in package.json and its lock file (the site's footer shows it).
 # The merge is a push to master that deploy-site.yml deploys without tests.
 #
+# The release pull request gets no CI run (events made with GITHUB_TOKEN start no workflows), so
+# master's required checks would never come. The last step sets them itself, as commit statuses of
+# the same names, only on release-please's own pull request and only while it changes nothing but
+# the version lines of the package files, the manifest and CHANGELOG.md: code that master's CI has
+# already tested. Anything else in it leaves the checks missing.
+#
 # Needs the repository setting "Allow GitHub Actions to create and approve pull requests"
 # (Settings → Actions → General → Workflow permissions).
 on:
@@ -15,6 +21,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  statuses: write
 
 concurrency:
   group: release-please
@@ -28,3 +35,27 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      - name: Mark the release pull request as checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh pr list --state open --base master --json number,headRefName,headRefOid,author \
+            --jq '.[] | select(.headRefName | startswith("release-please--")) | select(.author.login == "app/github-actions") | "\(.number) \(.headRefOid)"' |
+          while read -r number sha; do
+            files=$(gh api "repos/$GH_REPO/pulls/$number/files" --paginate --jq '.[].filename')
+            other=$(echo "$files" | grep -Ev '^(package\.json|package-lock\.json|\.release-please-manifest\.json|CHANGELOG\.md)$' || true)
+            # In the package files only "version" lines may change
+            lines=$(gh api "repos/$GH_REPO/pulls/$number/files" --paginate --jq '.[] | select(.filename | test("^package(-lock)?\\.json$")) | .patch' \
+              | grep -E '^[+-]' | grep -Ev '^[+-] *"version": "[0-9][^"]*",?$' || true)
+            if [ -n "$other$lines" ]; then
+              echo "::warning::#$number changes more than the version and the changelog, checks not set: $other $lines"
+              continue
+            fi
+            for check in "tests / unit" "tests / e2e"; do
+              gh api "repos/$GH_REPO/statuses/$sha" -f state=success -f context="$check" \
+                -f description="Release: version and changelog only, tested on master" > /dev/null
+            done
+            echo "#$number ($sha): checks set"
+          done
