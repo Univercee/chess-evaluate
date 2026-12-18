@@ -18,5 +18,8 @@ playwright-report/
 brand/
 # The ready posts (GIF, MP4; brand/tools/make_gif.py)
 posts/
-# Claude Code's local settings and skills (the video-post skill uses brand/ and posts/, local too)
-.claude/
+# Claude Code: the project's skills are shared; local settings and the video-post skill (it uses
+# brand/ and posts/, local too) are not
+.claude/*
+!.claude/skills/
+.claude/skills/video-post/

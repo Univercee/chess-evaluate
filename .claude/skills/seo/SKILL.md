@@ -1,0 +1,15 @@
+---
+name: seo
+description: "How the site's SEO works: per-page, per-language static HTML, titles, descriptions, h1 and texts from seo.defaults.json, sitemap, robots, og-images, hreflang, the SEO config the app reads. Use when editing page texts, titles or descriptions, adding a page or a language, or changing seo-plugin.js, seo.defaults.json, src/seo.ts, src/seoText.ts or index.html's head."
+---
+
+# SEO
+
+**SEO** (`seo-plugin.js`, used by `vite.config.js`): one config holds the page texts (`home`/`analysis`/`play`/`profile`/`animations` × en/ru/zh: title, description, heading = the visible h1, intro and text = the text at the bottom of the page), the site name, the og:image alt text per language (`ogImageAlt`), verification codes (Google, Yandex), indexing on/off and the support pages (`support`: Boosty and Patreon addresses, empty or https on that platform's site). It is `seo.defaults.json`, edited in the repository and published by a push to master; the Yandex Metrica counter is added from the build's `METRIKA_COUNTER`. `loadSeoConfig` fails the build when a page, language or text is missing, and `seo-plugin.test.js` checks the lengths search engines show (title and h1 ≤ 60, description ≤ 160). The plugin:
+- fills the `__SEO_*__` placeholders and `%SITE_URL%` in `index.html`, and keeps the `SITE_URL:START…END` block (canonical, og:url, hreflang) only with an address;
+- writes each page in each language as its own file (`pageFile`): `index.html` (the home page), `analysis.html`, `play.html`, `profile.html`, `animations.html`, `privacy.html`, `terms.html` in English, and `index.ru.html`, `play.zh.html`… for the others. nginx maps `?lang=ru|zh` to a suffix (`map $arg_lang $checkblade_lang`) and serves `/play?lang=ru` from `play.ru.html` with status 200 (`try_files $uri $uri$checkblade_lang.html $uri.html`; `/` has its own `location = /`). So crawlers, also those without JavaScript (Yandex, link previews in Telegram and VK), see each page's own title, description, `<html lang>`, canonical, og:locale, og:image (`og-image.png`, `og-image.ru.png`, `og-image.zh.png` in `public/`, rendered by `brand/render.mjs`) and static text in its language. `404.html` (any other path) is the English home page with `noindex`;
+- emits `robots.txt`, plus `sitemap.xml` with every page in every language when there is an address;
+- puts the page's h1, intro and text (rendered by `src/seoText.ts`: blocks split by blank lines, `## ` heading → h2, `- `/`1. ` lists, plain text only, no HTML) into `#root` (`<!-- SEO:BODY -->`) for crawlers without JS; the plugin imports that TS module, which Vite's config bundler allows;
+- adds the verification meta tags, the JSON-LD and the config itself (`<script id="seo-config">`, all texts in every language, the Metrica counter and the support pages) for the app.
+
+The app reads that config through `src/seo.ts`: `applyToDocument` in `src/i18n.ts` sets the title, description and canonical for the current page (`setSeoPage`, called by `Root` on tab changes) and language. Edit SEO texts in `seo.defaults.json`, never in `index.html`.
