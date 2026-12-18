@@ -5,7 +5,7 @@ description: How to branch, review and commit in this project. Use when starting
 
 # Branches and commits
 
-Commit or push only when the user asks. Talk to the user in Russian.
+Commit or push only when the user asks.
 
 Commit messages, pull request titles, descriptions and comments are written in English, whatever
 language the conversation or the UI is in. Name UI elements (buttons, tabs, cards, settings, statuses) in
@@ -60,7 +60,7 @@ small fix: it is short then.
      `npx tsc --noEmit --noUnusedLocals -p <tsconfig>` (per tsconfig of the project), and grep the
      callers of exports the change touched.
 4. **Only what belongs**: no debug output, temporary files, unrelated edits, secrets (`.env`, tokens),
-   a BOM or broken line endings (PowerShell 5.1 `Set-Content -Encoding utf8` adds a BOM).
+   a BOM or broken line endings.
 5. **Project rules**: CLAUDE.md's (brand colors, `t()`, `withLang()`, `BASE_URL`, reduced motion through
    the store, `CACHE_VERSION` when review rules change, performance rules of effects…), and CLAUDE.md,
    the area's skill (`.claude/skills/`), README and other docs updated with the change they describe.
