@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.2.0](https://github.com/Univercee/chess-evaluate/compare/v1.1.0...v1.2.0) (2026-12-18)
+
+
+### Features
+
+* **admin:** a cover picture for Instagram Reels ([88cf50d](https://github.com/Univercee/chess-evaluate/commit/88cf50d9d5f9118556f1cf353c014375e395ba59))
+* **admin:** content plan API, its cells published by linked publications ([af4adc5](https://github.com/Univercee/chess-evaluate/commit/af4adc5425c581bd762fc2fff0e95af7f408ae7a))
+* **admin:** content plan tab, publications linked to its posts ([8f98065](https://github.com/Univercee/chess-evaluate/commit/8f980659c584069faad30e892287a9cf9260bc0a))
+* **admin:** content plan with publishing from its cells ([6d03140](https://github.com/Univercee/chess-evaluate/commit/6d03140b5bb248b0a5640c1ed1b2085f74b7c70d))
+* **admin:** daily views and likes of the linked networks, besides followers ([8f22fc4](https://github.com/Univercee/chess-evaluate/commit/8f22fc48ec93c9c5d91a5e028f7eb3d37b29e2ed))
+* **admin:** plan cards say Boosty, Patreon and Telegram give no statistics ([b0841b7](https://github.com/Univercee/chess-evaluate/commit/b0841b708717fc4292d5a83ecbe3f9103518b1ad))
+* **admin:** publish a plan cell from its card, with its materials kept as a draft ([3c944a3](https://github.com/Univercee/chess-evaluate/commit/3c944a3e886b6f4e1d1ea8295065462f2dcd45b0))
+* **admin:** retry or take back a plan cell's queued or failed publication ([badac5c](https://github.com/Univercee/chess-evaluate/commit/badac5cb236dbf852ff87a7339fed25df3bc0046))
+* **admin:** the Social tab's cards chart followers, views and likes ([38f640e](https://github.com/Univercee/chess-evaluate/commit/38f640e1be35cac2af3fb023598974df6d0add44))
+
+
+### Bug Fixes
+
+* **admin:** a plan cell with a failed publication isn't published a second time ([889f48e](https://github.com/Univercee/chess-evaluate/commit/889f48ec564178362a7242e8bc58abaf73facce6))
+* **admin:** a queue in the Social tab, so every unsent publication can be retried or cancelled ([2bce786](https://github.com/Univercee/chess-evaluate/commit/2bce7861763ed84870d7bb6cda699b36013ea049))
+* **admin:** cancelling or deleting a plan post takes back its queued publications ([f819bb7](https://github.com/Univercee/chess-evaluate/commit/f819bb7f272c333d50fd254493018ba9b620ef93))
+* **admin:** scheduling from a plan cell needs a time ahead, never publishing at once ([fea9276](https://github.com/Univercee/chess-evaluate/commit/fea9276586ef3dd8ffb3403d4a946a9bfb92685f))
+* **admin:** the cards' followers survive refused views or likes, and every post counts ([512ab75](https://github.com/Univercee/chess-evaluate/commit/512ab75b23e63d4961a012beb86adc235228c2c2))
+* **seo:** the site's page texts come from the repository again ([3445f66](https://github.com/Univercee/chess-evaluate/commit/3445f66065ee3adf8415402dc7792ca7b77f8ec7))
+* **seo:** the site's page texts come from the repository again ([58867a7](https://github.com/Univercee/chess-evaluate/commit/58867a718b74fa16a5d4ba9029d855952a7360af))
+
 ## [1.1.0](https://github.com/Univercee/chess-evaluate/compare/v1.0.0...v1.1.0) (2026-12-17)
 
 
