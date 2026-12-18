@@ -18,8 +18,11 @@ export const GAME: { moves: Move[]; classes: MoveClass[] } = (() => {
 /** How the game ended: mate unless the file says otherwise (a game won by resignation) */
 export const OUTCOME: GameOutcome = ((showcase as { outcome?: GameOutcome }).outcome) ?? { winner: 'w', termination: 'checkmate' };
 
+/** Where the game starts: the standard position, or a set-up one (a PGN with a FEN header) */
+export const START_FEN = GAME.moves[0]?.before ?? new Chess().fen();
+
 /** Every position of the game: FENS[i] is the position after i moves */
-export const FENS = [new Chess().fen(), ...GAME.moves.map((move) => move.after)];
+export const FENS = [START_FEN, ...GAME.moves.map((move) => move.after)];
 
 /** Index (0-based) of the game's first move of a class; -1 when it has none */
 export function firstMoveOf(moveClass: MoveClass): number {
