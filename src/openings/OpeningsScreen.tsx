@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown, ChevronDown, RotateCcw, Search } from 'lucide-react';
 import { Chess, Square } from 'chess.js';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import type { OpenGameState } from '../App';
 import { useTapToMove } from '../board/useTapToMove';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
@@ -67,6 +67,12 @@ function shortName(name: string, current?: string): string {
 function fullName(name: string, language: Language): string {
   const translated = openingName(name, language);
   return translated === name ? name : `${translated} · ${name}`;
+}
+
+/** Navigation state that opens a line on this screen (a player's opening in the analysis) */
+export interface OpenLineState {
+  /** SAN moves from the standard starting position */
+  openLine: string[];
 }
 
 interface Theory {
@@ -143,14 +149,23 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
   };
 
   const boardRef = useRef<HTMLDivElement>(null);
-  const openEntry = (entry: CatalogEntry) => {
+  const openLine = (line: string[]) => {
     // The tables' moves, spelled as the board does (checks)
-    const sans = buildLine(entry.moves).moves.map((move) => move.san);
+    const sans = buildLine(line).moves.map((move) => move.san);
     setLine({ id: id + 1, moves: sans });
     setPly(sans.length);
     // Below xl the list is under the board
     boardRef.current?.scrollIntoView({ block: 'nearest' });
   };
+
+  // A line sent here by another screen; the state is cleared, so going back or reloading doesn't open it again
+  const location = useLocation();
+  useEffect(() => {
+    const state = location.state as OpenLineState | null;
+    if (!state?.openLine) return;
+    openLine(state.openLine);
+    navigate({ pathname: location.pathname, search: window.location.search }, { replace: true, state: null });
+  }, [location.state]);
 
   const tapMove = useTapToMove(fen, true, (from, to) => makeMove({ from, to, promotion: 'q' }));
 
@@ -316,7 +331,7 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
             </button>
           </div>
 
-          {theory && <Catalog catalog={theory.catalog} onOpen={openEntry} />}
+          {theory && <Catalog catalog={theory.catalog} onOpen={(entry) => openLine(entry.moves)} />}
         </aside>
       </div>
     </div>

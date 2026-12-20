@@ -194,8 +194,13 @@ const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f'â€
 
 /** The opening of a game as each side played it */
 export interface SideOpenings {
-  w?: OpeningInfo;
-  b?: OpeningInfo;
+  w?: SideOpening;
+  b?: SideOpening;
+}
+
+export interface SideOpening extends OpeningInfo {
+  /** Moves of the game that reach it */
+  plies: number;
 }
 
 /**
@@ -207,7 +212,9 @@ export function openingsBySide(book: OpeningBook, sans: string[]): SideOpenings 
   const moves = sans.slice(0, book.maxPlies);
   for (let plies = moves.length; plies > 0 && !(sides.w && sides.b); plies--) {
     const side = plies % 2 === 1 ? 'w' : 'b';
-    sides[side] ??= openingAt(book, moves.slice(0, plies));
+    if (sides[side]) continue;
+    const opening = openingAt(book, moves.slice(0, plies));
+    if (opening) sides[side] = { ...opening, plies };
   }
   return sides;
 }

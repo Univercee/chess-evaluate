@@ -549,6 +549,26 @@ test.describe('reduced motion', () => {
 });
 
 test.describe('analysis board', () => {
+  test("a player's opening is a link to its line on the openings screen", async ({ page }) => {
+    await page.goto('/analysis?lang=ru');
+    await page.getByRole('tab', { name: 'PGN' }).click();
+    await page.locator('textarea').fill('1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 6. Be3 h5 7. a3 a5 *');
+    await page.getByRole('button', { name: 'Загрузить', exact: true }).click();
+    const card = page.getByRole('region', { name: 'Текущий дебют' }).locator('[aria-live] p').first();
+
+    await page.locator('[data-opening="w"]').getByRole('link').click();
+    await expect(page).toHaveURL(/\/openings\?lang=ru$/);
+    await expect(card).toHaveText(/^Сицилианская защита: вариант Найдорфа, английская атака/);
+    await expect(page.locator('[data-square="e3"]:visible [data-piece="wB"]')).toBeVisible();
+
+    // Back to the same game; the other side's opening, a move shorter, replaces the line
+    await page.goBack();
+    await expect(page).toHaveURL(/\/analysis\?lang=ru$/);
+    await page.locator('[data-opening="b"]').getByRole('link').click();
+    await expect(card).toHaveText('Сицилианская защита: вариант НайдорфаB90');
+    await expect(page.locator('[data-square="c1"]:visible [data-piece="wB"]')).toBeVisible();
+  });
+
   test('the squares have their letters and numbers, in the other square color', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'PGN', LEGAL_MATE_PGN);

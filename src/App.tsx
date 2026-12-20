@@ -262,6 +262,7 @@ function App({ hidden = false }: AppProps) {
         <PlayerBar
           player={player}
           opening={openings[player.color]}
+          openingLine={importedMoves.slice(0, openings[player.color]?.plies)}
           clock={clock === null ? null : formatClock(clock)}
           isActive={gameTurn === player.color && currentMoveIndex < importedMoves.length}
         />

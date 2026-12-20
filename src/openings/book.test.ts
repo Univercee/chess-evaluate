@@ -79,6 +79,11 @@ describe('openingsBySide', () => {
     ]);
   });
 
+  it('says how many moves of the game reach it', () => {
+    const { w, b } = openingsBySide(book, moves('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Kf1 h6'));
+    expect([w?.plies, b?.plies]).toEqual([5, 6]);
+  });
+
   it('leaves out a side without one', () => {
     expect(names('1. e4')).toEqual(["King's Pawn Game", undefined]);
     expect(names('')).toEqual([undefined, undefined]);

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Color } from 'chess.js';
+import { Link } from 'react-router';
 import { getLanguage, t } from '../i18n';
 import { OpeningInfo, Platform } from '../importers/types';
 import { openingName } from '../openings/names';
+import type { OpenLineState } from '../openings/OpeningsScreen';
+import { withLang } from '../routing';
 
 export interface PlayerInfo {
   color: Color;
@@ -16,6 +19,8 @@ interface PlayerBarProps {
   player: PlayerInfo;
   /** The opening this side played (analysis screen) */
   opening?: OpeningInfo;
+  /** The moves that reach it: its name opens them on the openings screen */
+  openingLine?: string[];
   /** Time left on the player's clock (imported games that record it) */
   clock?: string | null;
   /** The player is to move: the clock is highlighted */
@@ -68,7 +73,7 @@ export function useChessComAvatar(username?: string) {
  * Player row shown above/below the board: avatar, name and rating, then the opening and the clock.
  * Without an avatar (no game, Lichess, computer, the Play screen) it shows the piece color instead.
  */
-export function PlayerBar({ player, opening, clock, isActive = false }: PlayerBarProps) {
+export function PlayerBar({ player, opening, openingLine = [], clock, isActive = false }: PlayerBarProps) {
   const avatar = useChessComAvatar(player.platform === 'chesscom' ? player.username : undefined);
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   const name = player.username ?? t(player.color === 'w' ? 'player.white' : 'player.black');
@@ -98,13 +103,20 @@ export function PlayerBar({ player, opening, clock, isActive = false }: PlayerBa
           {player.rating !== undefined && <span className={`text-gray-400 text-sm shrink-0 ${opening?.name ? 'max-sm:text-xs max-sm:leading-[18px]' : ''}`}>({player.rating})</span>}
         </div>
         {opening?.name && (
-          <span
+          <div
             data-opening={player.color}
             title={`${t('profile.opening')}: ${openingName(opening.name, getLanguage())}${opening.eco ? ` (${opening.eco})` : ''}`}
-            className="min-w-0 sm:flex-1 sm:basis-24 text-xs leading-[14px] sm:leading-4 text-gray-400 truncate sm:whitespace-normal sm:line-clamp-2"
+            className="min-w-0 sm:flex-1 sm:basis-24 text-xs leading-[14px] sm:leading-4 text-gray-400"
           >
-            {openingName(opening.name, getLanguage())}
-          </span>
+            {/* As wide as the name, and taller than its text for a finger */}
+            <Link
+              to={withLang('/openings')}
+              state={{ openLine: openingLine } satisfies OpenLineState}
+              className="block w-fit max-w-full py-1.5 -my-1.5 rounded underline decoration-gray-600 underline-offset-2 hover:text-glow hover:decoration-glow transition-colors"
+            >
+              <span className="block truncate sm:whitespace-normal sm:line-clamp-2">{openingName(opening.name, getLanguage())}</span>
+            </Link>
+          </div>
         )}
       </div>
       {clock && (
