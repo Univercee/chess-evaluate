@@ -16,7 +16,8 @@ import { useMoveFx } from '../fx/useMoveFx';
 import { t, useLanguage } from '../i18n';
 import type { MoveClass } from '../review/classify';
 import { whenPageReady } from './pageReady';
-import { FENS, GAME, OUTCOME } from './showcase';
+import { moveNumberLabel, startInfo } from '../startPosition';
+import { FENS, GAME, OUTCOME, START_FEN } from './showcase';
 
 /** Pause between moves, at least; a move with long effects waits for them */
 const STEP_MS = 1300;
@@ -32,6 +33,8 @@ const BOARD_STYLE = { background: QUAKE_BOARD_BACKGROUND };
 
 /** The final position, for the result badges */
 const END_POSITION = new Chess(FENS[FENS.length - 1]);
+/** The first move's number and color, for the move's label */
+const START = startInfo(START_FEN);
 
 /**
  * A famous game played back on the home page with the review's move effects (src/fx/, the user's
@@ -135,7 +138,7 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
     setIsPlaying(true);
   };
 
-  const moveLabel = move ? `${Math.ceil(index / 2)}.${index % 2 === 0 ? '..' : ''} ${move.san}` : null;
+  const moveLabel = move ? `${moveNumberLabel(index - 1, START)} ${move.san}` : null;
   const control = 'p-2 rounded-md bg-gray-700 hover:bg-gray-600 text-white transition-colors disabled:opacity-40 disabled:hover:bg-gray-700';
 
   return (
