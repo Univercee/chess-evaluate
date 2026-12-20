@@ -1,7 +1,7 @@
 import { createContext, forwardRef, ReactNode, useContext, useLayoutEffect, useRef } from 'react';
 import { BOARD_ANIMATION_MS, IMPACT_HOP_MS, IMPACT_PUSH_MS, IMPACT_WAVE_AT } from './boardConfig';
 import { landingHop, landingMs, wavePush } from '../fx/impact';
-import { displayCell, sliceLine, tileParts } from '../fx/slice';
+import { clipPolygon, displayCell, SLICE_CLOSE_AT, sliceLine, tileParts, type PiecePush, type SliceLine } from '../fx/slice';
 
 /**
  * "Earthquake" board: the squares are tiles that can jump. react-chessboard paints each square's
@@ -60,6 +60,32 @@ export const SLICE_MS = SLICE_SPLIT_AT + SLICE_SPLIT_MS;
 const SLICE_DIM_MS = 1150;
 const SLICE_DIM = 0.42;
 
+/**
+ * When a slice's tiles darken and part, in ms from the showing (the tiles' animation starts as the piece
+ * lands). The halves part over the split's first 10%, hold, and close from SLICE_CLOSE_AT of it; the
+ * tiles darken over `dimInMs`, stay dark until `brightenAt` and are lit again at `dimEnd`.
+ */
+export interface SliceTiming {
+  dimAt: number;
+  dimInMs: number;
+  brightenAt: number;
+  dimEnd: number;
+  dim: number;
+  splitAt: number;
+  splitMs: number;
+}
+
+/** The iaido's: the board darkens at the strike, the halves part right after it */
+export const IAIDO_TIMING: SliceTiming = {
+  dimAt: SLICE_STRIKE_AT,
+  dimInMs: 0.08 * SLICE_DIM_MS,
+  brightenAt: SLICE_STRIKE_AT + SLICE_CLOSE_AT * SLICE_DIM_MS,
+  dimEnd: SLICE_STRIKE_AT + SLICE_DIM_MS,
+  dim: SLICE_DIM,
+  splitAt: SLICE_SPLIT_AT,
+  splitMs: SLICE_SPLIT_MS,
+};
+
 export interface Quake {
   kind: 'quake';
   /** Changes for every animation */
@@ -80,6 +106,10 @@ export interface Slice {
   flipped: boolean;
   /** Squares of the pieces that moved: the squares are cut, the pieces stay whole, put and lit */
   keep: string[];
+  /** When it darkens and parts: the iaido's by default */
+  timing?: SliceTiming;
+  /** The cut's wave pushing a square's piece, if there is one (Already Dead) */
+  push?: (square: string) => PiecePush | null;
 }
 
 /**
@@ -99,6 +129,22 @@ export interface Impact {
 /** How far each side slides along the cut, and apart across it, in squares */
 const SLICE_SLIDE = 0.2;
 const SLICE_GAP = 0.05;
+
+/**
+ * A side's parting: it slides along the cut (forward on the normal's side) and a little away from it,
+ * holds, and closes. `cell`: a square's size. Shared with overlays that part with the tiles (AlreadyDead)
+ */
+export function sliceSplitKeyframes(line: SliceLine, side: 1 | -1, cell: number): Keyframe[] {
+  const dx = side * (line.along.x * SLICE_SLIDE + line.normal.x * SLICE_GAP) * cell;
+  const dy = side * (line.along.y * SLICE_SLIDE + line.normal.y * SLICE_GAP) * cell;
+  const apart = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+  return [
+    { transform: 'translate(0px, 0px)', easing: 'cubic-bezier(0.1, 0.9, 0.2, 1)' },
+    { offset: 0.1, transform: apart },
+    { offset: SLICE_CLOSE_AT, transform: apart, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
+    { transform: 'translate(0px, 0px)' },
+  ];
+}
 
 /** What the tiles animate */
 export type TileFx = Quake | Slice | Impact;
@@ -168,41 +214,57 @@ function playQuake(tile: HTMLElement, fx: Quake, square: string, size: number): 
   };
 }
 
+/** The image of a square's piece (not react-chessboard's element, whose transform is its slide) */
+const pieceImage = (tile: HTMLElement) => tile.querySelector<HTMLElement | SVGElement>('[data-piece] > *');
+
+/** A wave's push on a piece: away from it, tipped back, then a small rebound and still */
+function pushPiece(piece: HTMLElement | SVGElement, push: Omit<PiecePush, 'atMs'>, size: number, delay: number): Animation {
+  const d = size * 0.14 * push.strength;
+  const tilt = 9 * push.strength * (push.x >= 0 ? 1 : -1);
+  const at = (k: number, r: number) =>
+    `translate(${(push.x * d * k).toFixed(1)}px, ${(push.y * d * k).toFixed(1)}px) rotate(${(tilt * r).toFixed(2)}deg)`;
+  return piece.animate(
+    [
+      { transform: at(0, 0), easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)' },
+      { offset: 0.18, transform: at(1, 1), easing: 'ease-in-out' },
+      { offset: 0.55, transform: at(-0.25, -0.35), easing: 'ease-in-out' },
+      { offset: 0.8, transform: at(0.08, 0.1) },
+      { transform: at(0, 0) },
+    ],
+    { duration: IMPACT_PUSH_MS, delay }
+  );
+}
+
 /** Starts a tile's part in a slice; returns what stops and cleans it up */
 function playSlice(tile: HTMLElement, fx: Slice, square: string, size: number): () => void {
   const line = sliceLine(fx.from, fx.to, fx.flipped);
   const { col, row } = displayCell(square, fx.flipped);
   const parts = tileParts(line, col, row);
   const kept = fx.keep.includes(square);
+  const timing = fx.timing ?? IAIDO_TIMING;
+  const dimMs = timing.dimEnd - timing.dimAt;
   const animations: Animation[] = [];
   const added: HTMLElement[] = [];
 
-  // Each side slides along the cut (forward on the normal's side) and a little away from it.
-  // Times are from the piece's landing, when the tiles' animation starts.
-  const move = (el: HTMLElement, side: 1 | -1) => {
-    const dx = side * (line.along.x * SLICE_SLIDE + line.normal.x * SLICE_GAP) * size;
-    const dy = side * (line.along.y * SLICE_SLIDE + line.normal.y * SLICE_GAP) * size;
-    const apart = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+  // Times are from the piece's landing, when the tiles' animation starts. The board darkens: each
+  // layer's opacity over the dark board
+  const dim = (el: HTMLElement) =>
     animations.push(
       el.animate(
         [
-          { transform: 'translate(0px, 0px)', easing: 'cubic-bezier(0.1, 0.9, 0.2, 1)' },
-          { offset: 0.1, transform: apart },
-          { offset: 0.62, transform: apart, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
-          { transform: 'translate(0px, 0px)' },
-        ],
-        { duration: SLICE_SPLIT_MS, delay: SLICE_SPLIT_AT - BOARD_ANIMATION_MS, fill: 'backwards' }
-      ),
-      el.animate(
-        [
           { opacity: 1, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
-          { offset: 0.08, opacity: SLICE_DIM },
-          { offset: 0.62, opacity: SLICE_DIM, easing: 'ease-in-out' },
+          { offset: timing.dimInMs / dimMs, opacity: timing.dim },
+          { offset: (timing.brightenAt - timing.dimAt) / dimMs, opacity: timing.dim, easing: 'ease-in-out' },
           { opacity: 1 },
         ],
-        { duration: SLICE_DIM_MS, delay: SLICE_STRIKE_AT - BOARD_ANIMATION_MS, fill: 'backwards' }
+        { duration: dimMs, delay: timing.dimAt - BOARD_ANIMATION_MS, fill: 'backwards' }
       )
     );
+  const slide = (el: HTMLElement, side: 1 | -1) =>
+    animations.push(el.animate(sliceSplitKeyframes(line, side, size), { duration: timing.splitMs, delay: timing.splitAt - BOARD_ANIMATION_MS, fill: 'backwards' }));
+  const move = (el: HTMLElement, side: 1 | -1) => {
+    slide(el, side);
+    dim(el);
   };
   const addClone = () => {
     const clone = tile.cloneNode(true) as HTMLElement;
@@ -214,13 +276,20 @@ function playSlice(tile: HTMLElement, fx: Slice, square: string, size: number): 
 
   if (parts.length === 1 && !kept) {
     move(tile, parts[0].side);
+    // The wave off the cut pushes its piece, over the squares around it
+    const push = fx.push?.(square);
+    const piece = push && pieceImage(tile);
+    if (piece) {
+      tile.parentElement!.style.zIndex = '1';
+      animations.push(pushPiece(piece, push, size, push.atMs - BOARD_ANIMATION_MS));
+    }
   } else {
     // The tile as separate layers: its pieces (two, clipped along the line, when the cut crosses
     // it), and for a kept square its chess piece above them, still
     const halves = parts.map((part) => {
       const clone = addClone();
       if (kept) clone.querySelectorAll('[data-piece]').forEach((piece) => piece.remove());
-      if (part.polygon) clone.style.clipPath = `polygon(${part.polygon.map((p) => `${p.x.toFixed(2)}% ${p.y.toFixed(2)}%`).join(', ')})`;
+      if (part.polygon) clone.style.clipPath = clipPolygon(part.polygon);
       return { clone, side: part.side };
     });
     if (kept) {
@@ -230,20 +299,28 @@ function playSlice(tile: HTMLElement, fx: Slice, square: string, size: number): 
       tile.parentElement!.style.zIndex = '2';
     }
     tile.after(...added);
-    // The tile itself only takes clicks meanwhile
-    tile.style.opacity = '0';
-    halves.forEach(({ clone, side }) => move(clone, side));
+    const hide = (el: HTMLElement, delay: number) =>
+      animations.push(el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: timing.splitMs, delay, fill: 'forwards' }));
+    if (kept) {
+      // The piece's square: its parts darken on their own, so the piece above them stays lit; the tile
+      // itself only takes clicks meanwhile
+      hide(tile, 0);
+      halves.forEach(({ clone, side }) => move(clone, side));
+    } else {
+      // The tile stays under its pieces until they part, filling the hairline seam between them (seen
+      // during the beat before the strike), then only takes clicks. They darken together, as one layer
+      // (two see-through layers over each other would be lighter)
+      hide(tile, timing.splitAt - BOARD_ANIMATION_MS);
+      dim(tile.parentElement!);
+      halves.forEach(({ clone, side }) => slide(clone, side));
+    }
   }
   return () => {
     animations.forEach((a) => a.cancel());
     added.forEach((el) => el.remove());
-    tile.style.opacity = '';
     if (tile.parentElement) tile.parentElement.style.zIndex = '';
   };
 }
-
-/** The image of a square's piece (not react-chessboard's element, whose transform is its slide) */
-const pieceImage = (tile: HTMLElement) => tile.querySelector<HTMLElement | SVGElement>('[data-piece] > *');
 
 /** Starts a square's part in the knight's impact; times are from the showing */
 function playImpact(tile: HTMLElement, fx: Impact, square: string, size: number): () => void {
@@ -256,23 +333,8 @@ function playImpact(tile: HTMLElement, fx: Impact, square: string, size: number)
   const push = wavePush(fx.from, square, fx.flipped);
   const before = pieceImage(tile);
   if (push && before) {
-    const d = size * 0.14 * push.strength;
-    const tilt = 9 * push.strength * (push.x >= 0 ? 1 : -1);
-    const at = (k: number, r: number) =>
-      `translate(${(push.x * d * k).toFixed(1)}px, ${(push.y * d * k).toFixed(1)}px) rotate(${(tilt * r).toFixed(2)}deg)`;
     lift();
-    animations.push(
-      before.animate(
-        [
-          { transform: at(0, 0), easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)' },
-          { offset: 0.18, transform: at(1, 1), easing: 'ease-in-out' },
-          { offset: 0.55, transform: at(-0.25, -0.35), easing: 'ease-in-out' },
-          { offset: 0.8, transform: at(0.08, 0.1) },
-          { transform: at(0, 0) },
-        ],
-        { duration: IMPACT_PUSH_MS, delay: IMPACT_WAVE_AT + push.delayMs }
-      )
-    );
+    animations.push(pushPiece(before, push, size, IMPACT_WAVE_AT + push.delayMs));
   }
 
   // The landing (the knight dashes once the wave's pushes are over): the knight squashes a little, the

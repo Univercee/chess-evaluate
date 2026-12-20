@@ -19,6 +19,17 @@ export interface SliceLine {
   normal: Point;
 }
 
+/** Where a cut board's halves start closing, as a share of their parting (QuakeBoard's sliceSplitKeyframes) */
+export const SLICE_CLOSE_AT = 0.62;
+
+/** A piece pushed by a wave: when (ms from the showing), which way (a unit vector, as displayed), how hard (1: 0.14 of a square) */
+export interface PiecePush {
+  atMs: number;
+  x: number;
+  y: number;
+  strength: number;
+}
+
 /** Column and row of a square as displayed: a8 is top-left, or bottom-right when flipped */
 export function displayCell(square: string, flipped: boolean): { col: number; row: number } {
   const file = square.charCodeAt(0) - 97;
@@ -77,15 +88,16 @@ export interface TilePart {
 }
 
 /**
- * How the cut divides a square's tile: one whole part when the line misses it (or only grazes an
- * edge or corner), else the two pieces on either side, each as a polygon in % of the tile
+ * How the cut divides a square's tile (or any square box `size` squares wide from (col, row)): one whole
+ * part when the line misses it (or only grazes an edge or corner), else the two pieces on either side,
+ * each as a polygon in % of the box
  */
-export function tileParts(line: SliceLine, col: number, row: number): TilePart[] {
+export function tileParts(line: SliceLine, col: number, row: number, size = 1): TilePart[] {
   const corners: Point[] = [
     { x: col, y: row },
-    { x: col + 1, y: row },
-    { x: col + 1, y: row + 1 },
-    { x: col, y: row + 1 },
+    { x: col + size, y: row },
+    { x: col + size, y: row + size },
+    { x: col, y: row + size },
   ];
   const d = corners.map((p) => side(line, p));
   const eps = 1e-6;
@@ -104,11 +116,17 @@ export function tileParts(line: SliceLine, col: number, row: number): TilePart[]
         out.push({ x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) });
       }
     }
-    // In % of the tile
-    return out.map((p) => ({ x: (p.x - col) * 100, y: (p.y - row) * 100 }));
+    // In % of the box
+    return out.map((p) => ({ x: ((p.x - col) * 100) / size, y: ((p.y - row) * 100) / size }));
   };
   return [
     { side: 1, polygon: clip(1) },
     { side: -1, polygon: clip(-1) },
   ];
 }
+
+/** The whole board's two sides of the cut, as polygons in % of the board (for overlays that part with the tiles) */
+export const boardParts = (line: SliceLine): TilePart[] => tileParts(line, 0, 0, 8);
+
+/** A polygon for clip-path */
+export const clipPolygon = (polygon: Point[]) => `polygon(${polygon.map((p) => `${p.x.toFixed(2)}% ${p.y.toFixed(2)}%`).join(', ')})`;
