@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
-import { t, useLanguage } from '../i18n';
+import { t, TranslationKey, useLanguage } from '../i18n';
 import { withLang } from '../routing';
 
 /**
@@ -9,7 +9,7 @@ import { withLang } from '../routing';
  * shine sweeping across (`.cta-brilliant` in index.css; transform and opacity only, still with
  * reduced motion). Hover lightens the face, and turns the glow strong and steady. The gradient stays dark where the text is, so white text keeps 4.5:1.
  */
-export function AnalyzeCta() {
+export function AnalyzeCta({ label = 'landing.ctaAnalyze' }: { label?: TranslationKey }) {
   useLanguage();
   return (
     <Link to={withLang('/analysis')} className="cta-brilliant inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-white font-semibold">
@@ -18,7 +18,7 @@ export function AnalyzeCta() {
       <span className="cta-shine" aria-hidden>
         <span />
       </span>
-      <span className="relative">{t('landing.ctaAnalyze')}</span>
+      <span className="relative">{t(label)}</span>
       <ArrowRight className="relative w-4 h-4" aria-hidden />
     </Link>
   );

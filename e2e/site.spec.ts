@@ -393,9 +393,16 @@ test.describe('home page', () => {
     }
   });
 
-  test('the main button opens the analysis screen', async ({ page }) => {
+  test('the buttons at the top open the analysis, the openings and the animations', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: 'Analyze a game' }).first().click();
+    await page.getByRole('link', { name: 'Explore openings' }).click();
+    await expect(page).toHaveURL(/\/openings$/);
+    await page.goBack();
+    // The first one after the header's tab
+    await page.getByRole('link', { name: 'Animations', exact: true }).nth(1).click();
+    await expect(page).toHaveURL(/\/animations$/);
+    await page.goBack();
+    await page.getByRole('link', { name: 'Analyze a position' }).click();
     await expect(page).toHaveURL(/\/analysis$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.analysis.en.heading);
     await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();

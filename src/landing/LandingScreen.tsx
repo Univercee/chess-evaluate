@@ -46,12 +46,12 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
       <section className="flex flex-col items-center text-center gap-5">
         <p className="max-w-2xl text-base sm:text-lg text-gray-300">{t('landing.tagline')}</p>
         <div className="flex flex-wrap justify-center gap-3">
-          <AnalyzeCta />
-          <Link to={withLang('/play')} className={secondaryButton}>
-            {t('landing.ctaPlay')}
+          <AnalyzeCta label="landing.ctaPosition" />
+          <Link to={withLang('/openings')} className={secondaryButton}>
+            {t('landing.ctaOpenings')}
           </Link>
-          <Link to={withLang('/profile')} className={secondaryButton}>
-            {t('landing.ctaProfile')}
+          <Link to={withLang('/animations')} className={secondaryButton}>
+            {t('nav.animations')}
           </Link>
         </div>
         <p className="text-sm text-gray-500">{t('landing.facts')}</p>
