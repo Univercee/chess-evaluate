@@ -45,6 +45,7 @@ export function Root() {
   const isLegal = LEGAL_PAGES.includes(page);
   const isHome = page === 'home';
   const isAnimations = page === 'animations';
+  const isScreen = isAnalysis || isPlay || isOpenings || isProfile;
   const nav = useNavFit();
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [openingsVisited, setOpeningsVisited] = useState(isOpenings);
@@ -90,19 +91,23 @@ export function Root() {
           {!nav.fits && <NavMenu menuRef={nav.menuRef} />}
         </div>
       </header>
-      {/* The page's heading from the SEO config (seo.defaults.json), in the current language */}
-      <h1 className="w-full text-center text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">
-        {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
-      </h1>
+      {/* The page's heading from the SEO config (seo.defaults.json), in the current language. On the
+          screens it is under the screen, over the text (SeoContent): the tab names the screen already,
+          and the board gets the room */}
+      {!isScreen && (
+        <h1 className="w-full text-center text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">
+          {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
+        </h1>
+      )}
       {/* The animations page starts with its intro (what the cards are, how to play them) */}
       {isAnimations && <SeoIntro page={page} />}
 
-      {/* The screens fill at least the rest of the first screen, so the text below starts under the
-          fold and doesn't jump while a lazy screen loads (layout shift). The analysis and play screens
-          are centered vertically; the home page and the profile start at the top */}
+      {/* The screens fill at least the rest of the first screen (what is above them: the header, and the
+          heading where it is on top), so the text below starts under the fold and doesn't jump while a
+          lazy screen loads (layout shift) */}
       <div
-        className={`w-full flex flex-col items-center gap-4 ${isLegal ? '' : 'min-h-[calc(100svh-6rem)]'} ${
-          isOpenings || isProfile || isHome || isAnimations ? 'justify-start' : 'justify-center'
+        className={`w-full flex flex-col items-center gap-4 ${
+          isLegal ? '' : isScreen ? 'min-h-[calc(100svh-4rem)]' : 'min-h-[calc(100svh-6rem)]'
         }`}
       >
         <LandingScreen hidden={!isHome} />
@@ -135,7 +140,7 @@ export function Root() {
         </Routes>
       </div>
       {/* The animations page shows its intro under the heading and its text under the cards */}
-      {!isAnimations && <SeoContent page={page} legal={isLegal} />}
+      {!isAnimations && <SeoContent page={page} legal={isLegal} withHeading={isScreen} />}
       <SiteFooter onPrivacy={counterId() === null ? undefined : () => setIsPrivacyOpen(true)} />
       <MotionDialog />
       <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} hidden={isMotionAsked} />

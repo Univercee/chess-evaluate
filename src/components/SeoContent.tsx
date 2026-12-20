@@ -9,12 +9,14 @@ import { siteSupportUrl } from '../support';
  * The page's text at the bottom (intro + text from the SEO config, in the current language): the
  * same content the static HTML has for crawlers without JS. Edited in seo.defaults.json.
  */
-export function SeoContent({ page, legal = false }: { page: SeoPage; legal?: boolean }) {
+export function SeoContent({ page, legal = false, withHeading = false }: { page: SeoPage; legal?: boolean; withHeading?: boolean }) {
   const texts = getSeoTexts(page, getLanguage());
   if (!texts) return null;
   return (
     // On a legal page the text is the page itself: right under the heading and easier to read
     <section className={`w-full max-w-3xl text-sm leading-relaxed ${legal ? 'text-gray-300' : 'mt-8 text-gray-400'}`}>
+      {/* The screens' h1 is here; the other pages have it on top (Root) */}
+      {withHeading && <h1 className="mb-3 text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">{texts.heading}</h1>}
       <p>{texts.intro}</p>
       <SeoBlocks blocks={parseSeoText(texts.text)} />
     </section>

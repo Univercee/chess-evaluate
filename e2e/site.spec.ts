@@ -127,6 +127,17 @@ test.describe('pages', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   });
 
+  test('on the screens the board is right under the header and the heading over the text below', async ({ page }) => {
+    for (const path of ['/analysis', '/play', '/openings']) {
+      await page.goto(path);
+      const board = (await page.locator('[data-square="a8"]:visible').boundingBox())!;
+      const heading = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+      expect(board.y, path).toBeLessThan(120);
+      // Under the fold
+      expect(heading.y, path).toBeGreaterThan(page.viewportSize()!.height);
+    }
+  });
+
   test('an unknown path answers 404 and still opens the app', async ({ page }) => {
     const response = await page.goto('/no-such-page');
     expect(response?.status()).toBe(404);
