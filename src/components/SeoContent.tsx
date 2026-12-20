@@ -83,6 +83,9 @@ export function SiteFooter({ onPrivacy }: { onPrivacy?: () => void }) {
         <NavLink to={withLang('/play')} className={link}>
           {t('nav.play')}
         </NavLink>
+        <NavLink to={withLang('/openings')} className={link}>
+          {t('nav.openings')}
+        </NavLink>
         <NavLink to={withLang('/profile')} className={link}>
           {t('nav.profile')}
         </NavLink>

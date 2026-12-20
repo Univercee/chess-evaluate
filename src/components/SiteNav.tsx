@@ -7,6 +7,7 @@ import { withLang } from '../routing';
 const LINKS: { path: string; label: TranslationKey }[] = [
   { path: '/analysis', label: 'nav.analysis' },
   { path: '/play', label: 'nav.play' },
+  { path: '/openings', label: 'nav.openings' },
   { path: '/profile', label: 'nav.profile' },
   { path: '/animations', label: 'nav.animations' },
 ];

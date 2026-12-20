@@ -6,13 +6,13 @@ import type { Language } from './i18n';
  * document title, description and canonical in step with the tab and language, and shows each
  * page's heading and text (SeoContent).
  */
-export type SeoPage = 'home' | 'analysis' | 'play' | 'profile' | 'animations' | 'privacy' | 'terms';
+export type SeoPage = 'home' | 'analysis' | 'play' | 'openings' | 'profile' | 'animations' | 'privacy' | 'terms';
 
 /** The legal pages: their whole content is the page's text from the SEO config */
 export const LEGAL_PAGES: readonly SeoPage[] = ['privacy', 'terms'];
 
 /** Path of each page under the site base ("" = the base itself) */
-export const PAGE_PATHS: Record<SeoPage, string> = { home: '', analysis: 'analysis', play: 'play', profile: 'profile', animations: 'animations', privacy: 'privacy', terms: 'terms' };
+export const PAGE_PATHS: Record<SeoPage, string> = { home: '', analysis: 'analysis', play: 'play', openings: 'openings', profile: 'profile', animations: 'animations', privacy: 'privacy', terms: 'terms' };
 
 export interface SeoTexts {
   title: string;
@@ -60,6 +60,7 @@ export function pageForPath(pathname: string): SeoPage {
   const path = (pathname.startsWith(base) ? pathname.slice(base.length) : pathname).replace(/^\/+|\/+$/g, '');
   if (path === 'analysis') return 'analysis';
   if (path === 'play') return 'play';
+  if (path === 'openings') return 'openings';
   if (path === 'profile') return 'profile';
   if (path === 'animations') return 'animations';
   if (path === 'privacy') return 'privacy';

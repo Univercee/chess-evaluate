@@ -24,6 +24,10 @@ The home page shows what the site does and plays a famous game (Morphy's Opera G
 - Optional clock (1+0 up to 30+0), take back, resign, optional engine hints.
 - "Analyze game" opens the finished game on the analysis tab.
 
+### Openings
+- A board to walk through opening theory: the opening's name, its ECO code and the book moves from the position.
+- Over 3,000 named openings by family, with a search by name or ECO code; any line opens on the analysis tab.
+
 ### Profile
 - Collects a player's Chess.com or Lichess games for the last 1, 3, 6 or 12 months.
 - Results by color and time control, rating chart, activity, openings (detected from the moves), how games end, results against weaker and stronger opponents, streaks, recent games.
@@ -54,7 +58,7 @@ Build settings go in `.env`; copy `.env.example`.
 
 Without them, the build still works.
 
-Page titles, descriptions, search-engine verification codes and the support pages live in `seo.defaults.json`; edit them there and push to `master`. Each page (`/`, `/play`, `/profile`) is built as its own HTML file with its own texts.
+Page titles, descriptions, search-engine verification codes and the support pages live in `seo.defaults.json`; edit them there and push to `master`. Each page (`/`, `/play`, `/openings`, `/profile`…) is built as its own HTML file with its own texts.
 
 ## Deployment
 
@@ -107,7 +111,7 @@ src/
 ├── profile/          # Profile tab: collecting games and statistics
 ├── review/           # move classification, accuracy, review cache
 ├── importers/        # Chess.com and Lichess APIs, PGN clocks and metadata
-├── openings/         # opening detection and its tables
+├── openings/         # Openings tab, opening detection and its tables
 ├── components/       # board-side widgets and sidebar panels
 ├── hooks/            # Stockfish worker, board size, persisted settings
 ├── analytics.ts      # Yandex Metrica (after consent)

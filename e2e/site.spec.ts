@@ -28,6 +28,7 @@ test.describe('pages', () => {
     ['/', 'home'],
     ['/analysis', 'analysis'],
     ['/play', 'play'],
+    ['/openings', 'openings'],
     ['/profile', 'profile'],
     ['/animations', 'animations'],
     ['/privacy', 'privacy'],
@@ -54,6 +55,8 @@ test.describe('pages', () => {
   for (const [path, page, lang, image] of [
     ['/?lang=ru', 'home', 'ru', 'og-image.ru.png'],
     ['/play?lang=zh', 'play', 'zh', 'og-image.zh.png'],
+    ['/openings?lang=ru', 'openings', 'ru', 'og-image.ru.png'],
+    ['/openings?lang=zh', 'openings', 'zh', 'og-image.zh.png'],
     ['/privacy?lang=ru', 'privacy', 'ru', 'og-image.ru.png'],
     ['/animations?lang=zh', 'animations', 'zh', 'og-image.zh.png'],
   ] as const) {
@@ -111,7 +114,7 @@ test.describe('pages', () => {
   test('the header shows every tab when they fit, otherwise one menu with all of them', async ({ page }) => {
     const nav = page.getByRole('banner').getByRole('navigation', { name: 'Screens' });
     await page.goto('/');
-    for (const name of ['Analysis', 'Play', 'Profile', 'Animations']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+    for (const name of ['Analysis', 'Play', 'Openings', 'Profile', 'Animations']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
     await expect(nav.getByRole('button', { name: 'Menu' })).toHaveCount(0);
 
     await page.setViewportSize({ width: 360, height: 740 });
@@ -128,6 +131,72 @@ test.describe('pages', () => {
     const response = await page.goto('/no-such-page');
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.home.en.heading);
+  });
+});
+
+test.describe('openings', () => {
+  const current = (page: Page) => page.getByRole('region', { name: 'Current opening' });
+  /** The name in the card, not those of the book moves under it */
+  const name = (page: Page) => current(page).locator('[aria-live] p').first();
+  const piece = (page: Page, square: string, code: string) => page.locator(`[data-square="${square}"]:visible [data-piece="${code}"]`);
+
+  test('the search puts an opening on the board; theory goes on by its moves, by hand and back', async ({ page }) => {
+    await page.goto('/openings');
+    await expect(current(page).getByText('Starting position')).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Search openings' }).fill('najdorf');
+    await page.getByTitle('Sicilian Defense: Najdorf Variation', { exact: true }).click();
+    await expect(name(page)).toHaveText('Sicilian Defense: Najdorf VariationB90');
+    await expect(piece(page, 'a6', 'bP')).toBeVisible();
+
+    // A book move from the list: the English Attack
+    await current(page).getByRole('button', { name: /^6\. Be3 / }).click();
+    await expect(piece(page, 'e3', 'wB')).toBeVisible();
+    await expect(name(page)).toContainText('Najdorf Variation, English Attack');
+
+    // A move by hand that isn't theory, in two clicks; then back to the last book move
+    await page.locator('[data-square="h7"]:visible').click();
+    await page.locator('[data-square="h5"]:visible').click();
+    await page.locator('[data-square="a2"]:visible').click();
+    await page.locator('[data-square="a3"]:visible').click();
+    await expect(piece(page, 'a3', 'wP')).toBeVisible();
+    await expect(current(page).getByText('Out of theory')).toBeVisible();
+    await current(page).getByRole('button', { name: 'Back to the last book move' }).click();
+    await expect(piece(page, 'a2', 'wP')).toBeVisible();
+    await expect(current(page).getByText('Out of theory')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Start over' }).click();
+    await expect(current(page).getByText('Starting position')).toBeVisible();
+  });
+
+  test('a dragged piece, a family of the list, and the line opened in the analysis', async ({ page }) => {
+    await page.goto('/openings');
+    await expect(current(page).getByRole('button', { name: /^1\. e4 / })).toBeVisible();
+    const from = (await page.locator('[data-square="e2"]:visible').boundingBox())!;
+    const to = (await page.locator('[data-square="e4"]:visible').boundingBox())!;
+    const x = from.x + from.width / 2;
+    await page.mouse.move(x, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, from.y + from.height / 2 - 10, { steps: 5 });
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 15 });
+    await page.mouse.up();
+    await expect(name(page)).toContainText("King's Pawn Game");
+
+    await page.getByRole('button', { name: /^French Defense/ }).click();
+    await page.getByTitle('French Defense: Exchange Variation', { exact: true }).click();
+    await page.getByRole('button', { name: 'Open in analysis' }).click();
+    await expect(page).toHaveURL(/\/analysis$/);
+    await page.locator('button[aria-label="Last move"]:visible').click();
+    await expect(piece(page, 'd5', 'wP')).toBeVisible();
+    const step = page.getByText(/^\d+ \/ 5$/).filter({ visible: true });
+    await expect(step).toHaveText('5 / 5');
+
+    // The arrow keys step only through the screen that is shown
+    await page.getByRole('navigation', { name: 'Screens' }).getByRole('link', { name: 'Openings', exact: true }).click();
+    await expect(step).toHaveText('5 / 5');
+    await page.keyboard.press('ArrowLeft');
+    await expect(step).toHaveText('4 / 5');
+    await page.getByRole('navigation', { name: 'Screens' }).getByRole('link', { name: 'Analysis', exact: true }).click();
+    await expect(step).toHaveText('5 / 5');
   });
 });
 
