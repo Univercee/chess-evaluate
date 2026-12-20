@@ -22,6 +22,8 @@ interface Voice {
   source: AudioBufferSourceNode;
   gain: GainNode;
   group?: SoundGroup;
+  /** When it starts (the context's time): a sound scheduled ahead isn't heard yet */
+  at: number;
 }
 
 let context: AudioContext | null = null;
@@ -118,19 +120,23 @@ interface PlayOptions {
 function start(cue: Cue, delayMs: number, volume: number, group?: SoundGroup) {
   const buffer = buffers.get(cue);
   if (!context || !output || !buffer) return;
-  if (voices.length >= MAX_VOICES) fade(voices[0]);
+  // Only sounds already heard count: an effect schedules its sounds ahead all at once (Already Dead: a
+  // voice and a stamp per character), and those must not push each other out before they start
+  const at = context.currentTime + Math.max(0, delayMs) / 1000;
+  const sounding = voices.filter((voice) => voice.at <= context!.currentTime);
+  if (sounding.length >= MAX_VOICES) fade(sounding[0]);
   const source = context.createBufferSource();
   const gain = context.createGain();
   source.buffer = buffer;
   gain.gain.value = volume;
   source.connect(gain).connect(output);
-  const voice = { source, gain, group };
+  const voice = { source, gain, group, at };
   source.onended = () => {
     gain.disconnect();
     voices = voices.filter((v) => v !== voice);
   };
   voices.push(voice);
-  source.start(context.currentTime + Math.max(0, delayMs) / 1000);
+  source.start(at);
 }
 
 function fade(voice: Voice) {

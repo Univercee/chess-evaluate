@@ -1,4 +1,7 @@
+import { DEAD_SPOKEN } from '../fx/dead';
+import DEAD_VOICE_WAV from '../assets/sound/dead-voice.wav';
 import MOVE_WAV from '../assets/sound/move.wav';
+import NANI_WAV from '../assets/sound/nani-voice.wav';
 import type { Cue } from './cues';
 
 /**
@@ -289,6 +292,51 @@ const RECIPES: Record<Cue, Recipe> = {
     peak: 0.3,
     draw: (s) => s.noise(0, 0.18, 1800, 0.45, { to: 7000, q: 1.4, attack: 0.06 }),
   },
+  // Already Dead: each character of the phrase stamped in (DEAD_CHAR_TIMES), a low, dry thud with a
+  // dull drum's body
+  stamp: {
+    length: 0.3,
+    peak: 0.2,
+    draw: (s) => {
+      s.tone(0, 0.26, 120, 1, { to: 62, attack: 0.002 });
+      s.noise(0, 0.05, 900, 0.5, { to: 250, type: 'lowpass', attack: 0.001 });
+      s.knock(0, 0.55, 0.8);
+    },
+  },
+  // …and its cut (DEAD_STRIKE_AT; the stroke crosses the board in DEAD_STRIKE_MS = 0.17 s), an anime
+  // sword cut made from scratch: air rising to a hiss as the blade goes, a hard "zuba" as it lands, the
+  // blade's ring shimmering (pairs of close pitches beating), a deep blow, and a low tearing rumble while
+  // the board's halves part (DEAD_SPLIT_AT)
+  brush: {
+    length: 1.4,
+    peak: 0.6,
+    draw: (s) => {
+      // The swing: a rising whoosh, then a thin hiss on top
+      s.noise(0, 0.19, 700, 0.55, { to: 5200, q: 1.3, attack: 0.14 });
+      s.noise(0.08, 0.12, 5000, 0.3, { to: 9000, q: 2.5, attack: 0.07 });
+      // The cut lands: a sharp crack and a short, torn body
+      s.noise(0.17, 0.035, 6000, 1, { q: 0.5, attack: 0.0008 });
+      s.noise(0.17, 0.16, 3200, 0.75, { to: 260, type: 'lowpass', attack: 0.001 });
+      s.tone(0.17, 0.14, 190, 0.6, { to: 60, attack: 0.001 });
+      // The blade's ring: high, metallic, shimmering as close pitches beat, the highest dying first
+      for (const [pitch, beat, length, peak] of [
+        [2960, 7, 1.1, 0.16],
+        [4410, 9, 0.8, 0.12],
+        [5930, 11, 0.55, 0.09],
+        [7480, 13, 0.35, 0.06],
+      ]) {
+        s.tone(0.175, length, pitch, peak, { attack: 0.002 });
+        s.tone(0.175, length, pitch + beat, peak * 0.8, { attack: 0.002 });
+      }
+      // The blow, and the board torn apart
+      s.tone(0.17, 0.75, 72, 0.9, { to: 30, attack: 0.002 });
+      s.noise(0.2, 0.7, 520, 0.4, { to: 110, type: 'lowpass', attack: 0.04 });
+    },
+  },
+  // Already Dead's voices are recordings (HITS); without them, silence
+  deadVoice: { length: 0.05, peak: 0, draw: () => {} },
+  // ...and the opponent's cry, なにっ？！
+  nani: { length: 0.05, peak: 0, draw: () => {} },
 };
 
 /** One recorded hit. `rate`: higher and shorter above 1 */
@@ -313,6 +361,13 @@ const HITS: Partial<Record<Cue, Hit[]>> = {
     { wav: MOVE_WAV, at: 0, rate: 2.1, level: 0.3 },
     { wav: MOVE_WAV, at: 0.03, rate: 1.6, level: 0.11 },
   ],
+  // Fetched only for the version that plays them
+  ...(DEAD_SPOKEN && {
+    // お前はもう死んでいる, said as its characters are stamped in (DEAD_VOICE_MORAS)
+    deadVoice: [{ wav: DEAD_VOICE_WAV, at: 0, rate: 1, level: 0.62 }],
+    // なにっ？！, the opponent's cry after it (NANI_VOICE_AT)
+    nani: [{ wav: NANI_WAV, at: 0, rate: 1, level: 0.62 }],
+  }),
   // Two pieces almost at once
   castle: [
     { wav: MOVE_WAV, at: 0, rate: 0.98, level: 0.44 },
