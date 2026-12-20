@@ -6,7 +6,7 @@ import { goal } from './analytics';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
 import { KING_BADGES_SHOWN_MS, KingBadges } from './components/KingBadges';
-import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from './components/QuakeBoard';
+import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QUAKE_NOTATION_STYLE, QuakeContext, QuakeSquare } from './components/QuakeBoard';
 import { GameOutcome, outcomeFromResult } from './outcome';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
@@ -375,6 +375,7 @@ function App({ hidden = false }: AppProps) {
         // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
         customSquare={QuakeSquare as any}
         {...QUAKE_BOARD_PROPS}
+        customNotationStyle={QUAKE_NOTATION_STYLE}
         customBoardStyle={BOARD_STYLE}
       />
     ),

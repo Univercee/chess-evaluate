@@ -549,6 +549,22 @@ test.describe('analysis board', () => {
       await square(from).scrollIntoViewIfNeeded();
       const a = (await square(from).boundingBox())!;
       const b = (await square(to).boundingBox())!;
+  test('the squares have their letters and numbers, in the other square color', async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'PGN', LEGAL_MATE_PGN);
+    const label = (square: string, text: string) =>
+      page.locator(`[data-square="${square}"]:visible`).getByText(text, { exact: true });
+    await expect(label('a1', 'a')).toHaveCSS('color', 'rgb(240, 217, 181)');
+    await expect(label('a1', '1')).toHaveCSS('color', 'rgb(240, 217, 181)');
+    await expect(label('a8', '8')).toHaveCSS('color', 'rgb(181, 136, 99)');
+    await expect(label('h1', 'h')).toHaveCSS('color', 'rgb(181, 136, 99)');
+    // Turned over, they are on the other edges
+    await page.getByRole('button', { name: 'Flip board' }).filter({ visible: true }).click();
+    await expect(label('h8', 'h')).toBeVisible();
+    await expect(label('h8', '8')).toBeVisible();
+    await expect(label('a8', 'a')).toBeVisible();
+  });
+
       await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
       await page.mouse.down();
       await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 - 10, { steps: 5 });
