@@ -188,6 +188,26 @@ export function searchCatalog(catalog: CatalogFamily[], query: string): CatalogE
 /** Lower case, without accents and apostrophes: "Réti" is found by "reti", "King's" by "kings" */
 const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase();
 
+/** The opening of a game as each side played it */
+export interface SideOpenings {
+  w?: OpeningInfo;
+  b?: OpeningInfo;
+}
+
+/**
+ * Per side, the deepest named line that one of its own moves reached: in 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6
+ * White played the Ruy Lopez and Black its Morphy Defense. For a game from the standard position.
+ */
+export function openingsBySide(book: OpeningBook, sans: string[]): SideOpenings {
+  const sides: SideOpenings = {};
+  const moves = sans.slice(0, book.maxPlies);
+  for (let plies = moves.length; plies > 0 && !(sides.w && sides.b); plies--) {
+    const side = plies % 2 === 1 ? 'w' : 'b';
+    sides[side] ??= openingAt(book, moves.slice(0, plies));
+  }
+  return sides;
+}
+
 /** Loads once; a failed load (the connection dropped) is tried again the next time */
 function once<T>(load: () => Promise<T>): () => Promise<T> {
   let loading: Promise<T> | null = null;

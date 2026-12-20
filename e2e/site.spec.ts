@@ -401,6 +401,9 @@ test.describe('analysis', () => {
     await expect(page.getByRole('button', { name: 'Start game review' })).toBeInViewport();
     await page.getByRole('button', { name: 'Last move' }).click();
 
+    // The opening as each side played it, without a review
+    for (const side of ['w', 'b']) await expect(page.locator(`[data-opening="${side}"]`)).toHaveText('Philidor Defense');
+
     // Mate: the result on the evaluation bar and on both kings
     await expect(page.getByText('1-0', { exact: true })).toBeVisible();
     await expect(page.getByRole('img', { name: 'Win · Checkmate', exact: true })).toBeVisible();

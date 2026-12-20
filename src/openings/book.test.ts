@@ -9,6 +9,7 @@ import {
   openingCatalog,
   openingAt,
   openingFamily,
+  openingsBySide,
   sanMoves,
   searchCatalog,
 } from './book';
@@ -61,6 +62,26 @@ describe('detectOpening', () => {
 
   it('finds nothing for a game that reaches no named line', () => {
     expect(detectOpening(book, '')).toBeUndefined();
+  });
+});
+
+describe('openingsBySide', () => {
+  const names = (pgn: string) => {
+    const { w, b } = openingsBySide(book, moves(pgn));
+    return [w?.name, b?.name];
+  };
+
+  it("names each side's opening by its own last move that has a name", () => {
+    expect(names('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6')).toEqual(['Ruy Lopez', 'Ruy Lopez: Morphy Defense']);
+    expect(names('1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 6. Be3 h5 7. a3 a5')).toEqual([
+      'Sicilian Defense: Najdorf Variation, English Attack',
+      'Sicilian Defense: Najdorf Variation',
+    ]);
+  });
+
+  it('leaves out a side without one', () => {
+    expect(names('1. e4')).toEqual(["King's Pawn Game", undefined]);
+    expect(names('')).toEqual([undefined, undefined]);
   });
 });
 

@@ -33,6 +33,7 @@ import { useAutoFlip } from './boardPrefs';
 import { EvalGraph } from './components/EvalGraph';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
+import { useGameOpenings } from './openings/useGameOpenings';
 import { GameResult, getGameResult } from './gameResult';
 import { useStockfish } from './hooks/useStockfish';
 import { usePersistentState } from './hooks/usePersistentState';
@@ -246,6 +247,9 @@ function App({ hidden = false }: AppProps) {
     return list;
   }, [bestMove, betterMove, betterMoveColor]);
 
+  // The opening as each side played it; theory starts from the standard position
+  const openings = useGameOpenings(importedGame && !importedStartFen ? importedMoves : null);
+
   // Player row aligned with the board: offset by the evaluation bar's column (bar + gap)
   // Clocks follow the game position (a variation doesn't change them); the side to move is highlighted
   const renderPlayer = (player: PlayerInfo) => {
@@ -258,6 +262,7 @@ function App({ hidden = false }: AppProps) {
       <div style={{ paddingLeft: boardLayout.column, width: boardWidth + boardLayout.column }}>
         <PlayerBar
           player={player}
+          opening={openings[player.color]}
           clock={clock === null ? null : formatClock(clock)}
           isActive={gameTurn === player.color && currentMoveIndex < importedMoves.length}
         />

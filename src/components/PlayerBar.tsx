@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Color } from 'chess.js';
 import { t } from '../i18n';
-import { Platform } from '../importers/types';
+import { OpeningInfo, Platform } from '../importers/types';
 
 export interface PlayerInfo {
   color: Color;
@@ -13,6 +13,8 @@ export interface PlayerInfo {
 
 interface PlayerBarProps {
   player: PlayerInfo;
+  /** The opening this side played (analysis screen) */
+  opening?: OpeningInfo;
   /** Time left on the player's clock (imported games that record it) */
   clock?: string | null;
   /** The player is to move: the clock is highlighted */
@@ -62,10 +64,10 @@ export function useChessComAvatar(username?: string) {
 }
 
 /**
- * Player row shown above/below the board: avatar, name and rating.
+ * Player row shown above/below the board: avatar, name and rating, then the opening and the clock.
  * Without an avatar (no game, Lichess, computer, the Play screen) it shows the piece color instead.
  */
-export function PlayerBar({ player, clock, isActive = false }: PlayerBarProps) {
+export function PlayerBar({ player, opening, clock, isActive = false }: PlayerBarProps) {
   const avatar = useChessComAvatar(player.platform === 'chesscom' ? player.username : undefined);
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   const name = player.username ?? t(player.color === 'w' ? 'player.white' : 'player.black');
@@ -87,10 +89,23 @@ export function PlayerBar({ player, clock, isActive = false }: PlayerBarProps) {
           }`}
         />
       )}
-      <span className="text-white font-semibold truncate">{name}</span>
-      {player.rating !== undefined && (
-        <span className="text-gray-400 text-sm shrink-0">({player.rating})</span>
-      )}
+      {/* The opening is right of the name and rating; on phones, where the clock leaves no room for it,
+          under them, the two lines as high as the avatar, so the row doesn't grow */}
+      <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-2">
+        <div className={`flex items-center gap-2 min-w-0 ${opening?.name ? 'max-sm:text-sm max-sm:leading-[18px]' : ''}`}>
+          <span className="text-white font-semibold truncate">{name}</span>
+          {player.rating !== undefined && <span className={`text-gray-400 text-sm shrink-0 ${opening?.name ? 'max-sm:text-xs max-sm:leading-[18px]' : ''}`}>({player.rating})</span>}
+        </div>
+        {opening?.name && (
+          <span
+            data-opening={player.color}
+            title={`${t('profile.opening')}: ${opening.name}${opening.eco ? ` (${opening.eco})` : ''}`}
+            className="min-w-0 sm:flex-1 sm:basis-24 text-xs leading-[14px] sm:leading-4 text-gray-400 truncate sm:whitespace-normal sm:line-clamp-2"
+          >
+            {opening.name}
+          </span>
+        )}
+      </div>
       {clock && (
         <span
           className={`ml-auto shrink-0 px-2 py-0.5 rounded font-mono tabular-nums text-sm ${

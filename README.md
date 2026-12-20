@@ -17,6 +17,7 @@ The home page shows what the site does and plays a famous game (Morphy's Opera G
 ### Game review
 - Classifies every move: brilliant, only move, best, excellent, good, book (opening theory), inaccuracy, mistake, miss, blunder, forced.
 - Shows the engine's preferred move for errors, an evaluation graph, and accuracy plus an approximate game rating for each side.
+- Names the opening as each side played it.
 - Finished reviews are saved in the browser.
 
 ### Play
