@@ -27,7 +27,7 @@ The home page shows what the site does and plays a famous game (Morphy's Opera G
 
 ### Openings
 - A board to walk through opening theory: the opening's name, its ECO code and the book moves from the position.
-- Over 3,000 named openings by family, with a search by name or ECO code; any line opens on the analysis tab.
+- Over 3,000 named openings by family, in the site's language (rare variations in English), with a search by name or ECO code; any line opens on the analysis tab.
 
 ### Profile
 - Collects a player's Chess.com or Lichess games for the last 1, 3, 6 or 12 months.

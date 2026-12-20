@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Color } from 'chess.js';
-import { t } from '../i18n';
+import { getLanguage, t } from '../i18n';
 import { OpeningInfo, Platform } from '../importers/types';
+import { openingName } from '../openings/names';
 
 export interface PlayerInfo {
   color: Color;
@@ -99,10 +100,10 @@ export function PlayerBar({ player, opening, clock, isActive = false }: PlayerBa
         {opening?.name && (
           <span
             data-opening={player.color}
-            title={`${t('profile.opening')}: ${opening.name}${opening.eco ? ` (${opening.eco})` : ''}`}
+            title={`${t('profile.opening')}: ${openingName(opening.name, getLanguage())}${opening.eco ? ` (${opening.eco})` : ''}`}
             className="min-w-0 sm:flex-1 sm:basis-24 text-xs leading-[14px] sm:leading-4 text-gray-400 truncate sm:whitespace-normal sm:line-clamp-2"
           >
-            {opening.name}
+            {openingName(opening.name, getLanguage())}
           </span>
         )}
       </div>

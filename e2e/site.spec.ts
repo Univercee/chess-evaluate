@@ -179,6 +179,16 @@ test.describe('openings', () => {
     await expect(current(page).getByText('Starting position')).toBeVisible();
   });
 
+  test('the names and the search are in the language of the site', async ({ page }) => {
+    await page.goto('/openings?lang=ru');
+    await page.getByRole('searchbox').fill('найдорф');
+    await page.getByTitle('Сицилианская защита: вариант Найдорфа · Sicilian Defense: Najdorf Variation', { exact: true }).click();
+    const card = page.getByRole('region', { name: 'Текущий дебют' }).locator('[aria-live] p').first();
+    await expect(card).toHaveText('Сицилианская защита: вариант НайдорфаB90');
+    await page.getByRole('button', { name: 'Открыть в анализе' }).click();
+    await expect(page.locator('[data-opening="b"]')).toHaveText('Сицилианская защита: вариант Найдорфа');
+  });
+
   test('a dragged piece, a family of the list, and the line opened in the analysis', async ({ page }) => {
     await page.goto('/openings');
     await expect(current(page).getByRole('button', { name: /^1\. e4 / })).toBeVisible();
@@ -539,16 +549,6 @@ test.describe('reduced motion', () => {
 });
 
 test.describe('analysis board', () => {
-  test('a dragged move starts a variation, an illegal one is refused', async ({ page }) => {
-    await page.goto('/analysis');
-    await page.getByRole('tab', { name: 'PGN' }).click();
-    await page.getByLabel('Paste a PGN').fill('1. e4 e5 2. Nf3 Nc6');
-    await page.getByRole('button', { name: 'Load', exact: true }).click();
-    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
-    const drag = async (from: string, to: string) => {
-      await square(from).scrollIntoViewIfNeeded();
-      const a = (await square(from).boundingBox())!;
-      const b = (await square(to).boundingBox())!;
   test('the squares have their letters and numbers, in the other square color', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'PGN', LEGAL_MATE_PGN);
@@ -565,6 +565,16 @@ test.describe('analysis board', () => {
     await expect(label('a8', 'a')).toBeVisible();
   });
 
+  test('a dragged move starts a variation, an illegal one is refused', async ({ page }) => {
+    await page.goto('/analysis');
+    await page.getByRole('tab', { name: 'PGN' }).click();
+    await page.getByLabel('Paste a PGN').fill('1. e4 e5 2. Nf3 Nc6');
+    await page.getByRole('button', { name: 'Load', exact: true }).click();
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    const drag = async (from: string, to: string) => {
+      await square(from).scrollIntoViewIfNeeded();
+      const a = (await square(from).boundingBox())!;
+      const b = (await square(to).boundingBox())!;
       await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
       await page.mouse.down();
       await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 - 10, { steps: 5 });

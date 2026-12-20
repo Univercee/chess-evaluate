@@ -11,7 +11,7 @@ import { moveActions } from '../fx/context';
 import { buildLine, GameLine } from '../gameLine';
 import { useBoardLayout } from '../hooks/useBoardWidth';
 import { useStableCallback } from '../hooks/useStableCallback';
-import { t } from '../i18n';
+import { getLocale, Language, t, useLanguage } from '../i18n';
 import { withLang } from '../routing';
 import { useSoundSettings } from '../sound/prefs';
 import { useMoveSound } from '../sound/useMoveSound';
@@ -31,6 +31,7 @@ import {
   OpeningBook,
   searchCatalog,
 } from './book';
+import { openingName } from './names';
 
 const BOARD_STYLE = {
   borderRadius: '4px',
@@ -62,6 +63,12 @@ function shortName(name: string, current?: string): string {
   return name.slice(shared.length).replace(/^[:,]\s*/, '') || name;
 }
 
+/** For tooltips: the name in the site's language with the English one, which games and books use too */
+function fullName(name: string, language: Language): string {
+  const translated = openingName(name, language);
+  return translated === name ? name : `${translated} · ${name}`;
+}
+
 interface Theory {
   book: OpeningBook;
   tree: BookTree;
@@ -71,10 +78,11 @@ interface Theory {
 /**
  * Openings screen: a board to walk through opening theory, with the opening's name and the book moves
  * from the position, and a searchable list of every named opening. No engine runs here. The names are
- * the tables' own (English), as in the profile's statistics.
+ * shown in the site's language (names.ts); shortName and the rest work on the tables' English ones.
  */
 export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
   const navigate = useNavigate();
+  const language = useLanguage();
   const layout = useBoardLayout();
   // There is no evaluation bar here: on phones the board takes its room too
   const boardWidth = layout.compact ? Math.min(600, layout.boardWidth + layout.column) : layout.boardWidth;
@@ -199,7 +207,7 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
         black: { name: t('player.black') },
       },
       searchedPlayer: '',
-      summary: name,
+      summary: openingName(name, language),
       perspective: isFlipped ? 'b' : 'w',
     };
     navigate(withLang('/analysis'), { state });
@@ -226,7 +234,7 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
               ) : (
                 <>
                   <p className="font-semibold text-gray-100">
-                    {position.opening?.name ?? t(ply === 0 ? 'openings.start' : 'openings.unnamed')}
+                    {position.opening?.name ? openingName(position.opening.name, language) : t(ply === 0 ? 'openings.start' : 'openings.unnamed')}
                     {position.opening?.eco && <span className="ml-2 font-mono text-xs font-normal text-gray-400">{position.opening.eco}</span>}
                   </p>
                   {!position.inTheory && <p className="mt-1 text-sm text-gray-400">{t('openings.outOfTheory')}</p>}
@@ -256,9 +264,11 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
                           <span className="shrink-0 w-16 font-semibold">
                             <span className="font-mono text-xs font-normal text-gray-500">{moveNumberLabel(ply, START)}</span> {san}
                           </span>
-                          <span className="flex-1 min-w-0 truncate text-xs text-gray-400" title={opening?.name}>
+                          <span className="flex-1 min-w-0 truncate text-xs text-gray-400" title={opening?.name && fullName(opening.name, language)}>
                             {/* A move that stays in the same opening repeats nothing */}
-                            {opening?.name && opening.name !== position.opening?.name && shortName(opening.name, position.opening?.name)}
+                            {opening?.name &&
+                              opening.name !== position.opening?.name &&
+                              openingName(shortName(opening.name, position.opening?.name), language)}
                           </span>
                           <span className="shrink-0 font-mono text-xs text-gray-400" title={`${t('openings.lines')}: ${lines}`}>
                             {lines}
@@ -318,12 +328,21 @@ function Catalog({ catalog, onOpen }: { catalog: CatalogFamily[]; onOpen: (entry
   const [query, setQuery] = useState('');
   const [openFamily, setOpenFamily] = useState<string | null>(null);
   const [limit, setLimit] = useState(RESULTS_STEP);
-  const results = useMemo(() => searchCatalog(catalog, query), [catalog, query]);
+  const language = useLanguage();
+  const results = useMemo(() => searchCatalog(catalog, query, (name) => openingName(name, language)), [catalog, query, language]);
   const isSearching = query.trim() !== '';
 
-  const entryRow = (entry: CatalogEntry, label: ReactNode = entry.name) => (
+  // A family's variations by their shown names; its own line stays first
+  const variations = (family: CatalogFamily) => {
+    const rows = family.entries.map((entry) => ({ entry, label: openingName(shortName(entry.name, family.name), language) }));
+    if (language === 'en') return rows;
+    const isOwn = ({ entry }: { entry: CatalogEntry }) => Number(entry.name === family.name);
+    return rows.sort((a, b) => isOwn(b) - isOwn(a) || a.label.localeCompare(b.label, getLocale()));
+  };
+
+  const entryRow = (entry: CatalogEntry, label: ReactNode = openingName(entry.name, language)) => (
     <li key={entry.name}>
-      <button onClick={() => onOpen(entry)} className={ROW} title={entry.name}>
+      <button onClick={() => onOpen(entry)} className={ROW} title={fullName(entry.name, language)}>
         <span className="shrink-0 w-7 font-mono text-xs text-gray-400">{entry.eco}</span>
         <span className="flex-1 min-w-0">
           <span className="block">{label}</span>
@@ -370,13 +389,13 @@ function Catalog({ catalog, onOpen }: { catalog: CatalogFamily[]; onOpen: (entry
                 <li key={family.name}>
                   <button onClick={() => setOpenFamily(isOpen ? null : family.name)} aria-expanded={isOpen} className={`${ROW} items-center`}>
                     <ChevronDown className={`w-4 h-4 shrink-0 text-gray-400 transition-transform ${isOpen ? '' : '-rotate-90'}`} aria-hidden />
-                    <span className="flex-1 min-w-0">{family.name}</span>
+                    <span className="flex-1 min-w-0">{openingName(family.name, language)}</span>
                     <span className="shrink-0 font-mono text-xs text-gray-400">{family.entries.length}</span>
                   </button>
                   {isOpen && (
                     <ul className="ml-3 pl-1 border-l border-gray-700">
                       {/* Without the family's name, which is right above */}
-                      {family.entries.map((entry) => entryRow(entry, shortName(entry.name, family.name)))}
+                      {variations(family).map(({ entry, label }) => entryRow(entry, label))}
                     </ul>
                   )}
                 </li>

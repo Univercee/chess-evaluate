@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { getLocale, t, TranslationKey } from '../i18n';
+import { getLanguage, getLocale, t, TranslationKey } from '../i18n';
 import { chessComSource } from '../importers/chesscom';
 import { lichessSource } from '../importers/lichess';
 import { readSavedUsername, writeSavedUsername } from '../importers/savedUsername';
@@ -11,6 +11,7 @@ import { withLang } from '../routing';
 import type { OpenGameState } from '../App';
 import { collectGames, CollectedGames, CollectProgress } from './collectGames';
 import { loadOpeningBook, OpeningBook } from '../openings/book';
+import { openingName } from '../openings/names';
 import { goal } from '../analytics';
 import { computeStats, Outcome, PlayerGame, Record3, toPlayerGames } from './stats';
 import { ActivityChart, OUTCOME_COLORS, OutcomeBar, RatingChart } from './ProfileCharts';
@@ -399,7 +400,7 @@ function ProfileResults({ data, platform, months, timeClass, onTimeClassChange }
                   <tbody>
                     {stats.openings[side].map((opening) => (
                       <tr key={opening.family} title={`${opening.win} / ${opening.draw} / ${opening.loss}`}>
-                        <td className="py-0.5 pr-2 text-gray-200 truncate max-w-0">{opening.family}</td>
+                        <td className="py-0.5 pr-2 text-gray-200 truncate max-w-0">{openingName(opening.family, getLanguage())}</td>
                         <td className="py-0.5 text-right text-gray-300 tabular-nums">{opening.total}</td>
                         <td className="py-0.5 pl-2">
                           <OutcomeBar record={opening} />
@@ -509,7 +510,7 @@ function ProfileResults({ data, platform, months, timeClass, onTimeClassChange }
                     {g.opponentName}
                     {g.opponentRating !== undefined && <span className="text-gray-400"> ({g.opponentRating})</span>}
                   </span>
-                  <span className="hidden sm:block text-gray-400 truncate flex-1 min-w-0">{g.opening?.family ?? ''}</span>
+                  <span className="hidden sm:block text-gray-400 truncate flex-1 min-w-0">{g.opening?.family ? openingName(g.opening.family, getLanguage()) : ''}</span>
                   <span className="text-gray-500 text-xs shrink-0 w-20 flex items-center justify-end gap-1">
                     <TimeClassIcon timeClass={g.game.timeClass} className="w-3 h-3" />
                     {g.game.timeClass ? timeClassLabel(g.game.timeClass) : ''}

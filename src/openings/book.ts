@@ -1,4 +1,5 @@
 import { OpeningInfo } from '../importers/types';
+import { setOpeningNames } from './names';
 
 /**
  * Opening detection from a game's moves with the lichess-org/chess-openings tables (CC0, see
@@ -172,14 +173,17 @@ export function openingCatalog(tables: string[]): CatalogFamily[] {
     .sort((a, b) => b.entries.length - a.entries.length || a.name.localeCompare(b.name));
 }
 
-/** Openings whose name has every word of the query, or whose ECO code starts with it ("B9", "najdorf english") */
-export function searchCatalog(catalog: CatalogFamily[], query: string): CatalogEntry[] {
+/**
+ * Openings whose name has every word of the query, or whose ECO code starts with it ("B9", "najdorf
+ * english"). `translate` gives the name in the site's language: both it and the English one are searched
+ */
+export function searchCatalog(catalog: CatalogFamily[], query: string, translate?: (name: string) => string): CatalogEntry[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const entries = catalog.flatMap((family) => family.entries);
   return entries
     .filter(({ eco, name }) => {
-      const text = plain(name);
+      const text = plain(translate ? `${name} ${translate(name)}` : name);
       return words.every((word) => text.includes(word) || (/^[a-e]\d{1,2}$/.test(word) && eco.toLowerCase().startsWith(word)));
     })
     .sort((a, b) => a.moves.length - b.moves.length || a.name.localeCompare(b.name));
@@ -218,8 +222,12 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
     }));
 }
 
-// The tables are a separate chunk of about 400 KB (55 KB compressed); each structure is built on first use
-const loadTables = () => import('./bookData').then(({ TABLES }) => TABLES);
+// The tables are a separate chunk of about 450 KB (70 KB compressed); each structure is built on first use
+const loadTables = () =>
+  import('./bookData').then(({ TABLES, NAMES }) => {
+    setOpeningNames(NAMES);
+    return TABLES;
+  });
 
 /** The named lines, for detectOpening */
 export const loadOpeningBook = once(() => loadTables().then(buildOpeningBook));
