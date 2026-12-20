@@ -29,6 +29,7 @@ const PALETTES: Record<MoveClass, Palette> = {
   best: { light: '#8be08f', body: '#4fb35a', dark: '#1f6a2a', glow: '#5fd06a' },
   excellent: { light: '#a3d697', body: '#6aa860', dark: '#2f5f2a', glow: '#7cc26f' },
   good: { light: '#cde39c', body: '#a1c270', dark: '#56702f', glow: '#b3d47f' },
+  book: { light: '#e0c0a6', body: '#b58a6c', dark: '#5c3d28', glow: '#c9a184' },
   forced: { light: '#d3d8e2', body: '#9ca3af', dark: '#4b5260', glow: '#b8bfcc' },
   inaccuracy: { light: '#e9c47e', body: '#c99a45', dark: '#6e4e17', glow: '#e0b050' },
   mistake: { light: '#f7b071', body: '#e07a2c', dark: '#7a3a10', glow: '#ff9a45' },
@@ -88,6 +89,14 @@ function Symbol({ moveClass }: { moveClass: MoveClass }) {
         <>
           <rect x="-30" y="-6" width="11" height="32" rx="2.5" />
           <path d="M-15 -6 L-4 -29 C-1 -35 9 -33 8 -25 L5 -10 H21 C27 -10 31 -5 29 1 L24 20 C23 24 20 26 16 26 H-15 Z" />
+        </>
+      );
+    case 'book':
+      // An open book: two pages meeting at the spine
+      return (
+        <>
+          <path d="M-3 -17 C-12 -25 -24 -25 -33 -21 V18 C-24 14 -12 14 -3 22 Z" />
+          <path d="M3 -17 C12 -25 24 -25 33 -21 V18 C24 14 12 14 3 22 Z" />
         </>
       );
     case 'forced':

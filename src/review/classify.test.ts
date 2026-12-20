@@ -295,3 +295,31 @@ describe('terminalEval', () => {
     expect(terminalEval(ITALIAN)).toBeNull();
   });
 });
+
+describe('book moves', () => {
+  const inBook = { inBook: true };
+
+  it('are theory whatever else they would be: best, inaccurate, forced, brilliant', () => {
+    const best = evalOf(['f1b5', cp(30)], ['f1c4', cp(20)]);
+    expect(classifyMove(ctx(ITALIAN, 'f1b5', best, evalOf(['a7a6', cp(-30)])))).toBe('best');
+    expect(classifyMove(ctx(ITALIAN, 'f1b5', best, evalOf(['a7a6', cp(-30)]), inBook))).toBe('book');
+
+    const inaccurate = evalOf(['g8f6', cp(50)]);
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, inaccurate))).toBe('inaccuracy');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, inaccurate, inBook))).toBe('book');
+
+    const forced = evalOf(['h1g2', cp(0)]);
+    expect(classifyMove(ctx('7k/8/8/8/8/8/6q1/7K w - - 0 1', 'h1g2', forced, evalOf(['h8g8', cp(0)]), inBook))).toBe('book');
+
+    const sacrifice = evalOf(['f3g5', cp(40)], ['f1b5', cp(30)]);
+    expect(classifyMove(ctx(ITALIAN, 'f3g5', sacrifice, evalOf(['h7h6', cp(-40)])))).toBe('brilliant');
+    expect(classifyMove(ctx(ITALIAN, 'f3g5', sacrifice, evalOf(['h7h6', cp(-40)]), inBook))).toBe('book');
+  });
+
+  it('stay a mistake, a miss or a blunder', () => {
+    const best = evalOf(['f1b5', cp(30)], ['f1c4', cp(20)]);
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(130)]), inBook))).toBe('mistake');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(50)]), { ...inBook, previousClass: 'mistake' }))).toBe('miss');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', mate(3)]), inBook))).toBe('blunder');
+  });
+});

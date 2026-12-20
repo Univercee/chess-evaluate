@@ -4,6 +4,7 @@ import { GameReview } from '../review/useGameReview';
 import { MoveClass } from '../review/classify';
 import { summarizeSides } from '../review/accuracy';
 import { ERROR_CLASSES, MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge, moveClassTextColor } from './MoveClassBadge';
+import { EvalGraph } from './EvalGraph';
 import { t, useLanguage } from '../i18n';
 import { goal } from '../analytics';
 import { colorAt, moveNumberLabel, startInfo } from '../startPosition';
@@ -23,11 +24,13 @@ interface GameReviewPanelProps {
   currentMoveIndex: number;
   /** Go to the position after the given game move (1-based ply) */
   onJump: (ply: number) => void;
+  /** The evaluation graph from Black's side */
+  flipped?: boolean;
   className?: string;
 }
 
 /**
- * Review summary: analysis progress, then counts of each move class per side.
+ * Review summary: analysis progress, the evaluation graph, then counts of each move class per side.
  * Clicking a count jumps to that side's next move of that class (wrapping around).
  */
 export const GameReviewPanel = memo(function GameReviewPanel({
@@ -39,6 +42,7 @@ export const GameReviewPanel = memo(function GameReviewPanel({
   startFen,
   currentMoveIndex,
   onJump,
+  flipped = false,
   className = '',
 }: GameReviewPanelProps) {
   // Memoized, so it follows the language itself
@@ -136,6 +140,18 @@ export const GameReviewPanel = memo(function GameReviewPanel({
                 {t('review.stop')}
               </button>
             </div>
+          )}
+
+          {/* Above the current move's row, which comes and goes: the graph stays put while dragged along */}
+          {review.total > 0 && (
+            <EvalGraph
+              whiteWin={review.whiteWin}
+              classes={review.classes}
+              currentMoveIndex={currentMoveIndex}
+              onJump={onJump}
+              flipped={flipped}
+              className="mb-2"
+            />
           )}
 
           {currentClass && (

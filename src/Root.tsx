@@ -16,20 +16,21 @@ import { getSeoTexts, LEGAL_PAGES, pageForPath } from './seo';
 import { getLanguage, setSeoPage, t, useLanguage } from './i18n';
 import { withLang } from './routing';
 
-// Play (the bot) and the profile (with its charts library) are separate chunks, loaded when first
+// Play (the bot), the openings and the profile (with its charts library) are separate chunks, loaded when first
 // opened, so the analysis page doesn't download them
 const PlayScreen = lazy(() => import('./play/PlayScreen').then((m) => ({ default: m.PlayScreen })));
+const OpeningsScreen = lazy(() => import('./openings/OpeningsScreen').then((m) => ({ default: m.OpeningsScreen })));
 const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 // The animations page's boards are mounted only while it is open
 const AnimationsScreen = lazy(() => import('./animations/AnimationsScreen').then((m) => ({ default: m.AnimationsScreen })));
 
 /**
  * Page frame: header with the home link, the screen tabs and the language switcher, then the
- * current page: the home page (/, also for unknown paths), a screen (/analysis, /play, /profile), the
+ * current page: the home page (/, also for unknown paths), a screen (/analysis, /play, /openings, /profile), the
  * move animations (/animations), or a
  * legal page (/privacy, /terms: only its heading and text, from the SEO config).
  * The screens stay mounted on other routes (hidden), so the imported game and its review, the game
- * being played, or the collected profile survive switching tabs. Play and profile mount on their
+ * being played, the opening line or the collected profile survive switching tabs. Play, openings and profile mount on their
  * first visit: the bot worker doesn't start for people who never play, and the profile chunk
  * (charts) isn't loaded until needed.
  */
@@ -40,11 +41,14 @@ export function Root() {
   const isAnalysis = page === 'analysis';
   const isProfile = page === 'profile';
   const isPlay = page === 'play';
+  const isOpenings = page === 'openings';
   const isLegal = LEGAL_PAGES.includes(page);
   const isHome = page === 'home';
   const isAnimations = page === 'animations';
+  const isScreen = isAnalysis || isPlay || isOpenings || isProfile;
   const nav = useNavFit();
   const [playVisited, setPlayVisited] = useState(isPlay);
+  const [openingsVisited, setOpeningsVisited] = useState(isOpenings);
   const [profileVisited, setProfileVisited] = useState(isProfile);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   // The one-time reduced-motion question comes first; the cookie banner waits for it
@@ -54,12 +58,13 @@ export function Root() {
   const isFirstPage = useRef(true);
   useEffect(() => {
     if (isPlay) setPlayVisited(true);
+    if (isOpenings) setOpeningsVisited(true);
     if (isProfile) setProfileVisited(true);
     // Document title, description and canonical follow the tab, then the page view is sent
     setSeoPage(page);
     if (isFirstPage.current) isFirstPage.current = false;
     else hit();
-  }, [isPlay, isProfile, page]);
+  }, [isPlay, isOpenings, isProfile, page]);
 
   return (
     // overflow-x-clip: effects reaching past the board (BlunderCube) never add a horizontal scrollbar
@@ -86,19 +91,23 @@ export function Root() {
           {!nav.fits && <NavMenu menuRef={nav.menuRef} />}
         </div>
       </header>
-      {/* The page's heading from the SEO config (seo.defaults.json), in the current language */}
-      <h1 className="w-full text-center text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">
-        {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
-      </h1>
+      {/* The page's heading from the SEO config (seo.defaults.json), in the current language. On the
+          screens it is under the screen, over the text (SeoContent): the tab names the screen already,
+          and the board gets the room */}
+      {!isScreen && (
+        <h1 className="w-full text-center text-lg sm:text-xl font-display font-bold tracking-wide text-gray-100">
+          {getSeoTexts(page, getLanguage())?.heading || t('app.title')}
+        </h1>
+      )}
       {/* The animations page starts with its intro (what the cards are, how to play them) */}
       {isAnimations && <SeoIntro page={page} />}
 
-      {/* The screens fill at least the rest of the first screen, so the text below starts under the
-          fold and doesn't jump while a lazy screen loads (layout shift). The analysis and play screens
-          are centered vertically; the home page and the profile start at the top */}
+      {/* The screens fill at least the rest of the first screen (what is above them: the header, and the
+          heading where it is on top), so the text below starts under the fold and doesn't jump while a
+          lazy screen loads (layout shift) */}
       <div
-        className={`w-full flex flex-col items-center gap-4 ${isLegal ? '' : 'min-h-[calc(100svh-6rem)]'} ${
-          isProfile || isHome || isAnimations ? 'justify-start' : 'justify-center'
+        className={`w-full flex flex-col items-center gap-4 ${
+          isLegal ? '' : isScreen ? 'min-h-[calc(100svh-4rem)]' : 'min-h-[calc(100svh-6rem)]'
         }`}
       >
         <LandingScreen hidden={!isHome} />
@@ -106,6 +115,11 @@ export function Root() {
         {playVisited && (
           <Suspense fallback={isPlay && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
             <PlayScreen hidden={!isPlay} />
+          </Suspense>
+        )}
+        {openingsVisited && (
+          <Suspense fallback={isOpenings && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+            <OpeningsScreen hidden={!isOpenings} />
           </Suspense>
         )}
         {isAnimations && (
@@ -126,7 +140,7 @@ export function Root() {
         </Routes>
       </div>
       {/* The animations page shows its intro under the heading and its text under the cards */}
-      {!isAnimations && <SeoContent page={page} legal={isLegal} />}
+      {!isAnimations && <SeoContent page={page} legal={isLegal} withHeading={isScreen} />}
       <SiteFooter onPrivacy={counterId() === null ? undefined : () => setIsPrivacyOpen(true)} />
       <MotionDialog />
       <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} hidden={isMotionAsked} />

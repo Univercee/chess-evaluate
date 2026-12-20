@@ -19,6 +19,8 @@ interface MoveNavigatorProps {
   emptyText?: string;
   /** Starting position when it isn't the standard one: sets the first move number and side */
   startFen?: string;
+  /** The arrow keys, Home and End step through the moves: off while the screen is hidden */
+  keyboard?: boolean;
   className?: string;
 }
 
@@ -74,6 +76,7 @@ export const MoveNavigator = memo(function MoveNavigator({
   moveClasses = [],
   emptyText,
   startFen,
+  keyboard = true,
   className = '',
 }: MoveNavigatorProps) {
   // Memoized, so it follows the language itself
@@ -115,6 +118,7 @@ export const MoveNavigator = memo(function MoveNavigator({
   };
 
   useEffect(() => {
+    if (!keyboard) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
@@ -128,7 +132,7 @@ export const MoveNavigator = memo(function MoveNavigator({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [keyboard]);
 
   // Keep the current move visible inside the list without scrolling the page
   useEffect(() => {

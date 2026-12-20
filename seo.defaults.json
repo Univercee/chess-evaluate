@@ -84,6 +84,29 @@
         "text": "## 选择对手\nStockfish 的等级为 400 至 2850 等级分。高等级使用引擎自带的强度限制，初级只向前计算几步，所以机器人会像人一样犯错。\n\n## 棋钟、提示和悔棋\n- 时间控制从 1+0 到 30+0，也可以不用棋钟\n- 不用棋钟的对局可以悔棋\n- 可选提示：评估条和引擎的最佳着法\n- 随时认输或开始新对局\n\n## 赛后复盘\n对局结束后，一键在分析标签中打开。复盘会显示你的准确度、最佳着法以及局势转折的关键时刻。"
       }
     },
+    "openings": {
+      "en": {
+        "title": "Chess Openings Explorer: Names, ECO Codes and Book Moves",
+        "description": "Explore chess openings on a board: over 3,000 named variations with ECO codes. Play moves to see the opening's name and every book continuation.",
+        "heading": "Chess openings",
+        "intro": "Find any chess opening by name or ECO code, or play moves on the board and see what the opening is called and which book moves come next. There are over 3,000 named variations, from the Sicilian Defense and the Ruy Lopez to rare gambits.",
+        "text": "## How to use the opening explorer\n- Make moves on the board: the name and the ECO code change as you go\n- Choose a book move from the list to follow a line of theory\n- Search by name or code, or open a family to see its variations\n- If you leave theory, go back to the last book move in one click\n\n## Openings in the game review\nThe game review marks opening theory too: moves from known lines get the Book class. Mistakes and blunders stay marked as such, even when the opening has a name. Open any line on the analysis tab to see what Stockfish thinks of it.\n\n## Where the openings come from\nThe names and lines are from the open lichess-org/chess-openings collection. An opening is recognized even when its moves are played in a different order."
+      },
+      "ru": {
+        "title": "Шахматные дебюты: названия, коды ECO и ходы по теории",
+        "description": "Справочник шахматных дебютов с доской: более 3000 вариантов с кодами ECO. Делайте ходы и смотрите название дебюта и продолжения по теории.",
+        "heading": "Шахматные дебюты",
+        "intro": "Найдите дебют по названию или коду ECO либо делайте ходы на доске: сайт покажет, как называется дебют и какие ходы предлагает теория дальше. В справочнике более 3000 вариантов, от сицилианской защиты и испанской партии до редких гамбитов. Искать можно и по-русски, и по-английски.",
+        "text": "## Как пользоваться справочником\n- Делайте ходы на доске: название и код ECO меняются по ходу линии\n- Выбирайте ход из списка, чтобы идти по теории\n- Ищите по названию или коду либо раскройте семейство, чтобы увидеть варианты\n- Если вы вышли из теории, к последнему книжному ходу можно вернуться одним нажатием\n\n## Дебюты в разборе партии\nРазбор партии тоже отмечает теорию: ходы из известных линий получают класс «Теория». Ошибки и зевки остаются ошибками и зевками, даже если у дебюта есть название. Любую линию можно открыть на вкладке анализа и узнать, что о ней думает Stockfish.\n\n## Откуда взяты дебюты\nНазвания и линии взяты из открытой коллекции lichess-org/chess-openings. На русский переведены все дебюты и распространённые варианты, а редкие варианты оставлены на английском. Дебют распознаётся, даже если ходы сделаны в другом порядке."
+      },
+      "zh": {
+        "title": "国际象棋开局库：名称、ECO 代码和定式着法",
+        "description": "在棋盘上浏览国际象棋开局：3000 多个带 ECO 代码的命名变例。走棋即可查看开局名称和所有定式后续着法。",
+        "heading": "国际象棋开局",
+        "intro": "按名称或 ECO 代码查找开局，或直接在棋盘上走棋，查看开局名称以及接下来的定式着法。收录 3000 多个命名变例，从西西里防御、西班牙开局到罕见的弃兵开局。可用中文或英文搜索。",
+        "text": "## 如何使用开局库\n- 在棋盘上走棋：名称和 ECO 代码会随之变化\n- 从列表中选择定式着法，沿着理论变例前进\n- 按名称或代码搜索，或展开一个开局体系查看其变例\n- 脱离定式后，可以一键回到最后一步定式着法\n\n## 对局复盘中的开局\n对局复盘也会标出开局理论：已知变例中的着法归为“定式”。即使开局有名称，错着和大错仍会照常标出。任何变例都可以在分析标签中打开，查看 Stockfish 的评价。\n\n## 开局数据来源\n名称和变例来自开放的 lichess-org/chess-openings 项目。所有开局和常见变例均已译成中文，罕见变例保留英文名称。即使着法顺序不同，也能识别开局。"
+      }
+    },
     "profile": {
       "en": {
         "title": "Chess.com & Lichess Player Stats: Openings, Rating, Results",

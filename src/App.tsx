@@ -6,7 +6,7 @@ import { goal } from './analytics';
 import { BOARD_ANIMATION_MS } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
 import { KING_BADGES_SHOWN_MS, KingBadges } from './components/KingBadges';
-import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from './components/QuakeBoard';
+import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QUAKE_NOTATION_STYLE, QuakeContext, QuakeSquare } from './components/QuakeBoard';
 import { GameOutcome, outcomeFromResult } from './outcome';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown } from 'lucide-react';
@@ -30,9 +30,9 @@ import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
 import { useAutoFlip } from './boardPrefs';
-import { EvalGraph } from './components/EvalGraph';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
+import { useGameOpenings } from './openings/useGameOpenings';
 import { GameResult, getGameResult } from './gameResult';
 import { useStockfish } from './hooks/useStockfish';
 import { usePersistentState } from './hooks/usePersistentState';
@@ -246,6 +246,9 @@ function App({ hidden = false }: AppProps) {
     return list;
   }, [bestMove, betterMove, betterMoveColor]);
 
+  // The opening as each side played it; theory starts from the standard position
+  const openings = useGameOpenings(importedGame && !importedStartFen ? importedMoves : null);
+
   // Player row aligned with the board: offset by the evaluation bar's column (bar + gap)
   // Clocks follow the game position (a variation doesn't change them); the side to move is highlighted
   const renderPlayer = (player: PlayerInfo) => {
@@ -258,6 +261,8 @@ function App({ hidden = false }: AppProps) {
       <div style={{ paddingLeft: boardLayout.column, width: boardWidth + boardLayout.column }}>
         <PlayerBar
           player={player}
+          opening={openings[player.color]}
+          openingLine={importedMoves.slice(0, openings[player.color]?.plies)}
           clock={clock === null ? null : formatClock(clock)}
           isActive={gameTurn === player.color && currentMoveIndex < importedMoves.length}
         />
@@ -371,6 +376,7 @@ function App({ hidden = false }: AppProps) {
         // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
         customSquare={QuakeSquare as any}
         {...QUAKE_BOARD_PROPS}
+        customNotationStyle={QUAKE_NOTATION_STYLE}
         customBoardStyle={BOARD_STYLE}
       />
     ),
@@ -416,20 +422,6 @@ function App({ hidden = false }: AppProps) {
         </div>
       </div>
       {renderPlayer(bottomPlayer)}
-      {importedGame && isReviewRequested && review.total > 0 && (
-        // On phones the graph spans the bar and the board; otherwise it lines up with the board
-        <div style={{ paddingLeft: boardLayout.compact ? 0 : boardLayout.column }}>
-          <EvalGraph
-            whiteWin={review.whiteWin}
-            classes={review.classes}
-            currentMoveIndex={currentMoveIndex}
-            onJump={handleMoveChange}
-            width={boardLayout.compact ? boardWidth + boardLayout.column : boardWidth}
-            // The player's side, not auto-flip: the graph shouldn't turn over on every move
-            flipped={isFlipped}
-          />
-        </div>
-      )}
     </div>
   );
 
@@ -455,6 +447,7 @@ function App({ hidden = false }: AppProps) {
               variation={variation}
               onVariationChange={setVariation}
               moveClasses={review.classes}
+              keyboard={!hidden}
             />
           )}
           {/* A FEN import has no moves to review */}
@@ -468,6 +461,8 @@ function App({ hidden = false }: AppProps) {
               startFen={importedStartFen}
               isRequested={isReviewRequested}
               onRequestChange={setIsReviewRequested}
+              // The player's side, not auto-flip: the graph shouldn't turn over on every move
+              flipped={isFlipped}
               currentMoveIndex={currentMoveIndex}
               onJump={handleMoveChange}
             />

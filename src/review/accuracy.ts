@@ -7,7 +7,8 @@
  *   103.1668·e^(-k·loss) - 3.1668, with a steeper k (0.12 instead of 0.04354): Chess.com punishes
  *   errors much more;
  * - side accuracy is the plain mean of the move accuracies, leaving out each side's first
- *   OPENING_MOVES (Chess.com doesn't count book moves; the review has no opening book). Off by
+ *   OPENING_MOVES (Chess.com doesn't count book moves; our book class isn't used here, as the
+ *   calibration was made without it). Off by
  *   ~4.5 points from Chess.com's (it was ~9 with the Lichess curve and the harmonic mean);
  * - game rating is linear in the accuracy, and with the player's rating (Chess.com / Lichess
  *   imports) also in that: RATING_PER_PERCENT per accuracy point plus PLAYER_WEIGHT of the

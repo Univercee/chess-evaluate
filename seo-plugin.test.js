@@ -15,7 +15,7 @@ describe("seo.defaults.json", () => {
   const texts = Object.keys(PAGES).flatMap((page) => LANGUAGES.map((lang) => [`${page}.${lang}`, defaults.pages[page]?.[lang]]));
 
   it("has every text of every page in every language", () => {
-    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "profile", "animations", "privacy", "terms"]);
+    expect(Object.keys(PAGES)).toEqual(["home", "analysis", "play", "openings", "profile", "animations", "privacy", "terms"]);
     for (const [key, page] of texts) {
       for (const field of PAGE_FIELDS) expect(page?.[field]?.trim(), `${key}.${field}`).toBeTruthy();
     }

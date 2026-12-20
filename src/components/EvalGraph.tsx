@@ -1,4 +1,4 @@
-import { memo, MouseEvent, useRef, useState } from 'react';
+import { memo, MouseEvent, useLayoutEffect, useRef, useState } from 'react';
 import { MoveClass } from '../review/classify';
 import { MOVE_CLASS_META } from './MoveClassBadge';
 import { t, useLanguage } from '../i18n';
@@ -12,9 +12,9 @@ interface EvalGraphProps {
   currentMoveIndex: number;
   /** Go to the position after the given ply (0 = start) */
   onJump: (ply: number) => void;
-  width: number;
   /** Board seen from Black: White's area is on top */
   flipped?: boolean;
+  className?: string;
 }
 
 const HEIGHT = 64;
@@ -24,10 +24,23 @@ const MARKED: MoveClass[] = ['brilliant', 'only', 'inaccuracy', 'mistake', 'miss
 /**
  * White's winning chances over the game, like the evaluation bar laid on its side.
  * Click or drag to go to a move; notable moves are marked with their class color.
+ * As wide as its container.
  */
-export const EvalGraph = memo(function EvalGraph({ whiteWin, classes, currentMoveIndex, onJump, width, flipped = false }: EvalGraphProps) {
+export const EvalGraph = memo(function EvalGraph({ whiteWin, classes, currentMoveIndex, onJump, flipped = false, className = '' }: EvalGraphProps) {
   // Memoized, so it follows the language itself
   useLanguage();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    // 0 while the screen is hidden: keep the last width
+    const measure = () => box.clientWidth > 0 && setWidth(box.clientWidth);
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(box);
+    return () => resize.disconnect();
+  }, []);
   const [isDragging, setIsDragging] = useState(false);
   // A drag reports every pixel: jump only when it reaches another move
   const lastJump = useRef(-1);
@@ -53,51 +66,55 @@ export const EvalGraph = memo(function EvalGraph({ whiteWin, classes, currentMov
   };
 
   return (
-    <svg
-      width={width}
-      height={HEIGHT}
-      viewBox={`0 0 ${width} ${HEIGHT}`}
-      role="img"
-      aria-label={t('review.graph')}
-      // Black's area a shade lighter than the page, with a ring, so it doesn't merge with the background
-      className="block rounded-md bg-gray-700 ring-1 ring-gray-600 cursor-pointer select-none touch-none"
-      onPointerDown={(e) => {
-        lastJump.current = -1;
-        setIsDragging(true);
-        e.currentTarget.setPointerCapture(e.pointerId);
-        jumpTo(e);
-      }}
-      onPointerMove={(e) => isDragging && jumpTo(e)}
-      onPointerUp={() => setIsDragging(false)}
-      onPointerCancel={() => setIsDragging(false)}
-    >
-      {area && <polygon points={area} className="fill-gray-200" />}
-      <line x1={0} x2={width} y1={HEIGHT / 2} y2={HEIGHT / 2} className="stroke-gray-500" strokeWidth={1} opacity={0.5} />
-      <line
-        x1={x(currentMoveIndex)}
-        x2={x(currentMoveIndex)}
-        y1={0}
-        y2={HEIGHT}
-        className="stroke-glow"
-        strokeWidth={1.5}
-      />
-      {points.map((win, ply) => {
-        const moveClass = ply > 0 ? classes[ply - 1] : null;
-        if (!moveClass || !MARKED.includes(moveClass)) return null;
-        return (
-          <circle
-            key={ply}
-            cx={x(ply)}
-            cy={y(win)}
-            r={3.5}
-            fill={MOVE_CLASS_META[moveClass].color}
-            className="stroke-gray-900"
-            strokeWidth={1}
-          >
-            <title>{t(MOVE_CLASS_META[moveClass].label)}</title>
-          </circle>
-        );
-      })}
-    </svg>
+    <div ref={boxRef} className={className} style={{ height: HEIGHT }}>
+      {width > 0 && (
+        <svg
+          width={width}
+          height={HEIGHT}
+          viewBox={`0 0 ${width} ${HEIGHT}`}
+          role="img"
+          aria-label={t('review.graph')}
+          // Black's area a shade lighter than the page, with a ring, so it doesn't merge with the background
+          className="block rounded-md bg-gray-700 ring-1 ring-gray-600 cursor-pointer select-none touch-none"
+          onPointerDown={(e) => {
+            lastJump.current = -1;
+            setIsDragging(true);
+            e.currentTarget.setPointerCapture(e.pointerId);
+            jumpTo(e);
+          }}
+          onPointerMove={(e) => isDragging && jumpTo(e)}
+          onPointerUp={() => setIsDragging(false)}
+          onPointerCancel={() => setIsDragging(false)}
+        >
+          {area && <polygon points={area} className="fill-gray-200" />}
+          <line x1={0} x2={width} y1={HEIGHT / 2} y2={HEIGHT / 2} className="stroke-gray-500" strokeWidth={1} opacity={0.5} />
+          <line
+            x1={x(currentMoveIndex)}
+            x2={x(currentMoveIndex)}
+            y1={0}
+            y2={HEIGHT}
+            className="stroke-glow"
+            strokeWidth={1.5}
+          />
+          {points.map((win, ply) => {
+            const moveClass = ply > 0 ? classes[ply - 1] : null;
+            if (!moveClass || !MARKED.includes(moveClass)) return null;
+            return (
+              <circle
+                key={ply}
+                cx={x(ply)}
+                cy={y(win)}
+                r={3.5}
+                fill={MOVE_CLASS_META[moveClass].color}
+                className="stroke-gray-900"
+                strokeWidth={1}
+              >
+                <title>{t(MOVE_CLASS_META[moveClass].label)}</title>
+              </circle>
+            );
+          })}
+        </svg>
+      )}
+    </div>
   );
 });

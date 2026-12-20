@@ -11,8 +11,8 @@
 // games: the headers give the players, ratings, result and end time); then the month doesn't matter.
 //
 // A reference may also give the move classes it counts per side ("classes": { "w": {...}, "b": {...} },
-// keyed by our class names: brilliant, only, best, excellent, good, inaccuracy, mistake, miss, blunder;
-// "book" is counted as best). Where the counts differ, the table lists our moves of that class (or,
+// keyed by our class names: brilliant, only, best, excellent, good, inaccuracy, mistake, miss, blunder,
+// book). Where the counts differ, the table lists our moves of that class (or,
 // when we have fewer, the likeliest candidates) to look at.
 //
 // refs.json: { "player": "name", "month": "2026/12",
@@ -64,7 +64,7 @@ function gamesFromPgn(text) {
 }
 
 /** Classes whose counts are compared, and how far ours may be off before the moves are listed */
-const COMPARED = { brilliant: 0, only: 0, blunder: 0, miss: 0, mistake: 0 };
+const COMPARED = { brilliant: 0, only: 0, blunder: 0, miss: 0, mistake: 0, book: 0 };
 
 /** Per side: our class counts next to the reference's, and the moves behind each difference */
 function printClasses(data) {

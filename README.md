@@ -15,14 +15,19 @@ The home page shows what the site does and plays a famous game (Morphy's Opera G
 - Players' names, ratings, avatars (Chess.com) and clocks at each move.
 
 ### Game review
-- Classifies every move: brilliant, only move, best, excellent, good, inaccuracy, mistake, miss, blunder, forced.
+- Classifies every move: brilliant, only move, best, excellent, good, book (opening theory), inaccuracy, mistake, miss, blunder, forced.
 - Shows the engine's preferred move for errors, an evaluation graph, and accuracy plus an approximate game rating for each side.
+- Names the opening as each side played it.
 - Finished reviews are saved in the browser.
 
 ### Play
 - Against Stockfish at a chosen strength (about 400 to 2850 Elo), or against yourself.
 - Optional clock (1+0 up to 30+0), take back, resign, optional engine hints.
 - "Analyze game" opens the finished game on the analysis tab.
+
+### Openings
+- A board to walk through opening theory: the opening's name, its ECO code and the book moves from the position.
+- Over 3,000 named openings by family, in the site's language (rare variations in English), with a search by name or ECO code; any line opens on the analysis tab.
 
 ### Profile
 - Collects a player's Chess.com or Lichess games for the last 1, 3, 6 or 12 months.
@@ -54,7 +59,7 @@ Build settings go in `.env`; copy `.env.example`.
 
 Without them, the build still works.
 
-Page titles, descriptions, search-engine verification codes and the support pages live in `seo.defaults.json`; edit them there and push to `master`. Each page (`/`, `/play`, `/profile`) is built as its own HTML file with its own texts.
+Page titles, descriptions, search-engine verification codes and the support pages live in `seo.defaults.json`; edit them there and push to `master`. Each page (`/`, `/play`, `/openings`, `/profile`…) is built as its own HTML file with its own texts.
 
 ## Deployment
 
@@ -107,7 +112,7 @@ src/
 ├── profile/          # Profile tab: collecting games and statistics
 ├── review/           # move classification, accuracy, review cache
 ├── importers/        # Chess.com and Lichess APIs, PGN clocks and metadata
-├── openings/         # opening detection and its tables
+├── openings/         # Openings tab, opening detection and its tables
 ├── components/       # board-side widgets and sidebar panels
 ├── hooks/            # Stockfish worker, board size, persisted settings
 ├── analytics.ts      # Yandex Metrica (after consent)

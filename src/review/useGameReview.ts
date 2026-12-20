@@ -11,6 +11,7 @@ import {
   winPercent,
 } from './classify';
 import { cacheKeyFor, getCachedReview, setCachedReview } from './reviewCache';
+import { bookMoves, loadBookTree } from '../openings/book';
 import { deviceInfo, reviewWorkerCount } from './workers';
 
 export interface GameReview {
@@ -42,6 +43,10 @@ const MULTI_PV = 3;
 const GO_COMMAND = 'go nodes 300000';
 /** Progress re-renders at most this often while several workers finish positions */
 const PUBLISH_MS = 120;
+/** The opening tables not loaded in this time (a stalled request): the review goes on without book moves */
+const BOOK_TIMEOUT_MS = 15_000;
+
+const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
 
 /**
  * The UCI position of a game's ply: from the start with the moves played, not as a bare FEN, so the
@@ -94,6 +99,11 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
       drawn.push(chess.isDraw());
     }
 
+    // Which moves are opening theory; undefined while the tables load (moves are classified after that).
+    // Theory starts from the standard position, so a game from a set-up one has none
+    let inBook: boolean[] | undefined = startFen ? [] : undefined;
+    let bookFailed = false;
+
     const total = fens.length;
     const evals: (PositionEval | null)[] = new Array(total).fill(null);
     const classes: (MoveClass | null)[] = new Array(moves.length).fill(null);
@@ -128,6 +138,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     // finish positions out of order, and a move's class needs the previous move's (miss detection)
     let nextPly = 1;
     const classifyReady = () => {
+      if (!inBook) return;
       while (nextPly <= moves.length && evals[nextPly - 1] && evals[nextPly]) {
         const ply = nextPly++;
         const before = evals[ply - 1]!;
@@ -140,6 +151,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
           previousFen: ply >= 2 ? fens[ply - 2] : undefined,
           previousClass: classes[ply - 2],
           drawnAfter: drawn[ply],
+          inBook: inBook[ply - 1],
         };
         classes[ply - 1] = classifyMove(context);
         losses[ply - 1] = isForcedMove(context.fenBefore) ? null : moveWinLoss(context)?.loss ?? null;
@@ -181,10 +193,33 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
         publishProgress();
         return;
       }
+      finishReview();
+    };
+
+    // Once every position is evaluated and the opening tables have loaded (or failed to)
+    const finishReview = () => {
+      if (done < total || !inBook) return;
       stopAll();
       publish({ evaluated: done, isRunning: false });
-      setCachedReview(cacheKey, current);
+      // Without the tables the review has no book moves: the next one tries again
+      if (!bookFailed) setCachedReview(cacheKey, current);
     };
+
+    if (!inBook) {
+      Promise.race([loadBookTree(), timeout(BOOK_TIMEOUT_MS)])
+        .then((tree) => bookMoves(tree, moves))
+        .catch(() => {
+          bookFailed = true;
+          return [];
+        })
+        .then((result: boolean[]) => {
+          if (cancelled) return;
+          inBook = result;
+          classifyReady();
+          if (done < total) publishProgress();
+          else finishReview();
+        });
+    }
 
     // The next position no worker has taken yet; positions without a search (mate, stalemate, the
     // game's final position drawn by rule) are scored on the spot

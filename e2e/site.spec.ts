@@ -28,6 +28,7 @@ test.describe('pages', () => {
     ['/', 'home'],
     ['/analysis', 'analysis'],
     ['/play', 'play'],
+    ['/openings', 'openings'],
     ['/profile', 'profile'],
     ['/animations', 'animations'],
     ['/privacy', 'privacy'],
@@ -54,6 +55,8 @@ test.describe('pages', () => {
   for (const [path, page, lang, image] of [
     ['/?lang=ru', 'home', 'ru', 'og-image.ru.png'],
     ['/play?lang=zh', 'play', 'zh', 'og-image.zh.png'],
+    ['/openings?lang=ru', 'openings', 'ru', 'og-image.ru.png'],
+    ['/openings?lang=zh', 'openings', 'zh', 'og-image.zh.png'],
     ['/privacy?lang=ru', 'privacy', 'ru', 'og-image.ru.png'],
     ['/animations?lang=zh', 'animations', 'zh', 'og-image.zh.png'],
   ] as const) {
@@ -84,7 +87,7 @@ test.describe('pages', () => {
     const support = (name: string) => page.locator('footer').getByRole('link', { name, exact: true });
     await expect(support('Support the project')).toHaveAttribute('href', 'https://www.patreon.com/checkblade');
     await expect(support('Support the project')).toHaveAttribute('target', '_blank');
-    // The same link on the home page, in its own card at the end
+    // The same link on the home page, in its own card under the top buttons
     const card = page.getByRole('region', { name: 'Free, with no ads' });
     await expect(card.getByRole('link', { name: 'Support the project' })).toHaveAttribute('href', 'https://www.patreon.com/checkblade');
     await page.getByRole('navigation', { name: 'Site sections' }).getByRole('link', { name: 'Play' }).click();
@@ -111,7 +114,7 @@ test.describe('pages', () => {
   test('the header shows every tab when they fit, otherwise one menu with all of them', async ({ page }) => {
     const nav = page.getByRole('banner').getByRole('navigation', { name: 'Screens' });
     await page.goto('/');
-    for (const name of ['Analysis', 'Play', 'Profile', 'Animations']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+    for (const name of ['Analysis', 'Play', 'Openings', 'Profile', 'Animations']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
     await expect(nav.getByRole('button', { name: 'Menu' })).toHaveCount(0);
 
     await page.setViewportSize({ width: 360, height: 740 });
@@ -124,10 +127,97 @@ test.describe('pages', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   });
 
+  test('on the screens the board is right under the header and the heading over the text below', async ({ page }) => {
+    for (const path of ['/analysis', '/play', '/openings']) {
+      await page.goto(path);
+      const board = (await page.locator('[data-square="a8"]:visible').boundingBox())!;
+      const heading = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+      expect(board.y, path).toBeLessThan(120);
+      // Under the fold
+      expect(heading.y, path).toBeGreaterThan(page.viewportSize()!.height);
+    }
+  });
+
   test('an unknown path answers 404 and still opens the app', async ({ page }) => {
     const response = await page.goto('/no-such-page');
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.home.en.heading);
+  });
+});
+
+test.describe('openings', () => {
+  const current = (page: Page) => page.getByRole('region', { name: 'Current opening' });
+  /** The name in the card, not those of the book moves under it */
+  const name = (page: Page) => current(page).locator('[aria-live] p').first();
+  const piece = (page: Page, square: string, code: string) => page.locator(`[data-square="${square}"]:visible [data-piece="${code}"]`);
+
+  test('the search puts an opening on the board; theory goes on by its moves, by hand and back', async ({ page }) => {
+    await page.goto('/openings');
+    await expect(current(page).getByText('Starting position')).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Search openings' }).fill('najdorf');
+    await page.getByTitle('Sicilian Defense: Najdorf Variation', { exact: true }).click();
+    await expect(name(page)).toHaveText('Sicilian Defense: Najdorf VariationB90');
+    await expect(piece(page, 'a6', 'bP')).toBeVisible();
+
+    // A book move from the list: the English Attack
+    await current(page).getByRole('button', { name: /^6\. Be3 / }).click();
+    await expect(piece(page, 'e3', 'wB')).toBeVisible();
+    await expect(name(page)).toContainText('Najdorf Variation, English Attack');
+
+    // A move by hand that isn't theory, in two clicks; then back to the last book move
+    await page.locator('[data-square="h7"]:visible').click();
+    await page.locator('[data-square="h5"]:visible').click();
+    await page.locator('[data-square="a2"]:visible').click();
+    await page.locator('[data-square="a3"]:visible').click();
+    await expect(piece(page, 'a3', 'wP')).toBeVisible();
+    await expect(current(page).getByText('Out of theory')).toBeVisible();
+    await current(page).getByRole('button', { name: 'Back to the last book move' }).click();
+    await expect(piece(page, 'a2', 'wP')).toBeVisible();
+    await expect(current(page).getByText('Out of theory')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Start over' }).click();
+    await expect(current(page).getByText('Starting position')).toBeVisible();
+  });
+
+  test('the names and the search are in the language of the site', async ({ page }) => {
+    await page.goto('/openings?lang=ru');
+    await page.getByRole('searchbox').fill('найдорф');
+    await page.getByTitle('Сицилианская защита: вариант Найдорфа · Sicilian Defense: Najdorf Variation', { exact: true }).click();
+    const card = page.getByRole('region', { name: 'Текущий дебют' }).locator('[aria-live] p').first();
+    await expect(card).toHaveText('Сицилианская защита: вариант НайдорфаB90');
+    await page.getByRole('button', { name: 'Открыть в анализе' }).click();
+    await expect(page.locator('[data-opening="b"]')).toHaveText('Сицилианская защита: вариант Найдорфа');
+  });
+
+  test('a dragged piece, a family of the list, and the line opened in the analysis', async ({ page }) => {
+    await page.goto('/openings');
+    await expect(current(page).getByRole('button', { name: /^1\. e4 / })).toBeVisible();
+    const from = (await page.locator('[data-square="e2"]:visible').boundingBox())!;
+    const to = (await page.locator('[data-square="e4"]:visible').boundingBox())!;
+    const x = from.x + from.width / 2;
+    await page.mouse.move(x, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, from.y + from.height / 2 - 10, { steps: 5 });
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 15 });
+    await page.mouse.up();
+    await expect(name(page)).toContainText("King's Pawn Game");
+
+    await page.getByRole('button', { name: /^French Defense/ }).click();
+    await page.getByTitle('French Defense: Exchange Variation', { exact: true }).click();
+    await page.getByRole('button', { name: 'Open in analysis' }).click();
+    await expect(page).toHaveURL(/\/analysis$/);
+    await page.locator('button[aria-label="Last move"]:visible').click();
+    await expect(piece(page, 'd5', 'wP')).toBeVisible();
+    const step = page.getByText(/^\d+ \/ 5$/).filter({ visible: true });
+    await expect(step).toHaveText('5 / 5');
+
+    // The arrow keys step only through the screen that is shown
+    await page.getByRole('navigation', { name: 'Screens' }).getByRole('link', { name: 'Openings', exact: true }).click();
+    await expect(step).toHaveText('5 / 5');
+    await page.keyboard.press('ArrowLeft');
+    await expect(step).toHaveText('4 / 5');
+    await page.getByRole('navigation', { name: 'Screens' }).getByRole('link', { name: 'Analysis', exact: true }).click();
+    await expect(step).toHaveText('5 / 5');
   });
 });
 
@@ -313,9 +403,16 @@ test.describe('home page', () => {
     }
   });
 
-  test('the main button opens the analysis screen', async ({ page }) => {
+  test('the buttons at the top open the analysis, the openings and the animations', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: 'Analyze a game' }).first().click();
+    await page.getByRole('link', { name: 'Explore openings' }).click();
+    await expect(page).toHaveURL(/\/openings$/);
+    await page.goBack();
+    // The first one after the header's tab
+    await page.getByRole('link', { name: 'Animations', exact: true }).nth(1).click();
+    await expect(page).toHaveURL(/\/animations$/);
+    await page.goBack();
+    await page.getByRole('link', { name: 'Analyze a position' }).click();
     await expect(page).toHaveURL(/\/analysis$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(seo.pages.analysis.en.heading);
     await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
@@ -331,6 +428,9 @@ test.describe('analysis', () => {
     await expect(page.getByRole('button', { name: 'Moves' })).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('button', { name: 'Start game review' })).toBeInViewport();
     await page.getByRole('button', { name: 'Last move' }).click();
+
+    // The opening as each side played it, without a review
+    for (const side of ['w', 'b']) await expect(page.locator(`[data-opening="${side}"]`)).toHaveText('Philidor Defense');
 
     // Mate: the result on the evaluation bar and on both kings
     await expect(page.getByText('1-0', { exact: true })).toBeVisible();
@@ -357,6 +457,17 @@ test.describe('analysis', () => {
     await expect(accuracy).toBeVisible({ timeout: 150_000 });
     await expect(page.getByText('Game rating', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+    // The graph is in the review panel: a click on its right edge goes to the last move
+    const graph = page.getByRole('img', { name: 'Evaluation graph' });
+    const box = (await graph.boundingBox())!;
+    await graph.click({ position: { x: box.width - 2, y: 30 } });
+    await expect(page.getByText('13 / 13', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Game review' }).click();
+    await expect(graph).toHaveCount(0);
+    await page.getByRole('button', { name: 'Game review' }).click();
+    // The first moves are opening theory, marked in the list too (1.e4 to 3.Bc4)
+    await page.getByRole('button', { name: 'Moves', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Book$/ })).toHaveCount(5);
   });
 
   test('a pasted FEN opens from the side to move', async ({ page }) => {
@@ -438,6 +549,42 @@ test.describe('reduced motion', () => {
 });
 
 test.describe('analysis board', () => {
+  test("a player's opening is a link to its line on the openings screen", async ({ page }) => {
+    await page.goto('/analysis?lang=ru');
+    await page.getByRole('tab', { name: 'PGN' }).click();
+    await page.locator('textarea').fill('1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 6. Be3 h5 7. a3 a5 *');
+    await page.getByRole('button', { name: 'Загрузить', exact: true }).click();
+    const card = page.getByRole('region', { name: 'Текущий дебют' }).locator('[aria-live] p').first();
+
+    await page.locator('[data-opening="w"]').getByRole('link').click();
+    await expect(page).toHaveURL(/\/openings\?lang=ru$/);
+    await expect(card).toHaveText(/^Сицилианская защита: вариант Найдорфа, английская атака/);
+    await expect(page.locator('[data-square="e3"]:visible [data-piece="wB"]')).toBeVisible();
+
+    // Back to the same game; the other side's opening, a move shorter, replaces the line
+    await page.goBack();
+    await expect(page).toHaveURL(/\/analysis\?lang=ru$/);
+    await page.locator('[data-opening="b"]').getByRole('link').click();
+    await expect(card).toHaveText('Сицилианская защита: вариант НайдорфаB90');
+    await expect(page.locator('[data-square="c1"]:visible [data-piece="wB"]')).toBeVisible();
+  });
+
+  test('the squares have their letters and numbers, in the other square color', async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'PGN', LEGAL_MATE_PGN);
+    const label = (square: string, text: string) =>
+      page.locator(`[data-square="${square}"]:visible`).getByText(text, { exact: true });
+    await expect(label('a1', 'a')).toHaveCSS('color', 'rgb(240, 217, 181)');
+    await expect(label('a1', '1')).toHaveCSS('color', 'rgb(240, 217, 181)');
+    await expect(label('a8', '8')).toHaveCSS('color', 'rgb(181, 136, 99)');
+    await expect(label('h1', 'h')).toHaveCSS('color', 'rgb(181, 136, 99)');
+    // Turned over, they are on the other edges
+    await page.getByRole('button', { name: 'Flip board' }).filter({ visible: true }).click();
+    await expect(label('h8', 'h')).toBeVisible();
+    await expect(label('h8', '8')).toBeVisible();
+    await expect(label('a8', 'a')).toBeVisible();
+  });
+
   test('a dragged move starts a variation, an illegal one is refused', async ({ page }) => {
     await page.goto('/analysis');
     await page.getByRole('tab', { name: 'PGN' }).click();

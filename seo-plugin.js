@@ -23,7 +23,7 @@ import { parseSeoText } from "./src/seoText.ts";
  */
 
 // privacy and terms: the legal pages, their whole content is the page text
-export const PAGES = { home: "", analysis: "analysis", play: "play", profile: "profile", animations: "animations", privacy: "privacy", terms: "terms" };
+export const PAGES = { home: "", analysis: "analysis", play: "play", openings: "openings", profile: "profile", animations: "animations", privacy: "privacy", terms: "terms" };
 export const LANGUAGES = ["en", "ru", "zh"];
 const OTHER_LANGUAGES = LANGUAGES.filter((lang) => lang !== "en");
 
@@ -51,6 +51,7 @@ const FEATURES = [
   "Import games from Chess.com and Lichess, or paste a PGN or FEN",
   "Move-by-move game review: brilliant moves, mistakes, blunders, accuracy and game rating",
   "Play against Stockfish from about 400 to 2850 Elo, with an optional clock",
+  "Opening explorer: named openings with their ECO codes and book moves",
   "Player statistics: results, rating, openings, opponents and streaks",
 ];
 

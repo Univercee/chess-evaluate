@@ -160,6 +160,21 @@ export const QUAKE_BOARD_PROPS = {
 } as const;
 export const QUAKE_BOARD_BACKGROUND = '#0b1220';
 
+/**
+ * The squares' letters and numbers on tiles (customNotationStyle). react-chessboard colors them like the
+ * outer squares, which are transparent here, so they take the color and size QuakeSquare gives the tile.
+ * Clicks and drags go through them to the piece.
+ */
+export const QUAKE_NOTATION_STYLE = {
+  color: 'inherit',
+  fontSize: 'inherit',
+  fontWeight: 600,
+  userSelect: 'none',
+  pointerEvents: 'none',
+} as const;
+/** Their size: a share of the square, but still readable on a phone's board */
+const notationSize = (size: number) => Math.max(9, size / 6);
+
 const coords = (square: string) => [square.charCodeAt(0) - 97, Number(square[1]) - 1] as const;
 
 /** Tilt direction per square, fixed so a tile always tilts the same way */
@@ -295,7 +310,10 @@ function playSlice(tile: HTMLElement, fx: Slice, square: string, size: number): 
     if (kept) {
       const whole = addClone();
       whole.style.backgroundColor = 'transparent';
-      (whole.firstElementChild as HTMLElement).style.background = 'transparent';
+      const content = whole.firstElementChild as HTMLElement;
+      content.style.background = 'transparent';
+      // The square's letter or number belongs to its cut parts
+      [...content.children].forEach((el) => !el.matches('[data-piece]') && !el.querySelector('[data-piece]') && el.remove());
       tile.parentElement!.style.zIndex = '2';
     }
     tile.after(...added);
@@ -415,7 +433,16 @@ export const QuakeSquare = forwardRef<HTMLDivElement, SquareProps>(function Quak
 
   return (
     <div style={{ position: 'relative' }}>
-      <div ref={tileRef} style={{ position: 'relative', backgroundColor: squareColor === 'black' ? DARK : LIGHT }}>
+      <div
+        ref={tileRef}
+        style={{
+          position: 'relative',
+          backgroundColor: squareColor === 'black' ? DARK : LIGHT,
+          // For the letters and numbers (QUAKE_NOTATION_STYLE)
+          color: squareColor === 'black' ? LIGHT : DARK,
+          fontSize: notationSize(size),
+        }}
+      >
         <div ref={ref} style={style}>
           {children}
         </div>
