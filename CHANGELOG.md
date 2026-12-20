@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.0](https://github.com/Univercee/chess-evaluate/compare/v1.2.0...v1.3.0) (2026-12-20)
+
+
+### Features
+
+* **fx:** Already Dead, a new animation for a brilliant rook move ([fb51994](https://github.com/Univercee/chess-evaluate/commit/fb519947b97aad49ea158f0231da37f35f7f86eb))
+* **fx:** Already Dead, a new animation for a brilliant rook move ([519cf11](https://github.com/Univercee/chess-evaluate/commit/519cf1167b8b145ec7bf25e0cfba096f4ab42a56))
+
+
+### Bug Fixes
+
+* **fx:** no hairline seam across the board before the only-move cut opens ([bd96d29](https://github.com/Univercee/chess-evaluate/commit/bd96d2987fc87d42f41c7bf95babe71faf25064d))
+* **landing:** a showcase game from a set-up position starts there ([8d6e75e](https://github.com/Univercee/chess-evaluate/commit/8d6e75e96f34888cd5601dc58fc9bfed5da68110))
+* **landing:** a showcase game from a set-up position starts there ([bdf5651](https://github.com/Univercee/chess-evaluate/commit/bdf5651bd2185dea2df52eb874fe8c2a579fa1d4))
+* **sound:** an effect's later sounds are no longer cut off before they play ([876b486](https://github.com/Univercee/chess-evaluate/commit/876b4860842425a3256a7a81022f13a5a249ab06))
+
 ## [1.2.0](https://github.com/Univercee/chess-evaluate/compare/v1.1.0...v1.2.0) (2026-12-18)
 
 
