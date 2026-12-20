@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.4.0](https://github.com/Univercee/chess-evaluate/compare/v1.3.0...v1.4.0) (2026-12-20)
+
+
+### Features
+
+* **analysis:** a player's opening links to its line on the openings tab ([bc0fda2](https://github.com/Univercee/chess-evaluate/commit/bc0fda284f1a18e4e5918b7900f0c56d1e764fa7))
+* **analysis:** each player's opening next to their name and rating ([8927c01](https://github.com/Univercee/chess-evaluate/commit/8927c0164046797acc9623b2ea3af656c8c8c11b))
+* **home:** the support card is under the top buttons ([41135b8](https://github.com/Univercee/chess-evaluate/commit/41135b8d506a39a9ea418f024b997051fb9e39ee))
+* **home:** the top buttons lead to the analysis, openings and animations ([e2d1da1](https://github.com/Univercee/chess-evaluate/commit/e2d1da14c946a19d45b3d6c6058afa4144ee6d28))
+* **openings:** an Openings tab and opening theory in the game review ([3522eef](https://github.com/Univercee/chess-evaluate/commit/3522eeffd6fe7df1c711638d9e8dc22254aec72f))
+* **openings:** an Openings tab with a board, book moves and a search ([b33cf1a](https://github.com/Univercee/chess-evaluate/commit/b33cf1ab8b46c8e3e921b67e68227a5e89cf1eba))
+* **openings:** opening names in Russian and Chinese ([03a31e3](https://github.com/Univercee/chess-evaluate/commit/03a31e373ffd00562c4a5f0bd86bece21f020b07))
+* **review:** opening theory gets its own move class, Book ([92765ab](https://github.com/Univercee/chess-evaluate/commit/92765ab891030d9d4dd42e7728e3e3e321c1041a))
+* **review:** the evaluation graph is in the game review panel ([6c27538](https://github.com/Univercee/chess-evaluate/commit/6c2753847cfbad4aa9a6188f7aa10e408b7357e8))
+* the board starts right under the header, the page heading is below it ([cf66f86](https://github.com/Univercee/chess-evaluate/commit/cf66f860fa9a8106faa802d15c2864125d6d8840))
+
+
+### Bug Fixes
+
+* **analysis:** the board shows its letters and numbers ([907a5ed](https://github.com/Univercee/chess-evaluate/commit/907a5ed8078d4817ebd496f8126fcf5a0d65c5fa))
+* **profile:** an opening two lines reach is named by the moves as played ([b384049](https://github.com/Univercee/chess-evaluate/commit/b384049b8379ca634ff1c0330fd46266f0234af6))
+* the arrow keys step only through the game on the open tab ([f1cc465](https://github.com/Univercee/chess-evaluate/commit/f1cc465e8a11f8cd39a1f9174e04944c85476c45))
+
 ## [1.3.0](https://github.com/Univercee/chess-evaluate/compare/v1.2.0...v1.3.0) (2026-12-20)
 
 
