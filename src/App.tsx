@@ -455,6 +455,7 @@ function App({ hidden = false }: AppProps) {
               variation={variation}
               onVariationChange={setVariation}
               moveClasses={review.classes}
+              keyboard={!hidden}
             />
           )}
           {/* A FEN import has no moves to review */}

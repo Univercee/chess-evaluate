@@ -572,6 +572,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
             currentMoveIndex={viewIndex}
             onMoveChange={setViewIndex}
             emptyText={t('nav.emptyFreePlay')}
+            keyboard={!hidden}
           />
 
           {/* Hints switch; the engine only runs while it is on */}
