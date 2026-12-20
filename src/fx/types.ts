@@ -15,6 +15,8 @@ export interface MoveFxContext {
   piece: PieceSymbol;
   color: Color;
   actions: MoveAction[];
+  /** The position after the move (FEN), when known: effects that look at other pieces (Already Dead's king) */
+  after?: string;
   /** The review's class, or null before (or without) a review */
   moveClass: MoveClass | null;
   boardWidth: number;
@@ -67,6 +69,8 @@ export interface FxEffect {
   leadMs?: number;
   /** Timings that depend on the move (they replace leadMs, durationMs, sounds for it) */
   timing?: (ctx: MoveFxContext) => Partial<Pick<FxEffect, 'leadMs' | 'durationMs' | 'sounds'>>;
+  /** Credit its sounds require, shown with it (as the terms ask, untranslated): "VOICEVOX:青山龍星" */
+  credit?: string;
   /** The animation's own sounds, started `atMs` after the move (src/sound/). A class's sound isn't here: see classCue */
   sounds?: { cue: Cue; atMs: number }[];
   squareStyles?: (ctx: MoveFxContext) => Record<string, CSSProperties>;

@@ -1,8 +1,10 @@
+import { AlreadyDead } from '../components/AlreadyDead';
 import { BlunderCube } from '../components/BlunderCube';
 import { IaidoSlash } from '../components/IaidoSlash';
 import { KnightImpact } from '../components/KnightImpact';
 import { MoveBadge, MoveBadgeIntro } from '../components/BoardMoveBadge';
 import { MOVE_CLASS_META } from '../components/MoveClassBadge';
+import { DEAD_SLICE_TIMING, deadKeptSquares, deadWavePush } from './dead';
 import { EFFECT_META, PACKS } from './packs';
 import { movedPieceSquares } from './slice';
 import type { FxEffect } from './types';
@@ -63,5 +65,23 @@ export const EFFECTS: Record<string, FxEffect> = {
     ...EFFECT_META.impact,
     tiles: ({ from, to, flipped }) => ({ kind: 'impact', from, to, flipped }),
     overlay: ({ from, to, boardWidth, flipped }) => <KnightImpact from={from} to={to} boardWidth={boardWidth} flipped={flipped} />,
+  },
+  // A brilliant rook move: the board goes dark, then a blade cuts it (the iaido's slice)
+  dead: {
+    ...EFFECT_META.dead,
+    // The moved pieces stay whole, still and lit (in the spoken version the opponent's king too)
+    tiles: ({ from, to, flipped, actions, after, color }) => ({
+      kind: 'slice',
+      from,
+      to,
+      flipped,
+      keep: deadKeptSquares(movedPieceSquares(to, actions.includes('castle')), after, color).keep,
+      timing: DEAD_SLICE_TIMING,
+      push: (square) => deadWavePush(from, to, square, flipped),
+    }),
+    overlay: ({ from, to, flipped, boardWidth, actions, color, after }) => {
+      const { keep, king } = deadKeptSquares(movedPieceSquares(to, actions.includes('castle')), after, color);
+      return <AlreadyDead boardWidth={boardWidth} from={from} to={to} flipped={flipped} color={color} keep={keep} king={king} />;
+    },
   },
 };

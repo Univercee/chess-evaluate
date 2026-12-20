@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Check, Play } from 'lucide-react';
 import { BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
 import type { PieceSymbol } from 'chess.js';
 import { PieceIcon, pieceName } from '../components/PieceIcon';
-import type { PieceState } from './demos';
+import { demoMove, type DemoExample, type PieceState } from './demos';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from '../components/QuakeBoard';
 import { moveActions, moveFxContext } from '../fx/context';
 import { EFFECT_META, PACKS } from '../fx/packs';
@@ -13,7 +13,6 @@ import { matchingEffectIds } from '../fx/resolve';
 import type { FxSettings } from '../fx/prefs';
 import { useMoveFx } from '../fx/useMoveFx';
 import { t, type TranslationKey, useLanguage } from '../i18n';
-import { FENS, GAME, firstMoveOf } from '../landing/showcase';
 import type { MoveClass } from '../review/classify';
 import { classCue, moveCue } from '../sound/cues';
 import { whenReady } from '../sound/engine';
@@ -34,6 +33,8 @@ export interface EffectDemoProps {
   effect: string;
   /** The pack's effects this card leaves out */
   without?: string[];
+  /** The card's own position, when the home page's game has no move for it */
+  example?: DemoExample;
   /** This card is the one playing (one at a time) */
   active: boolean;
   onStart: () => void;
@@ -62,7 +63,7 @@ function pieceTitle(entry: PieceState): string {
  * mate), and Play makes the move with its effects and sounds, as the review shows them, then goes back.
  * The board mounts once the card comes near the screen.
  */
-export function EffectDemo({ moveClass, effect, without, active, onStart, onDone, sound, pieces, filterPiece, onChoose }: EffectDemoProps) {
+export function EffectDemo({ moveClass, effect, without, example, active, onStart, onDone, sound, pieces, filterPiece, onChoose }: EffectDemoProps) {
   useLanguage();
   const frameRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
@@ -73,9 +74,7 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
   const [reset, setReset] = useState(0);
   const [isAfter, setIsAfter] = useState(false);
 
-  const moveIndex = firstMoveOf(moveClass);
-  const move = GAME.moves[moveIndex];
-  const index = isAfter ? moveIndex + 1 : moveIndex;
+  const { move, before, after, label: moveLabel, caption } = useMemo(() => demoMove(moveClass, example), [moveClass, example]);
   const meta = EFFECT_META[effect];
 
   useEffect(() => {
@@ -97,7 +96,7 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
     active && sound,
     without ? { ...SHOW_ALL, disabled: without } : SHOW_ALL
   );
-  useMoveSound({ game: String(reset), ply: index, fen: FENS[index], active: active && sound, actions: moveActions(move), settleMs: fx.settleMs, leadMs: fx.leadMs });
+  useMoveSound({ game: String(reset), ply: isAfter ? 1 : 0, fen: isAfter ? after : before, active: active && sound, actions: moveActions(move), settleMs: fx.settleMs, leadMs: fx.leadMs });
 
   // Back to the position before the move once everything is over, or when another card starts
   useEffect(() => {
@@ -143,7 +142,6 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
       pressed ? 'border-glow bg-gray-700 text-white' : 'border-gray-600 text-gray-200 enabled:hover:bg-gray-700'
     }`;
 
-  const moveLabel = `${Math.floor(moveIndex / 2) + 1}.${moveIndex % 2 === 1 ? '..' : ''} ${move.san}`;
   const isBusy = isLoading || isShown;
 
   return (
@@ -160,7 +158,7 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
                   key={reset}
                   id={`demo-${effect}`}
                   // During the move's prelude the position before it
-                  position={FENS[fx.leading ? moveIndex : index]}
+                  position={isAfter && !fx.leading ? after : before}
                   boardWidth={boardWidth}
                   animationDuration={BOARD_ANIMATION_MS}
                   arePiecesDraggable={false}
@@ -201,8 +199,13 @@ export function EffectDemo({ moveClass, effect, without, active, onStart, onDone
           </p>
         </div>
         <p className="text-xs text-gray-500">
-          <span className="font-mono text-gray-300">{moveLabel}</span> · {t('animations.example')}
+          <span className="font-mono text-gray-300">{moveLabel}</span> · {t(caption)}
         </p>
+        {meta.credit && (
+          <p className="-mt-2 text-xs text-gray-500">
+            {t('animations.voice')}: {meta.credit}
+          </p>
+        )}
         {/* The same layout on every card and in every language: Play across the card, then two toggles
             of equal width whose labels don't change with their state (pressed: it plays there) */}
         <div className="mt-auto pt-1 flex flex-col gap-2">

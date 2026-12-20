@@ -9,9 +9,10 @@ const classic = PACKS.classic;
 
 describe('what can be chosen', () => {
   it('the big animations, by class and piece', () => {
-    expect(choosableEffects()).toEqual(['quake', 'iaido', 'barrier', 'impact']);
-    expect(choosableEffects('brilliant')).toEqual(['quake', 'impact']);
+    expect(choosableEffects()).toEqual(['quake', 'iaido', 'barrier', 'impact', 'dead']);
+    expect(choosableEffects('brilliant')).toEqual(['quake', 'impact', 'dead']);
     expect(choosableEffects('brilliant', 'b')).toEqual(['quake']);
+    expect(choosableEffects('brilliant', 'r')).toEqual(['quake', 'dead']);
     expect(choosableEffects(null, 'n')).toEqual(['quake', 'iaido', 'barrier', 'impact']);
     expect(choosableEffects('mistake')).toEqual([]);
     expect(choosableClasses()).toEqual(['brilliant', 'only', 'blunder']);
@@ -21,13 +22,15 @@ describe('what can be chosen', () => {
     expect(availablePieces('quake', 'brilliant')).toEqual(['p', 'n', 'b', 'r', 'q', 'k']);
     expect(effectPieces('brilliant', 'quake')).toEqual(['p', 'n', 'b', 'r', 'q', 'k']);
     expect(effectPieces('brilliant', 'impact')).toEqual(['n']);
+    expect(effectPieces('brilliant', 'dead')).toEqual(['r']);
     expect(availablePieces('quake', 'only')).toEqual([]);
   });
 });
 
 describe('defaults', () => {
-  it('as the pack plays them: a brilliant knight move has Crimson Eye, other pieces the Earthshake', () => {
+  it('as the pack plays them: a brilliant knight move has Crimson Eye, a rook Already Dead, other pieces the Earthshake', () => {
     expect(defaultChoice(classic, 'brilliant', 'n')).toBe('impact');
+    expect(defaultChoice(classic, 'brilliant', 'r')).toBe('dead');
     expect(defaultChoice(classic, 'brilliant', 'b')).toBe('quake');
     expect(defaultChoice(classic, 'only', 'n')).toBe('iaido');
     expect(defaultChoice(classic, 'blunder', 'k')).toBe('barrier');
@@ -35,11 +38,11 @@ describe('defaults', () => {
     expect(effectiveChoice(classic, {}, 'brilliant', 'n')).toBe('impact');
   });
 
-  it('the whole table: Iaido and Sealing barrier for every piece, Crimson Eye for the knight, Earthshake for the others', () => {
+  it('the whole table: Iaido and Sealing barrier for every piece, Crimson Eye for the knight, Already Dead for the rook, Earthshake for the others', () => {
     for (const piece of ['p', 'n', 'b', 'r', 'q', 'k'] as const) {
       expect(defaultChoice(classic, 'only', piece)).toBe('iaido');
       expect(defaultChoice(classic, 'blunder', piece)).toBe('barrier');
-      expect(defaultChoice(classic, 'brilliant', piece)).toBe(piece === 'n' ? 'impact' : 'quake');
+      expect(defaultChoice(classic, 'brilliant', piece)).toBe(piece === 'n' ? 'impact' : piece === 'r' ? 'dead' : 'quake');
     }
   });
 });
@@ -55,9 +58,12 @@ describe('choosing', () => {
   it('for all available pieces: each piece on its own, only the changed ones reported', () => {
     const all = ['p', 'n', 'b', 'r', 'q', 'k'] as const;
     const { choices, changes } = setChoice(classic, {}, 'quake', 'brilliant', [...all]);
-    // Only the knight differs from the pack
-    expect(choices).toEqual({ 'brilliant:n': 'quake' });
-    expect(changes).toEqual([{ piece: 'n', from: 'impact', to: 'quake' }]);
+    // Only the knight and the rook differ from the pack
+    expect(choices).toEqual({ 'brilliant:n': 'quake', 'brilliant:r': 'quake' });
+    expect(changes).toEqual([
+      { piece: 'n', from: 'impact', to: 'quake' },
+      { piece: 'r', from: 'dead', to: 'quake' },
+    ]);
   });
 
   it('a choice equal to the pack is not stored; choosing it again changes nothing', () => {
@@ -83,7 +89,8 @@ describe('choosing', () => {
 
   it("the cards' pieces: this animation, another one, or none", () => {
     const choices: FxChoices = { 'brilliant:p': null };
-    expect(pieceStates('brilliant', 'quake', choices).map((entry) => entry.state)).toEqual(['none', 'other', 'used', 'used', 'used', 'used']);
+    expect(pieceStates('brilliant', 'quake', choices).map((entry) => entry.state)).toEqual(['none', 'other', 'used', 'other', 'used', 'used']);
+    expect(pieceStates('brilliant', 'quake', choices)[3]).toEqual({ piece: 'r', state: 'other', other: 'dead' });
     expect(pieceStates('brilliant', 'quake', choices)[1]).toEqual({ piece: 'n', state: 'other', other: 'impact' });
     expect(pieceStates('brilliant', 'impact', { 'brilliant:n': 'quake' })).toEqual([{ piece: 'n', state: 'other', other: 'quake' }]);
   });
@@ -122,6 +129,12 @@ describe('the choice in a review', () => {
     expect(shown(ctx({ moveClass: 'only' }), { 'brilliant:n': null })).toEqual(['tint', 'badge-intro', 'iaido']);
     expect(shown(ctx({ piece: 'b' }), { 'brilliant:b': 'impact' })).toEqual(['tint', 'badge-intro', 'quake']);
     expect(shown(ctx({}), { 'brilliant:n': 'unknown' })).toEqual(['tint', 'badge-intro', 'impact']);
+  });
+
+  it('a brilliant rook move: Already Dead in place of the Earthshake', () => {
+    expect(shown(ctx({ piece: 'r', from: 'h3', to: 'h7' }))).toEqual(['tint', 'badge-intro', 'dead']);
+    expect(shown(ctx({ piece: 'r' }), { 'brilliant:r': 'quake' })).toEqual(['tint', 'badge-intro', 'quake']);
+    expect(shown(ctx({ piece: 'r', moveClass: 'only' }))).toEqual(['tint', 'badge-intro', 'iaido']);
   });
 
   it('the level and quick stepping still apply', () => {

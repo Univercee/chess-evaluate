@@ -16,7 +16,7 @@ export function moveActions(move: Pick<Move, 'flags' | 'san'>): MoveAction[] {
 
 /** The effects' view of a move shown on a board */
 export function moveFxContext(
-  move: Pick<Move, 'from' | 'to' | 'piece' | 'color' | 'flags' | 'san'>,
+  move: Pick<Move, 'from' | 'to' | 'piece' | 'color' | 'flags' | 'san'> & { after?: string },
   moveClass: MoveClass | null | undefined,
   board: Pick<MoveFxContext, 'boardWidth' | 'flipped' | 'runKey' | 'intensity'>
 ): MoveFxContext {
@@ -26,6 +26,7 @@ export function moveFxContext(
     piece: move.piece,
     color: move.color,
     actions: moveActions(move),
+    after: move.after,
     moveClass: moveClass ?? null,
     ...board,
   };

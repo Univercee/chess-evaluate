@@ -1,3 +1,4 @@
+import { DEAD_SPOKEN } from '../fx/dead';
 import { describe, expect, it } from 'vitest';
 import { EFFECT_META } from '../fx/packs';
 import { classCue, CUES, endCue, moveCue, stepSound } from './cues';
@@ -65,7 +66,9 @@ describe('classCue', () => {
 describe('sounds of animations', () => {
   it('are known cues of big effects, and start while their animation runs', () => {
     const sounds = Object.values(EFFECT_META).flatMap((effect) => (effect.sounds ?? []).map((s) => ({ ...s, effect })));
-    expect(sounds.map((s) => s.cue).sort()).toEqual(['barrier', 'dash', 'impact', 'quake', 'slash']);
+    expect([...new Set(sounds.map((s) => s.cue))].sort()).toEqual(
+      ['barrier', 'brush', 'dash', 'impact', 'quake', 'slash', ...(DEAD_SPOKEN ? ['deadVoice', 'nani', 'stamp'] : [])].sort()
+    );
     for (const { cue, atMs, effect } of sounds) {
       expect(CUES).toContain(cue);
       expect(atMs).toBeLessThan(effect.durationMs!);

@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { DEAD_SPOKEN } from '../src/fx/dead';
 import { LEGAL_MATE_PGN } from './fixtures';
 
 /** Morphy's Opera Game: 10.Nxb5 (ply 19) is brilliant in the live review */
@@ -146,6 +147,7 @@ test.describe('animations page', () => {
     for (const [effect, name, label] of [
       ['quake', 'Earthshake', 'Brilliant'],
       ['impact', 'Crimson Eye', 'Brilliant'],
+      ['dead', 'Already Dead', 'Brilliant'],
       ['iaido', 'Iaido', 'Only move'],
       ['barrier', 'Sealing barrier', 'Blunder'],
     ]) {
@@ -156,11 +158,14 @@ test.describe('animations page', () => {
     const pieces = (effect: string) => card(page, effect).getByRole('list', { name: 'Pieces' }).getByRole('img');
     await expect(pieces('impact')).toHaveCount(1);
     await expect(pieces('impact').first()).toHaveAccessibleName('Knight');
+    await expect(pieces('dead')).toHaveCount(1);
+    await expect(pieces('dead').first()).toHaveAccessibleName('Rook');
     await expect(pieces('quake')).toHaveCount(6);
     await expect(pieces('iaido')).toHaveCount(6);
-    // By default the knight has the impact: dimmed on the earthshake's card
-    await expect(card(page, 'quake').locator('li[data-piece-state="other"]')).toHaveCount(1);
+    // By default the knight has the impact and the rook Already Dead: dimmed on the earthshake's card
+    await expect(card(page, 'quake').locator('li[data-piece-state="other"]')).toHaveCount(2);
     await expect(card(page, 'quake').getByRole('img', { name: 'Knight', exact: true })).toHaveAttribute('title', 'Knight: Crimson Eye');
+    await expect(card(page, 'quake').getByRole('img', { name: 'Rook', exact: true })).toHaveAttribute('title', 'Rook: Already Dead');
 
     // 5.Nxe5: the knight goes from f3 to e5 at once, then the board goes back to the position before
     await card(page, 'quake').scrollIntoViewIfNeeded();
@@ -181,12 +186,37 @@ test.describe('animations page', () => {
     await expect(piece(page, 'impact', 'e5', 'wN')).toBeVisible({ timeout: 5000 });
     await expect(piece(page, 'impact', 'f3', 'wN')).toBeVisible({ timeout: 10_000 });
 
+    // Already Dead, on a position of its own: 1.Re8+, the cut and the slice under it (in the spoken version, the phrase first)
+    await expect(card(page, 'dead').getByText('1. Re8+', { exact: true })).toBeVisible();
+    await card(page, 'dead').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(piece(page, 'dead', 'e8', 'wR')).toBeVisible({ timeout: 5000 });
+    await expect(card(page, 'dead').locator('[data-fx="slice"]').first()).toBeAttached();
+    await expect(card(page, 'dead').locator('[data-ad="char"]')).toHaveCount(DEAD_SPOKEN ? 10 : 0);
+    // The red line drawn behind the rook is whole once it has landed (one copy in each half of the board)
+    await expect(card(page, 'dead').locator('[data-ad="trail-line"]')).toHaveCount(2);
+    await expect(card(page, 'dead').locator('[data-ad="trail-window"]').first()).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+    await expect(card(page, 'dead').getByText('なにっ？！', { exact: true })).toHaveCount(DEAD_SPOKEN ? 1 : 0);
+    // The rook drawn over the darkened board and the stroke
+    await expect(card(page, 'dead').locator('[data-ad="piece"] [data-piece="wR"]')).toBeAttached({ timeout: 5000 });
+    // ...and, in the spoken version, the opponent's king
+    await expect(card(page, 'dead').locator('[data-ad="piece"] [data-piece="bK"]')).toHaveCount(DEAD_SPOKEN ? 1 : 0);
+    await expect(piece(page, 'dead', 'e1', 'wR')).toBeVisible({ timeout: 10_000 });
+
     // Starting another card puts the playing one back: 5...Bxd1 while 6.Bxf7+ plays
     await card(page, 'iaido').getByRole('button', { name: 'Play', exact: true }).click();
     await expect(piece(page, 'iaido', 'f7', 'wB')).toBeVisible({ timeout: 5000 });
     await card(page, 'barrier').getByRole('button', { name: 'Play', exact: true }).click();
     await expect(piece(page, 'barrier', 'd1', 'bB')).toBeVisible({ timeout: 5000 });
     await expect(piece(page, 'iaido', 'c4', 'wB')).toBeVisible();
+  });
+
+  test('Already Dead: resizing the board mid-effect drops the overlay, no rook left on a wrong square', async ({ page }) => {
+    await page.goto('/animations');
+    await card(page, 'dead').scrollIntoViewIfNeeded();
+    await card(page, 'dead').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(card(page, 'dead').locator('[data-ad="piece"]')).toHaveCount(DEAD_SPOKEN ? 2 : 1);
+    await page.setViewportSize({ width: 700, height: 800 });
+    await expect(card(page, 'dead').locator('[data-ad]')).toHaveCount(0, { timeout: 700 });
   });
 
   test('the filter shows the animations a move and piece can have', async ({ page }) => {
@@ -612,6 +642,44 @@ test.describe('sound', () => {
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await page.waitForTimeout(300);
     expect(await taken(page)).toEqual(['start']);
+  });
+
+  test('Already Dead: the cut alone, without the voices and the stamps', async ({ page }) => {
+    test.skip(DEAD_SPOKEN, 'the spoken version plays');
+    await page.goto('/animations');
+    const card = page.locator('article[data-demo="dead"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForTimeout(1500);
+    const cues = await taken(page);
+    expect(cues).toContain('brush');
+    for (const cue of ['deadVoice', 'nani', 'stamp']) expect(cues).not.toContain(cue);
+  });
+
+  test('Already Dead: the voices and every stamp are heard, none cut off before it starts', async ({ page }) => {
+    test.skip(!DEAD_SPOKEN, 'the cut alone plays');
+    // Records the sounds stopped early (a voice pushed out by sounds scheduled after it)
+    await page.addInitScript(() => {
+      const w = window as unknown as { __stopped: string[] };
+      w.__stopped = [];
+      const stop = AudioBufferSourceNode.prototype.stop;
+      AudioBufferSourceNode.prototype.stop = function (...args) {
+        const cue = (this.buffer as unknown as { cue?: string })?.cue;
+        if (cue) w.__stopped.push(cue);
+        return stop.apply(this, args as []);
+      };
+    });
+    await page.goto('/animations');
+    const card = page.locator('article[data-demo="dead"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForTimeout(3500);
+    const cues = await taken(page);
+    expect(cues).toContain('deadVoice');
+    expect(cues).toContain('nani');
+    expect(cues.filter((cue) => cue === 'stamp')).toHaveLength(10);
+    // Still playing (the stroke is to come): nothing stopped early
+    expect(await page.evaluate(() => (window as unknown as { __stopped: string[] }).__stopped)).toEqual([]);
   });
 
   test('home page: silent until asked, then the moves and their effects', async ({ page }) => {

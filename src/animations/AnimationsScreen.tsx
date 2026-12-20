@@ -149,12 +149,13 @@ export function AnimationsScreen() {
 
       {/* One column on phones, two on tablets, three on desktops */}
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {demos.map(({ moveClass, effect, without }) => (
+        {demos.map(({ moveClass, effect, without, example }) => (
           <EffectDemo
             key={effect}
             moveClass={moveClass}
             effect={effect}
             without={without}
+            example={example}
             active={playing === effect}
             onStart={() => setPlaying(effect)}
             onDone={stop}

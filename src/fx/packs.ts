@@ -2,6 +2,7 @@ import { BADGE_INTRO_MS, BOARD_ANIMATION_MS } from '../components/boardConfig';
 import { DASH_SOUND_EARLY_MS, impactLeadMs, impactMs, IMPACT_MAX_LEAD_MS, IMPACT_MS } from './impact';
 import { QUAKE_MS, SLICE_MS, SLICE_STRIKE_AT } from '../components/QuakeBoard';
 import type { PieceSymbol } from 'chess.js';
+import { DEAD_MS, DEAD_SPOKEN, deadSounds } from './dead';
 import type { FxEffect, FxPack } from './types';
 
 const ALL_PIECES: PieceSymbol[] = ['p', 'n', 'b', 'r', 'q', 'k'];
@@ -63,6 +64,19 @@ export const EFFECT_META: Record<string, FxEffect> = {
       };
     },
   },
+  // After the move: the board goes dark, then a blade cuts it (DEAD_SPOKEN: after お前はもう死んでいる)
+  dead: {
+    id: 'dead',
+    label: 'fx.dead',
+    description: DEAD_SPOKEN ? 'fx.deadSpokenText' : 'fx.deadText',
+    weight: 'major',
+    choice: { classes: ['brilliant'], pieces: ['r'] },
+    // A brilliant move's other big animation: not both
+    replaces: ['quake'],
+    durationMs: DEAD_MS,
+    credit: DEAD_SPOKEN ? 'VOICEVOX:青山龍星, VOICEVOX:雀松朱司' : undefined,
+    sounds: deadSounds(DEAD_SPOKEN),
+  },
 };
 
 export const PACKS: Record<string, FxPack> = {
@@ -74,6 +88,7 @@ export const PACKS: Record<string, FxPack> = {
       { when: {}, effects: ['tint', 'badge'] },
       { when: { classes: ['brilliant'] }, effects: ['badge-intro', 'quake'] },
       { when: { classes: ['brilliant'], pieces: ['n'] }, effects: ['impact'] },
+      { when: { classes: ['brilliant'], pieces: ['r'] }, effects: ['dead'] },
       { when: { classes: ['only'] }, effects: ['badge-intro', 'iaido'] },
       { when: { classes: ['blunder'] }, effects: ['badge-intro', 'barrier'] },
     ],
