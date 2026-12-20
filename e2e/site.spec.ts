@@ -357,6 +357,9 @@ test.describe('analysis', () => {
     await expect(accuracy).toBeVisible({ timeout: 150_000 });
     await expect(page.getByText('Game rating', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+    // The first moves are opening theory, marked in the list too (1.e4 to 3.Bc4)
+    await page.getByRole('button', { name: 'Moves', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Book$/ })).toHaveCount(5);
   });
 
   test('a pasted FEN opens from the side to move', async ({ page }) => {

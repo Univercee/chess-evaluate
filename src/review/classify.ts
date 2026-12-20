@@ -28,7 +28,9 @@ import { StockfishScore } from '../hooks/useStockfish';
  *     without any of these, however big, is a mistake (our own rules, closer to Chess.com than
  *     Lichess, which calls any 15+ loss a blunder);
  *   - miss = a loss of 5+ win-% points right after the opponent's mistake, blunder or miss (the
- *     chance it gave was let go), unless the move is a blunder itself.
+ *     chance it gave was let go), unless the move is a blunder itself;
+ *   - book = a move of opening theory (src/openings/), whatever its class would be, unless it is a
+ *     blunder, a mistake or a miss: the tables also name bad openings (the Damiano Defense).
  */
 
 export type MoveClass =
@@ -37,6 +39,7 @@ export type MoveClass =
   | 'best'
   | 'excellent'
   | 'good'
+  | 'book'
   | 'inaccuracy'
   | 'mistake'
   | 'miss'
@@ -276,6 +279,8 @@ export interface MoveContext {
   previousClass?: MoveClass | null;
   /** The position after the move is drawn by rule (stalemate, threefold, insufficient material, 50 moves) */
   drawnAfter?: boolean;
+  /** The move is opening theory (bookMoves in src/openings/book.ts) */
+  inBook?: boolean;
 }
 
 /**
@@ -298,7 +303,15 @@ export function isForcedMove(fenBefore: string): boolean {
   return new Chess(fenBefore).moves().length === 1;
 }
 
+/** Classes that a book move keeps */
+const ABOVE_BOOK: ReadonlySet<MoveClass | null> = new Set<MoveClass>(['blunder', 'mistake', 'miss']);
+
 export function classifyMove(ctx: MoveContext): MoveClass | null {
+  const moveClass = classifyByEngine(ctx);
+  return ctx.inBook && !ABOVE_BOOK.has(moveClass) ? 'book' : moveClass;
+}
+
+function classifyByEngine(ctx: MoveContext): MoveClass | null {
   const { fenBefore, playedUci, before, after, previousMove, previousFen, previousClass, drawnAfter } = ctx;
   if (isForcedMove(fenBefore)) return 'forced';
   const winLoss = moveWinLoss(ctx);

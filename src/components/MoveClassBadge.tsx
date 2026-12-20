@@ -16,6 +16,7 @@ export const MOVE_CLASS_META: Record<MoveClass, { color: string; label: Translat
   mistake: { color: '#e8833a', label: 'review.mistake' },
   miss: { color: '#e0523f', label: 'review.miss' },
   blunder: { color: '#c42a2e', label: 'review.blunder' },
+  book: { color: '#b58a6c', label: 'review.book' },
   forced: { color: '#9ca3af', label: 'review.forced' },
 };
 
@@ -37,6 +38,7 @@ export const MOVE_CLASS_ORDER: MoveClass[] = [
   'best',
   'excellent',
   'good',
+  'book',
   'forced',
   'inaccuracy',
   'mistake',
