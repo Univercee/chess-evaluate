@@ -14,6 +14,8 @@ import { OpeningInfo } from '../importers/types';
 export interface OpeningBook {
   /** Key of the moves so far (see movesKey) → opening */
   lines: Map<string, OpeningInfo>;
+  /** The same by the moves in the table's own order: it names a position two rows reach differently */
+  ordered: Map<string, OpeningInfo>;
   /** Longest line, in plies: no need to read a game further */
   maxPlies: number;
 }
@@ -54,21 +56,29 @@ export function openingFamily(name: string): string {
 
 export function buildOpeningBook(tables: string[]): OpeningBook {
   const lines = new Map<string, OpeningInfo>();
+  const ordered = new Map<string, OpeningInfo>();
   let maxPlies = 0;
   for (const { eco, name, moves } of tableLines(tables)) {
     maxPlies = Math.max(maxPlies, moves.length);
     const key = movesKey(moves);
-    // The tables list the main name of a position first
-    if (!lines.has(key)) lines.set(key, { eco, name, family: openingFamily(name) });
+    const opening = { eco, name, family: openingFamily(name) };
+    ordered.set(moves.join(' '), opening);
+    if (!lines.has(key)) lines.set(key, opening);
   }
-  return { lines, maxPlies };
+  return { lines, ordered, maxPlies };
+}
+
+/** The name of exactly this position, or undefined when the tables don't name it */
+export function openingAt(book: OpeningBook, sans: string[]): OpeningInfo | undefined {
+  const moves = sans.map(normalizeSan);
+  return book.ordered.get(moves.join(' ')) ?? book.lines.get(movesKey(moves));
 }
 
 /** The deepest named line the game reaches, or undefined if it reaches none */
 export function detectOpening(book: OpeningBook, pgn: string): OpeningInfo | undefined {
   const moves = sanMoves(pgn, book.maxPlies);
   for (let plies = moves.length; plies > 0; plies--) {
-    const opening = book.lines.get(movesKey(moves.slice(0, plies)));
+    const opening = openingAt(book, moves.slice(0, plies));
     if (opening) return opening;
   }
   return undefined;

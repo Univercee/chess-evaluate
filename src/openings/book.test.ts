@@ -7,6 +7,7 @@ import {
   continuations,
   detectOpening,
   openingCatalog,
+  openingAt,
   openingFamily,
   sanMoves,
   searchCatalog,
@@ -50,6 +51,12 @@ describe('detectOpening', () => {
     const transposed = detectOpening(book, '1. e4 g6 2. d4 d6 3. Nc3 Nf6');
     expect(pirc?.family).toBe('Pirc Defense');
     expect(transposed).toEqual(pirc);
+  });
+
+  it("names a position by the order it was played in, when the tables name it twice", () => {
+    expect(detectOpening(book, '1. e4 e5 2. f4 exf4 3. Nc3')?.name).toBe("King's Gambit Accepted: Mason-Keres Gambit");
+    // Every opening of the list keeps its own name on the board
+    for (const { entries } of catalog) for (const entry of entries) expect(openingAt(book, entry.moves)?.name).toBe(entry.name);
   });
 
   it('finds nothing for a game that reaches no named line', () => {
