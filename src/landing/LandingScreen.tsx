@@ -34,7 +34,7 @@ const secondaryButton = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg b
  * Home page: what the site does, with the review's animations front and center. A famous game plays
  * itself with the review's move effects (ShowcaseGame), next to what a brilliant move and a blunder
  * are (highlighted while one is shown); then the move classes, the features and how it works. The
- * page's h1 is above it (Root). At the end, a card asking to support the project.
+ * page's h1 is above it (Root). Under the top buttons, a card asking to support the project.
  */
 export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
   useLanguage();
@@ -56,6 +56,27 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
         </div>
         <p className="text-sm text-gray-500">{t('landing.facts')}</p>
       </section>
+
+      {/* Support: Boosty for Russian, Patreon for the other languages (siteSupportUrl, from
+          seo.defaults.json; no card without one); secondary, so it doesn't compete with the main button above */}
+      {support && (
+        <section
+          aria-labelledby="landing-support"
+          className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 bg-gray-800/40 border border-gray-700/60 rounded-xl p-5 sm:px-6 text-center sm:text-left"
+        >
+          <Heart className="shrink-0 w-7 h-7 text-glow" aria-hidden />
+          <div className="flex-1">
+            <h2 id="landing-support" className="text-lg font-display font-bold text-white">
+              {t('landing.supportTitle')}
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-gray-400">{t('landing.supportText')}</p>
+          </div>
+          <a href={support} target="_blank" rel="noopener" className={`${secondaryButton} shrink-0`}>
+            {t('footer.support')}
+            <ExternalLink className="w-4 h-4" aria-hidden />
+          </a>
+        </section>
+      )}
 
       {/* The animations */}
       <section aria-labelledby="landing-showcase" className="flex flex-col gap-6">
@@ -150,27 +171,6 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
           <AnalyzeCta />
         </div>
       </section>
-
-      {/* Support: Boosty for Russian, Patreon for the other languages (siteSupportUrl, from
-          seo.defaults.json; no card without one); secondary, so it doesn't compete with the way in above */}
-      {support && (
-        <section
-          aria-labelledby="landing-support"
-          className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 bg-gray-800/40 border border-gray-700/60 rounded-xl p-5 sm:px-6 text-center sm:text-left"
-        >
-          <Heart className="shrink-0 w-7 h-7 text-glow" aria-hidden />
-          <div className="flex-1">
-            <h2 id="landing-support" className="text-lg font-display font-bold text-white">
-              {t('landing.supportTitle')}
-            </h2>
-            <p className="mt-1 text-sm leading-relaxed text-gray-400">{t('landing.supportText')}</p>
-          </div>
-          <a href={support} target="_blank" rel="noopener" className={`${secondaryButton} shrink-0`}>
-            {t('footer.support')}
-            <ExternalLink className="w-4 h-4" aria-hidden />
-          </a>
-        </section>
-      )}
     </div>
   );
 }

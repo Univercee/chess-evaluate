@@ -87,7 +87,7 @@ test.describe('pages', () => {
     const support = (name: string) => page.locator('footer').getByRole('link', { name, exact: true });
     await expect(support('Support the project')).toHaveAttribute('href', 'https://www.patreon.com/checkblade');
     await expect(support('Support the project')).toHaveAttribute('target', '_blank');
-    // The same link on the home page, in its own card at the end
+    // The same link on the home page, in its own card under the top buttons
     const card = page.getByRole('region', { name: 'Free, with no ads' });
     await expect(card.getByRole('link', { name: 'Support the project' })).toHaveAttribute('href', 'https://www.patreon.com/checkblade');
     await page.getByRole('navigation', { name: 'Site sections' }).getByRole('link', { name: 'Play' }).click();
