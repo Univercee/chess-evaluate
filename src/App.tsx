@@ -30,7 +30,6 @@ import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
 import { useAutoFlip } from './boardPrefs';
-import { EvalGraph } from './components/EvalGraph';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
 import { useGameOpenings } from './openings/useGameOpenings';
@@ -421,20 +420,6 @@ function App({ hidden = false }: AppProps) {
         </div>
       </div>
       {renderPlayer(bottomPlayer)}
-      {importedGame && isReviewRequested && review.total > 0 && (
-        // On phones the graph spans the bar and the board; otherwise it lines up with the board
-        <div style={{ paddingLeft: boardLayout.compact ? 0 : boardLayout.column }}>
-          <EvalGraph
-            whiteWin={review.whiteWin}
-            classes={review.classes}
-            currentMoveIndex={currentMoveIndex}
-            onJump={handleMoveChange}
-            width={boardLayout.compact ? boardWidth + boardLayout.column : boardWidth}
-            // The player's side, not auto-flip: the graph shouldn't turn over on every move
-            flipped={isFlipped}
-          />
-        </div>
-      )}
     </div>
   );
 
@@ -474,6 +459,8 @@ function App({ hidden = false }: AppProps) {
               startFen={importedStartFen}
               isRequested={isReviewRequested}
               onRequestChange={setIsReviewRequested}
+              // The player's side, not auto-flip: the graph shouldn't turn over on every move
+              flipped={isFlipped}
               currentMoveIndex={currentMoveIndex}
               onJump={handleMoveChange}
             />

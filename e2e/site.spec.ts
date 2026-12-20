@@ -447,6 +447,14 @@ test.describe('analysis', () => {
     await expect(accuracy).toBeVisible({ timeout: 150_000 });
     await expect(page.getByText('Game rating', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+    // The graph is in the review panel: a click on its right edge goes to the last move
+    const graph = page.getByRole('img', { name: 'Evaluation graph' });
+    const box = (await graph.boundingBox())!;
+    await graph.click({ position: { x: box.width - 2, y: 30 } });
+    await expect(page.getByText('13 / 13', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Game review' }).click();
+    await expect(graph).toHaveCount(0);
+    await page.getByRole('button', { name: 'Game review' }).click();
     // The first moves are opening theory, marked in the list too (1.e4 to 3.Bc4)
     await page.getByRole('button', { name: 'Moves', exact: true }).click();
     await expect(page.getByRole('button', { name: /Book$/ })).toHaveCount(5);

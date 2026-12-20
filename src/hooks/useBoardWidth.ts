@@ -12,7 +12,7 @@ export interface BoardLayout {
   gap: number;
   /** The bar's column: bar + gap (player rows and the sidebar are offset or widened by it) */
   column: number;
-  /** Phone layout: narrow bar, the evaluation graph spans bar and board */
+  /** Phone layout: narrow bar */
   compact: boolean;
 }
 
