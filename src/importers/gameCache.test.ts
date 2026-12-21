@@ -44,6 +44,11 @@ describe('gameCache', () => {
     expect(mergeNewestPage(undefined, gap)).toBe(gap);
   });
 
+  it('a full page without a game kept (variants only) leaves the cache as it was', () => {
+    const cached = { games: ['c', 'd'].map(game), cursor: 100 };
+    expect(mergeNewestPage(cached, { games: [], cursor: 200 })).toBe(cached);
+  });
+
   it('a game fetched again keeps its cached object (the loaded game stays marked)', () => {
     const cached = { games: ['b', 'c'].map(game) };
     const merged = mergeNewestPage(cached, { games: ['a', 'b', 'c'].map(game) });

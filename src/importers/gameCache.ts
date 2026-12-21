@@ -42,6 +42,8 @@ const gameKey = (game: ImportedGameData) => game.pgn;
  */
 export function mergeNewestPage(cached: GamesPage | undefined, page: GamesPage): GamesPage {
   if (!cached) return page;
+  // A full page with no game kept (all variants, say): nothing to tell the gap from, the cache stays
+  if (page.games.length === 0 && page.cursor !== undefined) return cached;
   const known = new Map(cached.games.map((game) => [gameKey(game), game]));
   const games = page.games.map((game) => known.get(gameKey(game)) ?? game);
   if (page.cursor === undefined) return { games };

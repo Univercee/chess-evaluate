@@ -264,6 +264,16 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
   const [games, setGames] = useState<ImportedGameData[]>([]);
   const [cursor, setCursor] = useState<number | undefined>();
   const [loading, setLoading] = useState(false);
+  // Requests running: a month's check for new games may still run while another month loads
+  const pending = useRef(0);
+  const startLoading = () => {
+    pending.current++;
+    setLoading(true);
+  };
+  const stopLoading = () => {
+    pending.current--;
+    if (pending.current === 0) setLoading(false);
+  };
   const [error, setError] = useState<string | null>(null);
   // Games (and the next-page cursor) per month, so going back and forth doesn't refetch; months that
   // may still grow are checked for new games again (isStale)
@@ -319,7 +329,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     const name = username.trim();
     if (!name) return;
     setError(null);
-    setLoading(true);
+    startLoading();
     try {
       const result = await source.fetchArchives(name);
       if (result.archives.length === 0) {
@@ -336,7 +346,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      stopLoading();
     }
   };
 
@@ -361,7 +371,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     setGames(cached?.games ?? []);
     setCursor(cached?.cursor);
     if (!isStale(archive, cached)) return;
-    setLoading(true);
+    startLoading();
     try {
       const entry = await monthGames(owner, archive);
       if (shownArchive.current !== key) return;
@@ -370,7 +380,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     } catch (err) {
       if (shownArchive.current === key) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      stopLoading();
     }
   };
 
@@ -390,7 +400,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
 
   // The next (older) page of the shown month
   const fetchPage = async (archive: Archive, current: ImportedGameData[], from?: number) => {
-    setLoading(true);
+    startLoading();
     try {
       const page = await source.fetchGames(owner, archive, from);
       const all = [...current, ...page.games];
@@ -401,7 +411,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      stopLoading();
     }
   };
 
@@ -423,7 +433,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     const name = username.trim();
     if (!name) return;
     setError(null);
-    setLoading(true);
+    startLoading();
     try {
       let currentOwner = owner;
       let currentArchives = archives;
@@ -461,7 +471,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      stopLoading();
     }
   };
 
