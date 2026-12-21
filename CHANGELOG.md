@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.0](https://github.com/Univercee/chess-evaluate/compare/v1.4.0...v1.5.0) (2026-12-21)
+
+
+### Features
+
+* **board:** a finger that misses a square by a little still moves there ([0d59a70](https://github.com/Univercee/chess-evaluate/commit/0d59a70c1a64be23e23b5e70c8261179a26c6150))
+
+
+### Bug Fixes
+
+* **import:** a check for new games keeps the cache and the loading state right ([4ebc4d6](https://github.com/Univercee/chess-evaluate/commit/4ebc4d6d55aa95992531d664325d5595b9f36f9b))
+* **import:** new games show up in the list and in Import last game ([70ebc31](https://github.com/Univercee/chess-evaluate/commit/70ebc31b2c966d1e9a0466a6a76236308c386262))
+* **import:** new games show up, and touch targets reach past their square ([75a6d07](https://github.com/Univercee/chess-evaluate/commit/75a6d075c9d8925564dd3b6a65c9ce1038300c6b))
+* **privacy:** the cookie banner just says the site uses cookies ([01f91ae](https://github.com/Univercee/chess-evaluate/commit/01f91aec8294e3fda82fc1a8eff9ec5c43739e2c))
+* **privacy:** the cookie banner just says the site uses cookies ([331d97e](https://github.com/Univercee/chess-evaluate/commit/331d97e01b7df57588b61475a95c275a05014f70))
+
 ## [1.4.0](https://github.com/Univercee/chess-evaluate/compare/v1.3.0...v1.4.0) (2026-12-20)
 
 
