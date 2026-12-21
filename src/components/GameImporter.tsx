@@ -9,6 +9,7 @@ import { PreparedGame, prepareImportedGame } from '../importers/prepareGame';
 import { terminationFromHeader } from '../outcome';
 import { goal } from '../analytics';
 import { readSavedUsername, writeSavedUsername } from '../importers/savedUsername';
+import { CachedMonth, isStale, mergeNewestPage, REFRESH_MS } from '../importers/gameCache';
 import { Archive, GameSource, ImportedGameData, ImportedPlayer, Platform, RateLimitError, UserNotFoundError } from '../importers/types';
 
 export type { ImportedPlayers } from '../importers/prepareGame';
@@ -83,7 +84,8 @@ function fenGameData(text: string): ImportedGameData | null {
 /**
  * Sidebar panel for importing games from Chess.com or Lichess by username, or from a pasted PGN or FEN.
  * Each platform keeps its own username, archives and games (cached per month) after a game is
- * loaded: the panel collapses to a summary and can be reopened to pick another game.
+ * loaded: the panel collapses to a summary and can be reopened to pick another game. The newest
+ * months are checked for new games again when they are shown (gameCache.ts).
  */
 export const GameImporter = memo(function GameImporter({ onGameLoad, external, className = '' }: GameImporterProps) {
   // Memoized, so it follows the language itself
@@ -263,8 +265,14 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
   const [cursor, setCursor] = useState<number | undefined>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Games (and the next-page cursor) per month, so going back and forth doesn't refetch
-  const cache = useRef(new Map<string, { games: ImportedGameData[]; cursor?: number }>());
+  // Games (and the next-page cursor) per month, so going back and forth doesn't refetch; months that
+  // may still grow are checked for new games again (isStale)
+  const cache = useRef(new Map<string, CachedMonth>());
+  // When the month list was fetched: "Import last game" fetches it again once stale (a new month)
+  const archivesAt = useRef(0);
+  // The month shown, for a check for new games that ends after another month was opened
+  const shownArchive = useRef<string | null>(null);
+  shownArchive.current = selectedArchive && archiveKey(selectedArchive);
   const listRef = useRef<HTMLDivElement>(null);
   const loadedRef = useRef<HTMLButtonElement>(null);
 
@@ -321,6 +329,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
       setOwner(result.username);
       rememberUsername(result.username);
       setArchives(result.archives);
+      archivesAt.current = Date.now();
       setSelectedArchive(null);
       setGames([]);
       cache.current.clear();
@@ -331,28 +340,62 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     }
   };
 
-  const openArchive = async (archive: Archive) => {
-    setSelectedArchive(archive);
-    setError(null);
-
-    const cached = cache.current.get(archiveKey(archive));
-    if (cached) {
-      setGames(cached.games);
-      setCursor(cached.cursor);
-      return;
-    }
-
-    setGames([]);
-    setCursor(undefined);
-    await fetchPage(archive, [], undefined);
+  /**
+   * A month's games: from the cache, or fetched (its newest page) when not cached or when the month
+   * may have grown since (new games merged on top of the cached ones)
+   */
+  const monthGames = async (ownerName: string, archive: Archive): Promise<CachedMonth> => {
+    const key = archiveKey(archive);
+    const cached = cache.current.get(key);
+    if (cached && !isStale(archive, cached)) return cached;
+    const page = await source.fetchGames(ownerName, archive);
+    const entry = { ...mergeNewestPage(cached, page), at: Date.now() };
+    cache.current.set(key, entry);
+    return entry;
   };
 
+  // Show a month: its cached games at once, then any new ones
+  const showArchive = async (archive: Archive) => {
+    const key = archiveKey(archive);
+    const cached = cache.current.get(key);
+    setGames(cached?.games ?? []);
+    setCursor(cached?.cursor);
+    if (!isStale(archive, cached)) return;
+    setLoading(true);
+    try {
+      const entry = await monthGames(owner, archive);
+      if (shownArchive.current !== key) return;
+      setGames(entry.games);
+      setCursor(entry.cursor);
+    } catch (err) {
+      if (shownArchive.current === key) setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openArchive = (archive: Archive) => {
+    setSelectedArchive(archive);
+    shownArchive.current = archiveKey(archive);
+    setError(null);
+    showArchive(archive);
+  };
+
+  // The panel shown again (a game played meanwhile): the shown month is checked for new games
+  useEffect(() => {
+    if (isVisible && selectedArchive && owner && !loading) showArchive(selectedArchive);
+    // Only when the panel becomes visible
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVisible]);
+
+  // The next (older) page of the shown month
   const fetchPage = async (archive: Archive, current: ImportedGameData[], from?: number) => {
     setLoading(true);
     try {
       const page = await source.fetchGames(owner, archive, from);
       const all = [...current, ...page.games];
-      cache.current.set(archiveKey(archive), { games: all, cursor: page.cursor });
+      const cached = cache.current.get(archiveKey(archive));
+      cache.current.set(archiveKey(archive), { games: all, cursor: page.cursor, at: cached?.at ?? Date.now() });
       setGames(all);
       setCursor(page.cursor);
     } catch (err) {
@@ -384,7 +427,9 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
     try {
       let currentOwner = owner;
       let currentArchives = archives;
-      if (!owner || owner.toLowerCase() !== name.toLowerCase()) {
+      const samePlayer = !!owner && owner.toLowerCase() === name.toLowerCase();
+      // The month list again once stale too: a new month may have begun since
+      if (!samePlayer || Date.now() - archivesAt.current >= REFRESH_MS) {
         const result = await source.fetchArchives(name);
         if (result.archives.length === 0) {
           setError(t('import.noArchives'));
@@ -392,7 +437,9 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
         }
         currentOwner = result.username;
         currentArchives = result.archives;
-        cache.current.clear();
+        archivesAt.current = Date.now();
+        // Another player's months; the same player's cached months stay (checked again when stale)
+        if (!samePlayer) cache.current.clear();
         setOwner(currentOwner);
         rememberUsername(currentOwner);
         setArchives(currentArchives);
@@ -400,14 +447,10 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
 
       // Recent months can be empty (Lichess lists every month since registration)
       for (const archive of currentArchives.slice(0, LAST_GAME_MONTHS)) {
-        let entry = cache.current.get(archiveKey(archive));
-        if (!entry) {
-          const page = await source.fetchGames(currentOwner, archive);
-          entry = { games: page.games, cursor: page.cursor };
-          cache.current.set(archiveKey(archive), entry);
-        }
+        const entry = await monthGames(currentOwner, archive);
         if (entry.games.length > 0) {
           setSelectedArchive(archive);
+          shownArchive.current = archiveKey(archive);
           setGames(entry.games);
           setCursor(entry.cursor);
           load(entry.games[0], archive, currentOwner);

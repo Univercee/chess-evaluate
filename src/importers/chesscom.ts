@@ -1,5 +1,6 @@
 import { Archive, GameSource, ImportedGameData, RateLimitError, Termination, UserNotFoundError } from './types';
 import { openingInfo, pgnHeader } from './opening';
+import { REFRESH_MS } from './gameCache';
 
 const API = 'https://api.chess.com/pub/player';
 
@@ -10,9 +11,14 @@ const API = 'https://api.chess.com/pub/player';
  * The API's preflight only allows the `Origin` header: any other header (e.g. the
  * `User-Agent` the chess-web-api package used to set, which Safari/iOS and Firefox actually
  * send while Chrome drops it) makes the browser block the request.
+ *
+ * `fresh`: data that may have changed (the month list, a month still growing). The API's responses
+ * carry a Cache-Control max-age, and the browser would answer from its own cache for that long, so a
+ * game just played was missing; `no-cache` makes it revalidate with the server instead (the
+ * conditional headers it adds are its own, not the page's, so the request stays simple).
  */
-async function getJson(url: string) {
-  const response = await fetch(url);
+async function getJson(url: string, fresh = false) {
+  const response = await fetch(url, fresh ? { cache: 'no-cache' } : undefined);
   if (response.status === 404) throw new UserNotFoundError();
   if (response.status === 429) throw new RateLimitError();
   if (!response.ok) throw new Error(`Chess.com: HTTP ${response.status}`);
@@ -33,17 +39,16 @@ export const localMonth = (ms: number): Archive => {
 
 /** Per player (lower case): the platform's archive months, and the local months listed to the visitor */
 const players = new Map<string, { api: Set<string>; listed: Set<string> }>();
-/** A platform archive month, fetched once; the last two again after a minute (they may still grow) */
+/** A platform archive month, fetched once; the last two again once stale (they may still grow) */
 const fetched = new Map<string, { at: number; games: ImportedGameData[] }>();
-const REFETCH_MS = 60_000;
 
 async function fetchArchiveMonth(username: string, archive: Archive): Promise<ImportedGameData[]> {
   const key = `${username.toLowerCase()}/${monthKey(archive)}`;
   const cached = fetched.get(key);
   const isFinished = monthIndex(archive) < monthIndex(localMonth(Date.now())) - 1;
-  if (cached && (isFinished || Date.now() - cached.at < REFETCH_MS)) return cached.games;
+  if (cached && (isFinished || Date.now() - cached.at < REFRESH_MS)) return cached.games;
   const month = String(archive.month).padStart(2, '0');
-  const data = await getJson(`${API}/${encodeURIComponent(username.toLowerCase())}/games/${archive.year}/${month}`);
+  const data = await getJson(`${API}/${encodeURIComponent(username.toLowerCase())}/games/${archive.year}/${month}`, !isFinished);
   const games: ImportedGameData[] = (data.games || [])
     // Chess960 and other variants can't be replayed from the standard starting position
     .filter((game: any) => game.pgn && (game.rules === undefined || game.rules === 'chess'))
@@ -76,7 +81,8 @@ export const chessComSource: GameSource = {
   platform: 'chesscom',
   label: 'Chess.com',
   async fetchArchives(username) {
-    const data = await getJson(`${API}/${encodeURIComponent(username.toLowerCase())}/games/archives`);
+    // A new month's archive appears in the list
+    const data = await getJson(`${API}/${encodeURIComponent(username.toLowerCase())}/games/archives`, true);
     const archiveUrls: string[] = data.archives || [];
     // Archive URL format: https://api.chess.com/pub/player/{username}/games/{YYYY}/{MM}
     const api: Archive[] = archiveUrls.map((url) => {
