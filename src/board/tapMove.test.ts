@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canDragPiece, captureTargets, nextTap, tapTargets } from './tapMove';
+import type { Square } from 'chess.js';
+import { Box, canDragPiece, captureTargets, movableSquares, nearestTarget, nextTap, tapTargets } from './tapMove';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // White to move: e4 pawn can take d5, the queen on h5 can take f7
@@ -61,5 +62,40 @@ describe('canDragPiece', () => {
     expect(canDragPiece(START, 'bP')).toBe(false);
     expect(canDragPiece(CAPTURES.replace(' w ', ' b '), 'bP')).toBe(true);
     expect(canDragPiece(CAPTURES.replace(' w ', ' b '), 'wQ')).toBe(false);
+  });
+});
+
+describe('nearestTarget', () => {
+  // Squares 100px wide on a row: a at 0–100, c at 200–300 (b between them can't be acted on)
+  const box = (left: number, top = 0): Box => ({ left, top, right: left + 100, bottom: top + 100 });
+  const targets = (entries: [string, Box][]) => new Map(entries as [Square, Box][]);
+
+  it('a finger that missed goes to the target within half a square', () => {
+    const one = targets([['e4', box(200)]]);
+    expect(nearestTarget(160, 50, one)).toBe('e4');
+    expect(nearestTarget(250, 50, one)).toBe('e4');
+    // Beyond half a square, or diagonally out of reach
+    expect(nearestTarget(140, 50, one)).toBeNull();
+    expect(nearestTarget(160, -40, one)).toBeNull();
+  });
+
+  it('two targets split the square between them: the nearer one wins, the middle goes to neither', () => {
+    const two = targets([
+      ['e4', box(0)],
+      ['g4', box(200)],
+    ]);
+    expect(nearestTarget(130, 50, two)).toBe('e4');
+    expect(nearestTarget(170, 50, two)).toBe('g4');
+    expect(nearestTarget(150, 50, two)).toBeNull();
+  });
+
+  it('none in reach or no targets', () => {
+    expect(nearestTarget(50, 50, targets([]))).toBeNull();
+  });
+});
+
+describe('movableSquares', () => {
+  it("the side to move's pieces with a move", () => {
+    expect(movableSquares(START).sort()).toEqual(['a2', 'b1', 'b2', 'c2', 'd2', 'e2', 'f2', 'g1', 'g2', 'h2']);
   });
 });

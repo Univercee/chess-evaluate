@@ -936,4 +936,34 @@ test.describe('touch screens', () => {
     await expect(square('d5').locator('[data-piece="wP"]')).toBeVisible();
     await expect(page.getByText('Variation', { exact: true })).toBeVisible();
   });
+
+  test('a finger that misses a target by less than half a square still moves there', async ({ page }) => {
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    // Tap a square at a share of its width and height from its top left corner
+    const tapAt = async (name: string, fx: number, fy: number) => {
+      const box = (await square(name).boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width * fx, box.y + box.height * fy);
+    };
+    await page.goto('/play');
+    await expect(square('e2').locator('[data-piece="wP"]')).toBeVisible();
+    // e5 just above e4, the pawn's target
+    await square('e2').tap();
+    await tapAt('e5', 0.5, 0.8);
+    await expect(square('e4').locator('[data-piece="wP"]')).toBeVisible();
+
+    // The bot's reply puts a black piece on ranks 3–6
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('[data-square] [data-piece^="b"]')].some((piece) =>
+        /[3-6]$/.test(piece.closest('[data-square]')!.getAttribute('data-square')!)
+      )
+    );
+    // g3 is between the knight's targets f3 and h3: its middle is as far from both (no move, the
+    // selection clears), its left part is f3's
+    await square('g1').tap();
+    await tapAt('g3', 0.5, 0.5);
+    await expect(square('g1').locator('[data-piece="wN"]')).toBeVisible();
+    await square('g1').tap();
+    await tapAt('g3', 0.2, 0.5);
+    await expect(square('f3').locator('[data-piece="wN"]')).toBeVisible();
+  });
 });
