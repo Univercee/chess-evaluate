@@ -59,6 +59,8 @@ export const lichessSource: GameSource = {
 
     const response = await fetch(`${API}/games/user/${encodeURIComponent(username)}?${params}`, {
       headers: { Accept: 'application/x-ndjson' },
+      // The current month's URL stays the same while it grows: never an answer from the browser's cache
+      cache: 'no-cache',
     });
     if (response.status === 404) throw new UserNotFoundError();
     if (response.status === 429) throw new RateLimitError();

@@ -1,6 +1,7 @@
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
-import { canDragPiece, captureTargets, nextTap, tapTargets } from './tapMove';
+import { canDragPiece, captureTargets, movableSquares, nearestTarget, nextTap, tapTargets } from './tapMove';
+import { lastTouch, squareBoxes, trackTouches } from './touchPoint';
 
 /** The selected piece's square, and its targets: a dot, or a ring around a piece it can take */
 // Images (not colors), so they stack over the move's tint (mergeSquareStyles)
@@ -24,6 +25,10 @@ const CAPTURE: CSSProperties = {
  * on its own square (the board calls no onPieceDrop then) counts as a tap on the piece: it stays selected, or is
  * deselected if it was already; and only the side to move's pieces can be dragged, so tapping an
  * opponent's piece to take it is never swallowed.
+ *
+ * A finger is less precise than a mouse: a tap or drop by a finger on a square where it can't act (an
+ * empty square, a piece that can't move) goes to the nearest square where it can within half a square
+ * (a target, the selected or dragged piece, another piece to select), see nearestTarget.
  */
 export function useTapToMove(fen: string, active: boolean, onMove: (from: string, to: string) => boolean) {
   // Kept with its position: after a move the old selection is gone in the same render
@@ -34,6 +39,17 @@ export function useTapToMove(fen: string, active: boolean, onMove: (from: string
   const drag = useRef<{ square: Square; before: Square | null; dropped: boolean } | null>(null);
 
   useEffect(() => setSelection(null), [active]);
+  useEffect(trackTouches, []);
+
+  /**
+   * For a finger: the square it meant, when `square` isn't one of `actionable` but one of them is
+   * within reach of the point it touched; otherwise `square` itself
+   */
+  const meant = (square: Square, actionable: Square[]): Square => {
+    const touch = lastTouch();
+    if (!touch || actionable.includes(square)) return square;
+    return nearestTarget(touch.x, touch.y, squareBoxes(touch.x, touch.y, actionable)) ?? square;
+  };
 
   const squareStyles = useMemo(() => {
     if (!active || !selected) return {};
@@ -46,7 +62,9 @@ export function useTapToMove(fen: string, active: boolean, onMove: (from: string
 
   const onSquareClick = (square: Square) => {
     if (!active) return;
-    const { selected: next, move } = nextTap(fen, selected, square);
+    // With a piece selected: its targets, itself and the other pieces that can move
+    const tapped = selected ? meant(square, [...tapTargets(fen, selected), ...movableSquares(fen)]) : square;
+    const { selected: next, move } = nextTap(fen, selected, tapped);
     if (move && !onMove(move.from, move.to)) return select(null);
     select(next);
   };
@@ -58,8 +76,12 @@ export function useTapToMove(fen: string, active: boolean, onMove: (from: string
     select(tapTargets(fen, square).length > 0 ? square : null);
   };
   const onPieceDrop = (from: string, to: string) => {
+    // A finger that drifted off the piece (onto a square it can't go to) taps it, rather than reaching
+    // a target next to that square
+    const target = meant(to as Square, [from as Square, ...tapTargets(fen, from as Square)]);
+    if (target === from) return false;
     if (drag.current) drag.current.dropped = true;
-    return onMove(from, to);
+    return onMove(from, target);
   };
   // Dropped back on its square: as a tap on the piece would end
   const onPieceDragEnd = () => {
