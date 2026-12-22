@@ -5,6 +5,7 @@ import { ENGINES } from '../engines';
 import { StockfishAnalysis, StockfishScore } from '../hooks/useStockfish';
 import { t, useLanguage } from '../i18n';
 import { usePersistentState } from '../hooks/usePersistentState';
+import { SmallSwitch } from './SmallSwitch';
 
 interface PrincipalVariationsProps {
   analysis: StockfishAnalysis;
@@ -17,6 +18,18 @@ interface PrincipalVariationsProps {
   /** Whether the best move arrow is shown on the board */
   showArrow: boolean;
   onShowArrowChange: (show: boolean) => void;
+  /** The header switch's name, when it does more than the arrow (the Play screen's hints) */
+  switchLabel?: string;
+  /** No engine runs (the Play screen's hints are off): no lines, depth or result */
+  off?: boolean;
+  /** What the arrows show (useEngineArrows): arrows for the other lines too, and each line's
+      evaluation on its arrow */
+  arrowOptions?: {
+    otherLines: boolean;
+    onOtherLinesChange: (on: boolean) => void;
+    scores: boolean;
+    onScoresChange: (on: boolean) => void;
+  };
   /** Selected engine (see src/engines.ts) */
   engineId: string;
   onEngineChange: (engineId: string) => void;
@@ -60,7 +73,7 @@ const LineMoves = memo(function LineMoves({ fen, moves }: { fen: string; moves: 
 /**
  * Format a score from White's perspective: "+0.35", "-1.20", "M3", "-M2"
  */
-function formatScore(score: StockfishScore, sideToMove: string): string {
+export function formatScore(score: StockfishScore, sideToMove: string): string {
   const value = sideToMove === 'w' ? score.value : -score.value;
   if (score.type === 'mate') return `${value < 0 ? '-' : ''}M${Math.abs(value)}`;
   const pawns = value / 100;
@@ -77,6 +90,9 @@ export const PrincipalVariations = memo(function PrincipalVariations({
   gameOver,
   showArrow,
   onShowArrowChange,
+  switchLabel,
+  off = false,
+  arrowOptions,
   engineId,
   onEngineChange,
   isEngineLoading,
@@ -116,18 +132,18 @@ export const PrincipalVariations = memo(function PrincipalVariations({
           </button>
         </h2>
         <span className="shrink-0 flex items-center gap-2">
-          {!gameOver && (analysis.isThinking || !isCurrent) && (
+          {!off && !gameOver && (analysis.isThinking || !isCurrent) && (
             <span className="animate-spin rounded-full h-3 w-3 border-b-2 border-glow" />
           )}
-          {!gameOver && isCurrent && analysis.depth > 0 && `${t('analysis.depth')} ${analysis.depth}`}
+          {!off && !gameOver && isCurrent && analysis.depth > 0 && `${t('analysis.depth')} ${analysis.depth}`}
         </span>
         {/* Best move arrow switch */}
         <button
           role="switch"
           aria-checked={showArrow}
           onClick={() => onShowArrowChange(!showArrow)}
-          title={t('analysis.showArrow')}
-          aria-label={t('analysis.showArrow')}
+          title={switchLabel ?? t('analysis.showArrow')}
+          aria-label={switchLabel ?? t('analysis.showArrow')}
           className="shrink-0 flex items-center gap-1 group"
         >
           <MoveUpRight className={`w-4 h-4 transition-colors ${showArrow ? 'text-glow' : 'text-gray-500'}`} />
@@ -146,14 +162,14 @@ export const PrincipalVariations = memo(function PrincipalVariations({
       </div>
 
       {/* Same height as the three line rows (3 × 36px + 2 × 6px gaps), so the layout doesn't jump */}
-      {gameOver && !isCollapsed && (
+      {!off && gameOver && !isCollapsed && (
         <div className="h-[120px] flex items-center justify-center bg-gray-900 rounded-md px-3 text-center text-gray-200 font-medium">
           {gameOver}
         </div>
       )}
 
-      <div className={isCollapsed || gameOver ? 'hidden' : 'space-y-1.5'}>
-        {!isCollapsed && !gameOver && Array.from({ length: count }, (_, i) => {
+      <div className={off || isCollapsed || gameOver ? 'hidden' : 'space-y-1.5'}>
+        {!off && !isCollapsed && !gameOver && Array.from({ length: count }, (_, i) => {
           const line = lines[i];
           const whiteScore = line && (sideToMove === 'w' ? line.score.value : -line.score.value);
 
@@ -229,6 +245,27 @@ export const PrincipalVariations = memo(function PrincipalVariations({
             />
           )}
         </label>
+      )}
+
+      {/* What the arrows show (disabled while they are off); shown with the lines collapsed too, as
+          the arrows are on the board either way */}
+      {arrowOptions && (
+        <div className="mt-2 space-y-1">
+          <SmallSwitch
+            label={t('analysis.otherLineArrows')}
+            isOn={arrowOptions.otherLines}
+            onChange={arrowOptions.onOtherLinesChange}
+            disabled={!showArrow}
+            className="px-0"
+          />
+          <SmallSwitch
+            label={t('analysis.arrowScores')}
+            isOn={arrowOptions.scores}
+            onChange={arrowOptions.onScoresChange}
+            disabled={!showArrow}
+            className="px-0"
+          />
+        </div>
       )}
     </div>
   );

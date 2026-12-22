@@ -21,6 +21,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { PlayerBar, PlayerInfo } from './components/PlayerBar';
 import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
+import { useEngineArrows } from './hooks/useEngineArrows';
 import { MoveReview } from './components/MoveReview';
 import { ReviewOverlay } from './components/ReviewOverlay';
 import { ERROR_CLASSES, MOVE_CLASS_META } from './components/MoveClassBadge';
@@ -241,7 +242,8 @@ function App({ hidden = false }: AppProps) {
   const boardFlipped = isFlipped !== (autoFlip && sideToMove === 'b');
   // Evaluation bar score: held until the new search settles, paired with its side to move
   const displayedScore = useDisplayedScore(analysis, fen);
-  const bestMove = showArrow && analysis.fen === fen ? analysis.lines[0]?.moves[0] ?? analysis.bestMove : null;
+  // The engine's arrows: one per best line, with its evaluation (src/hooks/useEngineArrows.ts)
+  const { arrows: engineArrows, arrowOptions } = useEngineArrows(analysis, fen, showArrow);
   // After a reviewed error, the move the engine preferred instead (from the position before it),
   // in the error's class color
   const reviewedClass = importedGame && variation.length === 0 && currentMoveIndex > 0 ? review.classes[currentMoveIndex - 1] : null;
@@ -252,9 +254,8 @@ function App({ hidden = false }: AppProps) {
     const list: BoardArrow[] = [];
     // From UCI notation (e.g., "e2e4")
     if (betterMove) list.push({ from: betterMove.slice(0, 2), to: betterMove.slice(2, 4), color: betterMoveColor });
-    if (bestMove) list.push({ from: bestMove.slice(0, 2), to: bestMove.slice(2, 4), color: '#22c55e' });
-    return list;
-  }, [bestMove, betterMove, betterMoveColor]);
+    return [...list, ...engineArrows];
+  }, [engineArrows, betterMove, betterMoveColor]);
 
   // The opening as each side played it; theory starts from the standard position
   const openings = useGameOpenings(importedGame && !importedStartFen ? importedMoves : null);
@@ -503,6 +504,7 @@ function App({ hidden = false }: AppProps) {
               gameOver={gameResult && t(gameResult.message)}
               showArrow={showArrow}
               onShowArrowChange={setShowArrow}
+              arrowOptions={arrowOptions}
               engineId={engine.id}
               onEngineChange={setEngineId}
               isEngineLoading={isEngineLoading}

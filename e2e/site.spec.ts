@@ -490,6 +490,27 @@ test.describe('analysis', () => {
     await expect(page.getByRole('button', { name: 'Start game review' })).toHaveCount(0);
   });
 
+  test('the engine lines as arrows: extra lines and their evaluations can be turned off', async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'PGN', '1. e4 e5 *');
+    await page.getByRole('button', { name: 'Continue without review' }).click();
+    const arrows = page.locator('[data-arrows]:visible line');
+    const tags = page.locator('[data-arrows]:visible text');
+    // One arrow per line, each with its evaluation as the panel writes it
+    await expect(arrows).toHaveCount(3, { timeout: 20_000 });
+    await expect(tags).toHaveCount(3);
+    await expect(tags.first()).toHaveText(/^[+-]?\d+\.\d\d$|^-?M\d+$/);
+    // The switches are there with the lines collapsed (the default)
+    await page.getByRole('switch', { name: 'Show evaluation on lines' }).click();
+    await expect(tags).toHaveCount(0);
+    await page.getByRole('switch', { name: 'Show extra lines' }).click();
+    await expect(arrows).toHaveCount(1);
+    // With the arrow off they wait, disabled
+    await page.getByRole('switch', { name: 'Show best move arrow' }).click();
+    await expect(arrows).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: 'Show extra lines' })).toBeDisabled();
+  });
+
   test('a pasted FEN opens from the side to move', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'FEN', 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2');
