@@ -206,17 +206,21 @@ export const PrincipalVariations = memo(function PrincipalVariations({
         <label className="mt-2 flex items-center gap-2 text-xs text-gray-400">
           <Cpu className="w-3.5 h-3.5 shrink-0" aria-hidden />
           <span className="shrink-0">{t('analysis.engine')}</span>
-          <select
-            value={engineId}
-            onChange={(e) => onEngineChange(e.target.value)}
-            className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded px-1.5 py-0.5 text-gray-200 focus:outline-none focus:ring-1 focus:ring-glow"
-          >
-            {ENGINES.map((engine) => (
-              <option key={engine.id} value={engine.id}>
-                {engine.name}
-              </option>
-            ))}
-          </select>
+          {/* Its own arrow: Safari on iOS draws the native one black, unseen on the dark field */}
+          <span className="relative flex-1 min-w-0 flex">
+            <select
+              value={engineId}
+              onChange={(e) => onEngineChange(e.target.value)}
+              className="w-full min-w-0 appearance-none bg-gray-900 border border-gray-700 rounded pl-1.5 pr-6 py-0.5 text-gray-200 focus:outline-none focus:ring-1 focus:ring-glow"
+            >
+              {ENGINES.map((engine) => (
+                <option key={engine.id} value={engine.id}>
+                  {engine.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" aria-hidden />
+          </span>
           {isEngineLoading && (
             <span
               className="shrink-0 animate-spin rounded-full h-3 w-3 border-b-2 border-glow"

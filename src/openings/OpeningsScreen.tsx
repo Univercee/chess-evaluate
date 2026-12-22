@@ -272,7 +272,7 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
                 {position.next.length === 0 ? (
                   <p className="text-sm text-gray-400">{t('openings.lineEnd')}</p>
                 ) : (
-                  <ul className="max-h-56 overflow-y-auto bg-gray-900 rounded-md p-1">
+                  <ul className="max-h-56 overflow-y-auto scrollbar-thin bg-gray-900 rounded-md p-1">
                     {position.next.map(({ san, lines, opening }) => (
                       <li key={san}>
                         <button onClick={() => makeMove(san)} className={ROW}>
@@ -382,7 +382,7 @@ function Catalog({ catalog, onOpen }: { catalog: CatalogFamily[]; onOpen: (entry
         // 16px on phones: iOS zooms the page into a field with smaller text
         className="w-full mb-2 px-3 py-2 bg-gray-900 rounded-md text-base sm:text-sm text-gray-100 placeholder-gray-500 outline-none focus:ring-2 focus:ring-glow"
       />
-      <div className="max-h-96 overflow-y-auto bg-gray-900 rounded-md p-1">
+      <div className="max-h-96 overflow-y-auto scrollbar-thin bg-gray-900 rounded-md p-1">
         {isSearching ? (
           results.length === 0 ? (
             <p className="px-2 py-1 text-sm text-gray-400">{t('openings.nothingFound')}</p>
