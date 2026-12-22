@@ -91,7 +91,7 @@ export const PrincipalVariations = memo(function PrincipalVariations({
   const sideToMove = fen.split(' ')[1];
   // Expanded line ranks; kept while lines update so an opened line stays open
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
-  const [isCollapsed, setIsCollapsed] = usePersistentState('bestLinesCollapsed', false);
+  const [isCollapsed, setIsCollapsed] = usePersistentState('bestLinesCollapsed', true);
 
   const toggle = (rank: number) =>
     setExpanded((prev) => {
