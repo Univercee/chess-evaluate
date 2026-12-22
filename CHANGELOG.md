@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.6.0](https://github.com/Univercee/chess-evaluate/compare/v1.5.0...v1.6.0) (2026-12-22)
+
+
+### Features
+
+* **analysis:** an arrow for each best line, with its evaluation on it ([3a76371](https://github.com/Univercee/chess-evaluate/commit/3a763713163c172f3a09b3dbef5d53624b9d606c))
+* **analysis:** drop the auto-flip setting ([548f37b](https://github.com/Univercee/chess-evaluate/commit/548f37b8633e0cd19fe4f82916b6b8ec428b40d9))
+* **analysis:** game review on the board, its graph and button under the moves ([1f419f4](https://github.com/Univercee/chess-evaluate/commit/1f419f4086dc5adb517ec832d632058acc92fbd8))
+* **analysis:** the best lines panel starts collapsed ([1ca4508](https://github.com/Univercee/chess-evaluate/commit/1ca45089c7ff10b7bc3b38c74f9ec2b1f0b7a202))
+* **import:** one list of a player's games, shorter buttons, a fresh start after Close game ([9f35f26](https://github.com/Univercee/chess-evaluate/commit/9f35f26a3c79a1e1de9c288e12d164b81096ab9b))
+* **play:** choose the game first, hints in the best lines panel, two players at one board ([9d82d69](https://github.com/Univercee/chess-evaluate/commit/9d82d69bb6791ab63626c9ea4f7db4ea5c39ac21))
+* review on the board, arrows for all best lines, one game list, two players on Play ([14e55fc](https://github.com/Univercee/chess-evaluate/commit/14e55fcc9c63fa6e13c97dafd8563e9c6b8eb4b3))
+
+
+### Bug Fixes
+
+* **ui:** visible engine menu arrow on iPhones, thin dark scrollbars in lists ([2611526](https://github.com/Univercee/chess-evaluate/commit/2611526a28240f67752c06928b6819b906ef2d4f))
+
 ## [1.5.0](https://github.com/Univercee/chess-evaluate/compare/v1.4.0...v1.5.0) (2026-12-21)
 
 
