@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
-import { setAutoFlip, useAutoFlip } from '../boardPrefs';
 import { goal, sendMotionParams } from '../analytics';
 import { t, useLanguage } from '../i18n';
 import { setMotionChoice, useMotion } from '../motion';
@@ -10,8 +9,8 @@ import { SmallSwitch } from './SmallSwitch';
 import { SoundSwitch } from './SoundSwitch';
 
 /**
- * The settings menu, a gear button right of the language switcher: auto-flip of the analysis board,
- * move animations, sound, and (only while the device asks for reduced motion) animations anyway.
+ * The settings menu, a gear button right of the language switcher: move animations, sound, and (only
+ * while the device asks for reduced motion) animations anyway.
  * Below sm it also holds the language switcher, which doesn't fit in the header there.
  * Closes on outside click or Escape.
  */
@@ -20,7 +19,6 @@ export function SettingsMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const autoFlip = useAutoFlip();
   const motion = useMotion();
 
   useEffect(() => {
@@ -67,7 +65,6 @@ export function SettingsMenu() {
             <span>{t('app.language')}</span>
             <LanguageSwitcher />
           </div>
-          <SmallSwitch label={t('game.autoFlip')} isOn={autoFlip} onChange={setAutoFlip} />
           <MoveFxSwitch />
           <SoundSwitch />
           {motion.system && (

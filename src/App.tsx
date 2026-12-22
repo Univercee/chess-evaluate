@@ -31,7 +31,6 @@ import { useMoveSound } from './sound/useMoveSound';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
-import { useAutoFlip } from './boardPrefs';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
 import { useGameOpenings } from './openings/useGameOpenings';
@@ -235,9 +234,8 @@ function App({ hidden = false }: AppProps) {
   const [showArrow, setShowArrow] = usePersistentState('showBestMoveArrow', true);
   // Board seen from Black; kept across games until flipped back
   const [isFlipped, setIsFlipped] = useState(false);
-  // Auto-flip: the side to move is at the bottom; the flip button still inverts that view
-  const autoFlip = useAutoFlip();
-  const boardFlipped = isFlipped !== (autoFlip && sideToMove === 'b');
+  // What everything drawn over the board follows (rows, eval bar, badges)
+  const boardFlipped = isFlipped;
   // Evaluation bar score: held until the new search settles, paired with its side to move
   const displayedScore = useDisplayedScore(analysis, fen);
   // The engine's arrows: one per best line, with its evaluation (src/hooks/useEngineArrows.ts)
@@ -508,7 +506,7 @@ function App({ hidden = false }: AppProps) {
               isEngineLoading={isEngineLoading}
             />
           )}
-          {/* Auto-flip, move animations and sound are in the settings menu (header) */}
+          {/* Move animations and sound are in the settings menu (header) */}
           {importedGame && (
             <button
               onClick={() => setIsFlipped((flipped) => !flipped)}
