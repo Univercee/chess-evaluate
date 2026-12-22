@@ -1,7 +1,6 @@
-import { SmallSwitch } from '../components/SmallSwitch';
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
-import { ArrowUpDown, Flag, RotateCcw, Search } from 'lucide-react';
+import { ArrowUpDown, Flag, Plus, RotateCcw, Search } from 'lucide-react';
 import { Chess, Color, Square } from 'chess.js';
 import { BoardArrows } from '../components/BoardArrows';
 import { buildLine, GameLine, isThreefold } from '../gameLine';
@@ -22,6 +21,7 @@ import { useBoardLayout } from '../hooks/useBoardWidth';
 import { useDisplayedScore } from '../hooks/useDisplayedScore';
 import { usePersistentState } from '../hooks/usePersistentState';
 import { useStockfish } from '../hooks/useStockfish';
+import { useEngineArrows } from '../hooks/useEngineArrows';
 import { t, TranslationKey } from '../i18n';
 import { ImportedGameData } from '../importers/types';
 import { withLang } from '../routing';
@@ -87,6 +87,12 @@ const botLabel = (level: BotLevel) => `${level.approximate ? '~' : ''}${level.el
  * Play screen: a game against Stockfish at a chosen strength, or against yourself (both sides on
  * one board). Engine hints are off by default; a finished game can be opened on the analysis screen.
  */
+const MODE_LABELS: Record<Mode, TranslationKey> = {
+  bot: 'play.vsBot',
+  self: 'play.vsSelf',
+  local: 'play.vsFriend',
+};
+
 export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const navigate = useNavigate();
   const boardLayout = useBoardLayout();
@@ -99,11 +105,21 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const [timeControlIndex, setTimeControlIndex] = usePersistentState('playTimeControl', 0);
   const timeControl = TIME_CONTROLS[timeControlIndex] ?? null;
   const [showHints, setShowHints] = usePersistentState('playHints', false);
-  const [showArrow, setShowArrow] = usePersistentState('showBestMoveArrow', true);
   const [engineId, setEngineId] = usePersistentState('engine', DEFAULT_ENGINE_ID);
   const [isFlipped, setIsFlipped] = useState(false);
 
   const [game, setGame] = useState<PlayGame>(() => newGame(0, mode, colorChoice, level, timeControl));
+  // Choosing the next game: the sidebar holds only its settings, the board waits (no moves, no bot,
+  // no clock) until Start. On every page load, and again from "New game" in the game's card
+  const [isSetup, setIsSetup] = useState(true);
+  // Start swaps the long settings for the game's cards: where they are stacked under the board, the page
+  // stays scrolled down there, so the board is brought back into view
+  const boardRef = useRef<HTMLDivElement>(null);
+  const wasSetup = useRef(isSetup);
+  useEffect(() => {
+    if (wasSetup.current && !isSetup) boardRef.current?.scrollIntoView({ block: 'nearest' });
+    wasSetup.current = isSetup;
+  }, [isSetup]);
   // Position shown (number of moves); follows every new move
   const [viewIndex, setViewIndex] = useState(0);
   useEffect(() => setViewIndex(game.moves.length), [game.moves.length, game.id]);
@@ -158,7 +174,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const shownOutcome = isAtEnd ? outcome : shownResult ? outcomeFromResult(shownResult) : undefined;
 
   // Flags the side to move when its time runs out (the clocks tick in their own component)
-  const isClockRunning = !!game.timeControl && game.turnStart !== null && !result;
+  const isClockRunning = !!game.timeControl && game.turnStart !== null && !result && !isSetup;
   useEffect(() => {
     if (!isClockRunning || game.turnStart === null) return;
     const side = sideToMoveAfter(game.moves);
@@ -176,7 +192,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   /** When a side's clock started running, null while it doesn't */
   const runningSince = (color: Color) => (isClockRunning && sideToMoveAfter(game.moves) === color ? game.turnStart : null);
 
-  const isBotTurn = game.mode === 'bot' && !result && full.turn() !== game.playerColor;
+  const isBotTurn = !isSetup && game.mode === 'bot' && !result && full.turn() !== game.playerColor;
 
   // Analytics: a game counts as started with its first move, and once as ended with its result
   const trackedStart = useRef(-1);
@@ -227,39 +243,36 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     // `full` follows game.moves; levelConfig follows game.level
   }, [isBotTurn, bot.isReady, game.id, game.moves, bot.think, bot.stop]);
 
-  // Optional engine hints: evaluation bar, best-move arrow and lines (no worker while off)
+  // Optional engine hints: evaluation bar, the lines' arrows and the lines (no worker while off), turned
+  // on and off by the best lines panel's own switch
   const engine = getEngine(engineId);
-  const hints = useStockfish(showHints ? engine.url : null);
+  // Not while choosing the next game: the board waits, and the panel with the switch is hidden then
+  const hintsOn = showHints && !isSetup;
+  const hints = useStockfish(hintsOn ? engine.url : null);
   useEffect(() => {
-    if (!showHints || hints.isLoading || hints.error) return;
+    if (!hintsOn || hints.isLoading || hints.error) return;
     if (shownResult) {
       hints.cancel(fen);
       return;
     }
     const timer = setTimeout(() => hints.analyze(fen, 15, 2000), 100);
     return () => clearTimeout(timer);
-  }, [showHints, fen, shownResult, hints.isLoading, hints.error, hints.analyze, hints.cancel]);
+  }, [hintsOn, fen, shownResult, hints.isLoading, hints.error, hints.analyze, hints.cancel]);
   const displayedScore = useDisplayedScore(hints.analysis, fen);
-  const bestMove =
-    showHints && showArrow && hints.analysis.fen === fen
-      ? hints.analysis.lines[0]?.moves[0] ?? hints.analysis.bestMove
-      : null;
-  const arrows = useMemo(
-    () => (bestMove ? [{ from: bestMove.slice(0, 2), to: bestMove.slice(2, 4), color: '#22c55e' }] : []),
-    [bestMove]
-  );
+  const { arrows, arrowOptions } = useEngineArrows(hints.analysis, fen, hintsOn);
 
   const startNewGame = () => {
     // Its signal, from the click (also the first gesture: the sound starts then)
     if (isAudible) preview('start');
     bot.newGame();
     setGame((g) => newGame(g.id + 1, mode, colorChoice, level, timeControl));
+    setIsSetup(false);
   };
 
   // A move on the board. Against the bot: only your own, at the latest position. Against yourself:
   // from the shown position, dropping any later moves (that's how moves are taken back), except with
   // a clock, where moves are only made at the latest position
-  const canMove = !result && !(game.mode === 'bot' && (!isAtEnd || full.turn() !== game.playerColor)) && !(game.timeControl && !isAtEnd);
+  const canMove = !isSetup && !result && !(game.mode === 'bot' && (!isAtEnd || full.turn() !== game.playerColor)) && !(game.timeControl && !isAtEnd);
   const onPieceDrop = (from: string, to: string) => {
     if (!canMove) return false;
     try {
@@ -353,7 +366,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     if (game.timeControl) chess.setHeader('TimeControl', `${game.timeControl.base}+${game.timeControl.inc}`);
     const white = players.w.username ?? t('player.white');
     const black = players.b.username ?? t('player.black');
-    chess.setHeader('Event', t(game.mode === 'bot' ? 'play.vsBot' : 'play.vsSelf'));
+    chess.setHeader('Event', t(MODE_LABELS[game.mode]));
     chess.setHeader('White', white);
     chess.setHeader('Black', black);
     chess.setHeader('Result', result?.score ?? '*');
@@ -375,10 +388,12 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     navigate(withLang('/analysis'), { state });
   };
 
-  // Board orientation: your side at the bottom against the bot; the flip button inverts it
-  const boardFlipped = (game.mode === 'bot' && game.playerColor === 'b') !== isFlipped;
-  const [topPlayer, bottomPlayer] = boardFlipped ? [players.w, players.b] : [players.b, players.w];
   const sideToMove = fen.split(' ')[1] as Color;
+  // Board orientation: your side at the bottom against the bot, the side to move's in a two-player game,
+  // White's against yourself. The flip button inverts it
+  const boardFlipped =
+    (game.mode === 'bot' ? game.playerColor === 'b' : game.mode === 'local' && sideToMove === 'b') !== isFlipped;
+  const [topPlayer, bottomPlayer] = boardFlipped ? [players.w, players.b] : [players.b, players.w];
 
   const status: string = result
     ? t(result.message)
@@ -397,6 +412,10 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const chessboard = useMemo(
     () => (
       <Chessboard
+        // A new board when the settings give way to the game: react-chessboard reads isDraggablePiece
+        // again only when the position changes, and Start leaves it the same (the start position), so
+        // the pieces locked during the settings would stay undraggable
+        key={isSetup ? 'setup' : 'game'}
         position={fen}
         animationDuration={BOARD_ANIMATION_MS}
         boardWidth={boardWidth}
@@ -412,7 +431,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
         customBoardStyle={BOARD_STYLE}
       />
     ),
-    [fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
+    [isSetup, fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
   );
 
   const renderPlayer = (player: PlayerInfo) => (
@@ -430,11 +449,12 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     <div className={hidden ? 'hidden' : 'w-full'}>
       {/* Same layout as the analysis screen: board centered, sidebar on the right from xl */}
       <div className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_minmax(18rem,1fr)] gap-4 xl:gap-6 justify-items-center items-start">
-        <div className="flex flex-col gap-2 xl:col-start-2 min-[728px]:pr-12">
+        {/* scroll-mt: clear of the sticky header when scrolled to */}
+        <div ref={boardRef} className="flex flex-col gap-2 xl:col-start-2 min-[728px]:pr-12 scroll-mt-20">
           {renderPlayer(topPlayer)}
           <div className="flex items-stretch" style={{ gap: boardLayout.gap }}>
             {/* The bar's column stays when hints are off, so the board doesn't move */}
-            <div className={showHints ? '' : 'invisible'} aria-hidden={!showHints}>
+            <div className={hintsOn ? '' : 'invisible'} aria-hidden={!hintsOn}>
               <EvaluationBar
                 score={displayedScore?.score ?? null}
                 width={boardLayout.barWidth}
@@ -473,130 +493,154 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
           className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
           style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
-          {/* Settings of the next game */}
-          <section className="bg-gray-800 rounded-lg p-3 flex flex-col gap-2">
-            <h2 className="text-sm text-gray-400">{t('play.settings')}</h2>
-            <div className="flex gap-1 p-1 bg-gray-900 rounded-md" role="tablist">
-              {(['bot', 'self'] as const).map((m) => (
-                <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={segmented(mode === m)}>
-                  {t(m === 'bot' ? 'play.vsBot' : 'play.vsSelf')}
-                </button>
-              ))}
-            </div>
-            {mode === 'bot' && (
-              <>
-                <span className="text-xs text-gray-400">{t('play.strength')}</span>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-gray-900 rounded-md" role="group" aria-label={t('play.strength')}>
-                  {BOT_LEVELS.map((l, i) => (
-                    <button
-                      key={l.elo}
-                      aria-pressed={level === i}
-                      onClick={() => setLevel(i)}
-                      title={l.approximate ? t('play.approximateElo') : undefined}
-                      className={`${segmented(level === i)} tabular-nums`}
-                    >
-                      {botLabel(l)}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-xs text-gray-400">{t('play.color')}</span>
-                <div className="flex gap-1 p-1 bg-gray-900 rounded-md" role="group" aria-label={t('play.color')}>
-                  {(['w', 'random', 'b'] as const).map((c) => (
-                    <button key={c} aria-pressed={colorChoice === c} onClick={() => setColorChoice(c)} className={segmented(colorChoice === c)}>
-                      {t(c === 'w' ? 'player.white' : c === 'b' ? 'player.black' : 'play.random')}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            <span className="text-xs text-gray-400">{t('play.timeControl')}</span>
-            <div className="grid grid-cols-4 gap-1 p-1 bg-gray-900 rounded-md" role="group" aria-label={t('play.timeControl')}>
-              {TIME_CONTROLS.map((tc, i) => (
-                <button
-                  key={i}
-                  aria-pressed={timeControlIndex === i}
-                  onClick={() => setTimeControlIndex(i)}
-                  title={tc ? undefined : t('play.unlimited')}
-                  className={`${segmented(timeControlIndex === i)} tabular-nums`}
-                >
-                  {timeControlLabel(tc)}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={startNewGame}
-              className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors"
-            >
-              {t('play.newGame')}
-            </button>
-          </section>
-
-          {/* Current game: status and actions */}
-          <section className="bg-gray-800 rounded-lg p-3 flex flex-col gap-2">
-            <p className={`text-sm font-semibold ${result ? 'text-glow' : 'text-white'}`} aria-live="polite">
-              {status}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
+          {/* Settings of the next game: alone until Start, then gone until "New game" */}
+          {isSetup && (
+            <section className="bg-gray-800 rounded-lg p-3 flex flex-col gap-2">
+              <h2 className="text-sm text-gray-400">{t('play.settings')}</h2>
+              {/* Against yourself and two players side by side, the bot across under them */}
+              <div className="grid grid-cols-2 gap-1 p-1 bg-gray-900 rounded-md" role="tablist">
+                {(['self', 'local', 'bot'] as const).map((m) => (
+                  <button
+                    key={m}
+                    role="tab"
+                    aria-selected={mode === m}
+                    onClick={() => setMode(m)}
+                    className={`${segmented(mode === m)} ${m === 'bot' ? 'col-span-2' : ''}`}
+                  >
+                    {t(MODE_LABELS[m])}
+                  </button>
+                ))}
+              </div>
+              {mode === 'bot' && (
+                <>
+                  <span className="text-xs text-gray-400">{t('play.strength')}</span>
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-gray-900 rounded-md" role="group" aria-label={t('play.strength')}>
+                    {BOT_LEVELS.map((l, i) => (
+                      <button
+                        key={l.elo}
+                        aria-pressed={level === i}
+                        onClick={() => setLevel(i)}
+                        title={l.approximate ? t('play.approximateElo') : undefined}
+                        className={`${segmented(level === i)} tabular-nums`}
+                      >
+                        {botLabel(l)}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs text-gray-400">{t('play.color')}</span>
+                  <div className="flex gap-1 p-1 bg-gray-900 rounded-md" role="group" aria-label={t('play.color')}>
+                    {(['w', 'random', 'b'] as const).map((c) => (
+                      <button key={c} aria-pressed={colorChoice === c} onClick={() => setColorChoice(c)} className={segmented(colorChoice === c)}>
+                        {t(c === 'w' ? 'player.white' : c === 'b' ? 'player.black' : 'play.random')}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <span className="text-xs text-gray-400">{t('play.timeControl')}</span>
+              <div className="grid grid-cols-4 gap-1 p-1 bg-gray-900 rounded-md" role="group" aria-label={t('play.timeControl')}>
+                {TIME_CONTROLS.map((tc, i) => (
+                  <button
+                    key={i}
+                    aria-pressed={timeControlIndex === i}
+                    onClick={() => setTimeControlIndex(i)}
+                    title={tc ? undefined : t('play.unlimited')}
+                    className={`${segmented(timeControlIndex === i)} tabular-nums`}
+                  >
+                    {timeControlLabel(tc)}
+                  </button>
+                ))}
+              </div>
               <button
-                onClick={undo}
-                disabled={!canUndo}
-                className="flex items-center justify-center gap-1.5 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:hover:bg-gray-700 text-white rounded-md transition-colors"
+                onClick={startNewGame}
+                className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors"
               >
-                <RotateCcw className="w-4 h-4" />
-                {t('play.undo')}
+                {t('play.newGame')}
               </button>
-              <button
-                onClick={resign}
-                disabled={!!result || game.moves.length === 0}
-                className="flex items-center justify-center gap-1.5 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:hover:bg-gray-700 text-white rounded-md transition-colors"
-              >
-                <Flag className="w-4 h-4" />
-                {t('play.resign')}
-              </button>
-            </div>
-            <button
-              onClick={analyze}
-              disabled={game.moves.length === 0}
-              className={`flex items-center justify-center gap-1.5 py-2 text-sm rounded-md font-medium transition-colors disabled:opacity-40 ${
-                result ? 'bg-steel-blue hover:bg-steel-blue-dark text-white' : 'bg-gray-700 hover:bg-gray-600 text-white'
-              }`}
-            >
-              <Search className="w-4 h-4" />
-              {t('play.analyze')}
-            </button>
-          </section>
-
-          <MoveNavigator
-            moves={game.moves}
-            currentMoveIndex={viewIndex}
-            onMoveChange={setViewIndex}
-            emptyText={t('nav.emptyFreePlay')}
-            keyboard={!hidden}
-          />
-
-          {/* Hints switch; the engine only runs while it is on */}
-          <SmallSwitch label={t('play.showHints')} isOn={showHints} onChange={setShowHints} />
-          {showHints && (
-            <PrincipalVariations
-              analysis={hints.analysis}
-              fen={fen}
-              gameOver={shownResult && t(shownResult.message as TranslationKey)}
-              showArrow={showArrow}
-              onShowArrowChange={setShowArrow}
-              engineId={engine.id}
-              onEngineChange={setEngineId}
-              isEngineLoading={hints.isLoading}
-            />
+            </section>
           )}
 
-          <button
-            onClick={() => setIsFlipped((flipped) => !flipped)}
-            aria-pressed={isFlipped}
-            className="w-full flex items-center justify-center gap-2 px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
-          >
-            <ArrowUpDown className="w-4 h-4" />
-            {t('game.flipBoard')}
-          </button>
+          {!isSetup && (
+            <>
+              {/* Current game: status and actions */}
+              <section className="bg-gray-800 rounded-lg p-3 flex flex-col gap-2">
+                <p className={`text-sm font-semibold ${result ? 'text-glow' : 'text-white'}`} aria-live="polite">
+                  {status}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={undo}
+                    disabled={!canUndo}
+                    className="flex items-center justify-center gap-1.5 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:hover:bg-gray-700 text-white rounded-md transition-colors"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    {t('play.undo')}
+                  </button>
+                  <button
+                    onClick={resign}
+                    disabled={!!result || game.moves.length === 0}
+                    className="flex items-center justify-center gap-1.5 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:hover:bg-gray-700 text-white rounded-md transition-colors"
+                  >
+                    <Flag className="w-4 h-4" />
+                    {t('play.resign')}
+                  </button>
+                </div>
+                <button
+                  onClick={analyze}
+                  disabled={game.moves.length === 0}
+                  className={`flex items-center justify-center gap-1.5 py-2 text-sm rounded-md font-medium transition-colors disabled:opacity-40 ${
+                    result ? 'bg-steel-blue hover:bg-steel-blue-dark text-white' : 'bg-gray-700 hover:bg-gray-600 text-white'
+                  }`}
+                >
+                  <Search className="w-4 h-4" />
+                  {t('play.analyze')}
+                </button>
+                {/* Back to the settings of the next game; the board waits there */}
+                <button
+                  onClick={() => {
+                    bot.stop();
+                    setIsSetup(true);
+                  }}
+                  className="flex items-center justify-center gap-1.5 py-2 text-sm bg-gray-700 hover:bg-gray-600 text-white rounded-md font-medium transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  {t('play.settings')}
+                </button>
+              </section>
+
+              <MoveNavigator
+                moves={game.moves}
+                currentMoveIndex={viewIndex}
+                onMoveChange={setViewIndex}
+                emptyText={t('nav.emptyFreePlay')}
+                keyboard={!hidden}
+              />
+
+              {/* As on the analysis screen; its header switch turns the hints on (the engine runs only then) */}
+              <PrincipalVariations
+                analysis={hints.analysis}
+                fen={fen}
+                gameOver={shownResult && t(shownResult.message as TranslationKey)}
+                showArrow={showHints}
+                onShowArrowChange={setShowHints}
+                switchLabel={t('play.showHints')}
+                off={!showHints}
+                arrowOptions={arrowOptions}
+                engineId={engine.id}
+                onEngineChange={setEngineId}
+                isEngineLoading={hints.isLoading}
+              />
+
+              <button
+                onClick={() => setIsFlipped((flipped) => !flipped)}
+                aria-pressed={isFlipped}
+                className="w-full flex items-center justify-center gap-2 px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
+              >
+                <ArrowUpDown className="w-4 h-4" />
+                {t('game.flipBoard')}
+              </button>
+            </>
+          )}
         </aside>
       </div>
     </div>

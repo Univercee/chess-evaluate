@@ -683,6 +683,11 @@ test.describe('analysis board', () => {
 test.describe('play', () => {
   test('the bot answers a move', async ({ page }) => {
     await page.goto('/play');
+    // The sidebar first holds only the next game's settings; Start opens the game and hides them
+    await expect(page.getByRole('button', { name: 'Resign' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Resign' })).toBeVisible();
     // The analysis screen's board stays in the page (hidden): use the visible one
     const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
     // A real mouse drag in steps: the board uses HTML5 drag and drop, which needs the moves between
@@ -703,6 +708,50 @@ test.describe('play', () => {
     await expect(page.locator('[data-square$="5"]:visible [data-piece^="b"], [data-square$="6"]:visible [data-piece^="b"]')).toHaveCount(1, {
       timeout: 20_000,
     });
+    // New game: back to the settings alone
+    await page.getByRole('button', { name: 'New game', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resign' })).toHaveCount(0);
+  });
+
+  test('the best lines panel turns the hints on, as on the analysis screen', async ({ page }) => {
+    await page.goto('/play');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    const arrows = page.locator('[data-arrows]:visible line');
+    // Off by default: no engine, no arrows, the arrow options wait
+    const hints = page.getByRole('switch', { name: 'Show evaluation and best lines' });
+    await expect(hints).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByRole('switch', { name: 'Show extra lines' })).toBeDisabled();
+    await expect(arrows).toHaveCount(0);
+    await hints.click();
+    await expect(arrows).toHaveCount(3, { timeout: 20_000 });
+    await expect(page.locator('[data-arrows]:visible text')).toHaveCount(3);
+    await page.getByRole('switch', { name: 'Show extra lines' }).click();
+    await expect(arrows).toHaveCount(1);
+    // Choosing the next game: the board waits, without hints; they come back with the game
+    await page.getByRole('button', { name: 'New game', exact: true }).click();
+    await expect(arrows).toHaveCount(0);
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(arrows).toHaveCount(1, { timeout: 20_000 });
+  });
+
+  test('two players at one board: the board turns to the side to move', async ({ page }) => {
+    await page.goto('/play');
+    await page.getByRole('tab', { name: 'Two players' }).click();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    // Black's side at the bottom: e8 below e1
+    const blackAtBottom = async () => (await square('e8').boundingBox())!.y > (await square('e1').boundingBox())!.y;
+    expect(await blackAtBottom()).toBe(false);
+    await square('e2').click();
+    await square('e4').click();
+    await expect.poll(blackAtBottom).toBe(true);
+    await square('e7').click();
+    await square('e5').click();
+    await expect.poll(blackAtBottom).toBe(false);
+    // Flip board inverts it
+    await page.getByRole('button', { name: 'Flip board' }).click();
+    await expect.poll(blackAtBottom).toBe(true);
   });
 
   test('"Analyze game" opens the game on the analysis screen and starts its review', async ({ page }) => {
@@ -732,6 +781,8 @@ test.describe('play', () => {
 test.describe('desktop', () => {
   test('a clicked or dragged piece marks its target squares', async ({ page }) => {
     await page.goto('/play');
+    // The sidebar first holds only the next game's settings; Start opens the board
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
     const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
     const marked = (name: string) => page.locator(`[data-square="${name}"]:visible [style*="radial-gradient"]`);
     await expect(square('g1').locator('[data-piece="wN"]')).toBeVisible();
@@ -829,6 +880,7 @@ test.describe('sound', () => {
   test('playing: one sound per move, the end after resigning, the start of a new game', async ({ page }) => {
     await page.goto('/play');
     await page.getByRole('tab', { name: 'Against the bot' }).click();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
     await page.waitForTimeout(2500);
     await taken(page);
     const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
@@ -846,6 +898,7 @@ test.describe('sound', () => {
     await page.waitForTimeout(300);
     expect(await taken(page)).not.toContain('loss');
     // A new game sounds its start
+    await page.getByRole('button', { name: 'New game', exact: true }).click();
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await page.waitForTimeout(300);
     expect(await taken(page)).toEqual(['start']);
@@ -923,8 +976,32 @@ test.describe('touch screens', () => {
   // A phone: touch events and a coarse pointer, where pieces also move in two taps
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
+  test('a finger drags a piece on the Play board right after Start', async ({ page }) => {
+    await page.goto('/play');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    await expect(square('e2').locator('[data-piece="wP"]')).toBeVisible();
+    const center = async (name: string) => {
+      const box = (await square(name).boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const from = await center('e2');
+    const to = await center('e4');
+    // A real finger through the browser's input (the board uses react-dnd's touch backend)
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    for (let i = 1; i <= 15; i++) {
+      const point = { x: from.x + ((to.x - from.x) * i) / 15, y: from.y + ((to.y - from.y) * i) / 15 };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(square('e4').locator('[data-piece="wP"]')).toBeVisible();
+  });
+
   test('two taps move a piece: select it (its targets marked), then tap the square', async ({ page }) => {
     await page.goto('/play');
+    // The sidebar first holds only the next game's settings; Start opens the board
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
     const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
     // react-chessboard puts a square's custom style on an element inside it
     const marked = (name: string) => page.locator(`[data-square="${name}"]:visible [style*="radial-gradient"]`);
@@ -977,6 +1054,8 @@ test.describe('touch screens', () => {
     };
 
     await page.goto('/play');
+    // The sidebar first holds only the next game's settings; Start opens the board
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(square('g1').locator('[data-piece="wN"]')).toBeVisible();
     await shakyTap('g1');
     await expect(marked('f3')).toHaveCount(1);
@@ -1005,6 +1084,8 @@ test.describe('touch screens', () => {
       await page.touchscreen.tap(box.x + box.width * fx, box.y + box.height * fy);
     };
     await page.goto('/play');
+    // The sidebar first holds only the next game's settings; Start opens the board
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(square('e2').locator('[data-piece="wP"]')).toBeVisible();
     // e5 just above e4, the pawn's target
     await square('e2').tap();
