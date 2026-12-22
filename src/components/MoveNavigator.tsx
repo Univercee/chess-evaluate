@@ -1,4 +1,4 @@
-import { memo, Ref, useEffect, useRef, useState } from 'react';
+import { memo, ReactNode, Ref, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Undo2, X } from 'lucide-react';
 import { t, useLanguage } from '../i18n';
 import { MoveClass } from '../review/classify';
@@ -21,6 +21,8 @@ interface MoveNavigatorProps {
   startFen?: string;
   /** The arrow keys, Home and End step through the moves: off while the screen is hidden */
   keyboard?: boolean;
+  /** Under the navigation buttons, shown with the list collapsed too (the analysis screen's review) */
+  footer?: ReactNode;
   className?: string;
 }
 
@@ -77,6 +79,7 @@ export const MoveNavigator = memo(function MoveNavigator({
   emptyText,
   startFen,
   keyboard = true,
+  footer,
   className = '',
 }: MoveNavigatorProps) {
   // Memoized, so it follows the language itself
@@ -86,7 +89,7 @@ export const MoveNavigator = memo(function MoveNavigator({
   const listRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
   // Collapsing hides the move list; the navigation buttons stay (the only way to step on touch screens)
-  // Collapsed on every page load, so the review panel below is in view right away
+  // Collapsed on every page load, so the review under the buttons is in view right away
   const [isCollapsed, setIsCollapsed] = useState(true);
 
   const hasVariation = variation.length > 0;
@@ -245,7 +248,7 @@ export const MoveNavigator = memo(function MoveNavigator({
         </h2>
         <span className="shrink-0 font-mono">
           {hasVariation && <span className="text-glow font-sans mr-2">{t('nav.variation')}</span>}
-          {currentMoveIndex === 0 ? t('nav.start') : `${currentMoveIndex} / ${moves.length}`}
+          {`${currentMoveIndex} / ${moves.length}`}
         </span>
       </div>
 
@@ -288,6 +291,7 @@ export const MoveNavigator = memo(function MoveNavigator({
           {t('nav.backToGame')}
         </button>
       )}
+      {footer}
     </div>
   );
 });

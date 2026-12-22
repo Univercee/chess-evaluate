@@ -424,8 +424,16 @@ test.describe('analysis', () => {
     await page.goto('/analysis');
     await paste(page, 'PGN', LEGAL_MATE_PGN);
 
-    // The move list starts collapsed, so the review button is in view; its buttons still work
+    // The board asks whether to review the game; going on without leaves the start in the sidebar
+    await expect(page.getByRole('button', { name: 'Close the review' })).toBeVisible();
+    // The one under the move navigation waits, disabled
+    await expect(page.getByRole('button', { name: 'Start game review', disabled: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue without review' }).click();
+    await expect(page.getByRole('button', { name: 'Close the review' })).toHaveCount(0);
+    // The move list starts collapsed; its buttons, the graph (empty until reviewed) and the review
+    // button under them are still there
     await expect(page.getByRole('button', { name: 'Moves' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('img', { name: 'Evaluation graph' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start game review' })).toBeInViewport();
     await page.getByRole('button', { name: 'Last move' }).click();
 
@@ -450,24 +458,36 @@ test.describe('analysis', () => {
     // Exact matches: the SEO text below the board mentions accuracy and game rating too
     const accuracy = page.getByText('Accuracy', { exact: true });
     await expect(accuracy).toHaveCount(0);
-    await page.getByRole('button', { name: 'Start game review' }).click();
+    // Started from the board, which shows its progress and then its results
+    await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
     // Running: it can be stopped
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
     // Accuracy shows once every move has been evaluated, and the run is over
     await expect(accuracy).toBeVisible({ timeout: 150_000 });
     await expect(page.getByText('Game rating', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
-    // The graph is in the review panel: a click on its right edge goes to the last move
+    // The results leave the board, and the sidebar shows them again
+    await expect(page.getByRole('button', { name: 'Show review results' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Go to the board' }).click();
+    await expect(accuracy).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show review results' }).click();
+    await expect(accuracy).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(accuracy).toHaveCount(0);
+    // The graph is under the move navigation: a click on its right edge goes to the last move
     const graph = page.getByRole('img', { name: 'Evaluation graph' });
     const box = (await graph.boundingBox())!;
     await graph.click({ position: { x: box.width - 2, y: 30 } });
     await expect(page.getByText('13 / 13', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Game review' }).click();
-    await expect(graph).toHaveCount(0);
-    await page.getByRole('button', { name: 'Game review' }).click();
     // The first moves are opening theory, marked in the list too (1.e4 to 3.Bc4)
     await page.getByRole('button', { name: 'Moves', exact: true }).click();
     await expect(page.getByRole('button', { name: /Book$/ })).toHaveCount(5);
+
+    // Reviewed before: the same game opens on its results, without the choice
+    await page.reload();
+    await paste(page, 'PGN', LEGAL_MATE_PGN);
+    await expect(accuracy).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start game review' })).toHaveCount(0);
   });
 
   test('a pasted FEN opens from the side to move', async ({ page }) => {
@@ -484,7 +504,7 @@ test.describe('move effects', () => {
     test.setTimeout(240_000);
     await page.goto('/analysis');
     await paste(page, 'PGN', OPERA_PGN);
-    await page.getByRole('button', { name: 'Start game review' }).click();
+    await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
     await expect(page.getByText('Accuracy', { exact: true })).toBeVisible({ timeout: 200_000 });
     // 10.Nxb5 is a knight's brilliant move: the impact (in place of the earthshake)
     const quaking = page.locator('[data-fx="impact"]');
@@ -590,6 +610,8 @@ test.describe('analysis board', () => {
     await page.getByRole('tab', { name: 'PGN' }).click();
     await page.getByLabel('Paste a PGN').fill('1. e4 e5 2. Nf3 Nc6');
     await page.getByRole('button', { name: 'Load', exact: true }).click();
+    // The board first asks whether to review the game
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
     const drag = async (from: string, to: string) => {
       await square(from).scrollIntoViewIfNeeded();
