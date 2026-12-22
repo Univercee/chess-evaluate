@@ -6,7 +6,8 @@ import { Chess, Color } from 'chess.js';
  * PlayScreen keeps a PlayGame in state and updates it with these functions.
  */
 
-export type Mode = 'bot' | 'self';
+/** Against the bot, against yourself, or two players taking turns at one board (the board turns to the side to move) */
+export type Mode = 'bot' | 'self' | 'local';
 export type ColorChoice = Color | 'random';
 
 /** Minutes + increment, in seconds */

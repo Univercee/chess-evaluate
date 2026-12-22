@@ -21,7 +21,9 @@ import { useLocation, useNavigate } from 'react-router';
 import { PlayerBar, PlayerInfo } from './components/PlayerBar';
 import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
-import { GameReviewPanel } from './components/GameReviewPanel';
+import { useEngineArrows } from './hooks/useEngineArrows';
+import { MoveReview } from './components/MoveReview';
+import { ReviewOverlay } from './components/ReviewOverlay';
 import { ERROR_CLASSES, MOVE_CLASS_META } from './components/MoveClassBadge';
 import { moveActions, moveFxContext } from './fx/context';
 import { useSoundSettings } from './sound/prefs';
@@ -29,7 +31,6 @@ import { useMoveSound } from './sound/useMoveSound';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
-import { useAutoFlip } from './boardPrefs';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
 import { useGameOpenings } from './openings/useGameOpenings';
@@ -60,8 +61,6 @@ const BOARD_STYLE = {
 export interface OpenGameState {
   importGame: ImportedGameData;
   searchedPlayer: string;
-  /** Shown in the collapsed importer panel */
-  summary: string;
   /** Side to show at the bottom when `searchedPlayer` doesn't identify one (games played here) */
   perspective?: 'w' | 'b';
   /** Start the game review at once ("Analyze game" after playing) */
@@ -97,7 +96,10 @@ function App({ hidden = false }: AppProps) {
   // Classification of every imported game move, by a separate engine worker
   // The review is started by the user (or shown right away if this game was reviewed before)
   const [isReviewRequested, setIsReviewRequested] = useState(false);
-  // Increments on every game load, to reset per-game UI (e.g. the review panel's collapse state)
+  // The review over the board: opens on every import of a game with moves (to start the review or
+  // skip it, or with its results), closed to step through the game
+  const [isReviewOverlayOpen, setIsReviewOverlayOpen] = useState(false);
+  // Increments on every game load, to reset per-game UI (e.g. the move effects' showing)
   const [gameLoadId, setGameLoadId] = useState(0);
   // Engine for live analysis and review (user's choice, remembered per browser)
   const [engineId, setEngineId] = usePersistentState('engine', DEFAULT_ENGINE_ID);
@@ -144,6 +146,7 @@ function App({ hidden = false }: AppProps) {
     setImportedClocks(null);
     setCurrentMoveIndex(0);
     setVariation(NO_MOVES);
+    setIsReviewOverlayOpen(false);
   };
 
   // Handle imported game load
@@ -159,6 +162,8 @@ function App({ hidden = false }: AppProps) {
     setCurrentMoveIndex(0);
     setVariation(NO_MOVES);
     setIsReviewRequested(hasCachedReview(moves, engine.url, startFen));
+    // A FEN import has no moves to review
+    setIsReviewOverlayOpen(moves.length > 0);
     setGameLoadId((id) => id + 1);
   };
 
@@ -166,14 +171,14 @@ function App({ hidden = false }: AppProps) {
   // drop the state so going back and forth doesn't load it again
   const location = useLocation();
   const navigate = useNavigate();
-  const [externalImport, setExternalImport] = useState<{ game: ImportedGameData; summary: string } | null>(null);
+  const [externalImport, setExternalImport] = useState<{ game: ImportedGameData } | null>(null);
   useEffect(() => {
     const state = location.state as OpenGameState | null;
     if (!state?.importGame) return;
     try {
       const prepared = prepareImportedGame(state.importGame, state.searchedPlayer);
       handleGameLoad({ ...prepared, perspective: prepared.perspective ?? state.perspective ?? null });
-      setExternalImport({ game: state.importGame, summary: state.summary });
+      setExternalImport({ game: state.importGame });
       // A cached review shows anyway; otherwise it starts as if Start had been pressed
       if (state.startReview && prepared.moves.length > 0) {
         if (!hasCachedReview(prepared.moves, engine.url, prepared.startFen)) goal('review_start', { from: 'play' });
@@ -185,11 +190,14 @@ function App({ hidden = false }: AppProps) {
     navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
   }, [location.state]);
 
-  // Handle move navigation in imported game (leaves any variation)
+  // Handle move navigation in imported game (leaves any variation and the review over the board)
   const handleMoveChange = useCallback((index: number) => {
     setCurrentMoveIndex(index);
     setVariation(NO_MOVES);
+    setIsReviewOverlayOpen(false);
   }, []);
+  const openReviewOverlay = useCallback(() => setIsReviewOverlayOpen(true), []);
+  const closeReviewOverlay = useCallback(() => setIsReviewOverlayOpen(false), []);
 
   // Play a move on the imported game's board: it extends the variation from the current game move
   const makeVariationMove = (sourceSquare: string, targetSquare: string) => {
@@ -226,12 +234,12 @@ function App({ hidden = false }: AppProps) {
   const [showArrow, setShowArrow] = usePersistentState('showBestMoveArrow', true);
   // Board seen from Black; kept across games until flipped back
   const [isFlipped, setIsFlipped] = useState(false);
-  // Auto-flip: the side to move is at the bottom; the flip button still inverts that view
-  const autoFlip = useAutoFlip();
-  const boardFlipped = isFlipped !== (autoFlip && sideToMove === 'b');
+  // What everything drawn over the board follows (rows, eval bar, badges)
+  const boardFlipped = isFlipped;
   // Evaluation bar score: held until the new search settles, paired with its side to move
   const displayedScore = useDisplayedScore(analysis, fen);
-  const bestMove = showArrow && analysis.fen === fen ? analysis.lines[0]?.moves[0] ?? analysis.bestMove : null;
+  // The engine's arrows: one per best line, with its evaluation (src/hooks/useEngineArrows.ts)
+  const { arrows: engineArrows, arrowOptions } = useEngineArrows(analysis, fen, showArrow);
   // After a reviewed error, the move the engine preferred instead (from the position before it),
   // in the error's class color
   const reviewedClass = importedGame && variation.length === 0 && currentMoveIndex > 0 ? review.classes[currentMoveIndex - 1] : null;
@@ -242,9 +250,8 @@ function App({ hidden = false }: AppProps) {
     const list: BoardArrow[] = [];
     // From UCI notation (e.g., "e2e4")
     if (betterMove) list.push({ from: betterMove.slice(0, 2), to: betterMove.slice(2, 4), color: betterMoveColor });
-    if (bestMove) list.push({ from: bestMove.slice(0, 2), to: bestMove.slice(2, 4), color: '#22c55e' });
-    return list;
-  }, [bestMove, betterMove, betterMoveColor]);
+    return [...list, ...engineArrows];
+  }, [engineArrows, betterMove, betterMoveColor]);
 
   // The opening as each side played it; theory starts from the standard position
   const openings = useGameOpenings(importedGame && !importedStartFen ? importedMoves : null);
@@ -414,6 +421,18 @@ function App({ hidden = false }: AppProps) {
               hideAfterMs={KING_BADGES_SHOWN_MS}
             />
           )}
+          {isReviewOverlayOpen && hasGame && importedMoves.length > 0 && (
+            <ReviewOverlay
+              review={review}
+              ratings={ratings}
+              startFen={importedStartFen}
+              isRequested={isReviewRequested}
+              onRequestChange={setIsReviewRequested}
+              currentMoveIndex={currentMoveIndex}
+              onJump={handleMoveChange}
+              onClose={closeReviewOverlay}
+            />
+          )}
           {engineError && (
             <div className="absolute top-2 right-2 bg-red-800/90 text-white px-3 py-1 rounded-lg text-sm">
               ⚠️ {t('analysis.engineError')}
@@ -423,6 +442,29 @@ function App({ hidden = false }: AppProps) {
       </div>
       {renderPlayer(bottomPlayer)}
     </div>
+  );
+
+  // The review under the move navigation: the graph and the button that starts it or shows its
+  // results. Memoized, as the move list is: App renders on every engine update
+  const hasMoves = importedMoves.length > 0;
+  const moveReview = useMemo(
+    () =>
+      // A FEN import has no moves to review
+      hasMoves && (
+        <MoveReview
+          review={review}
+          moves={importedMoves}
+          startFen={importedStartFen}
+          isRequested={isReviewRequested}
+          onRequestChange={setIsReviewRequested}
+          isOverlayOpen={isReviewOverlayOpen}
+          onOpenOverlay={openReviewOverlay}
+          flipped={isFlipped}
+          currentMoveIndex={currentMoveIndex}
+          onJump={handleMoveChange}
+        />
+      ),
+    [hasMoves, review, importedMoves, importedStartFen, isReviewRequested, isReviewOverlayOpen, openReviewOverlay, isFlipped, currentMoveIndex, handleMoveChange]
   );
 
   return (
@@ -436,7 +478,7 @@ function App({ hidden = false }: AppProps) {
           className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
           style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
-          <GameImporter onGameLoad={onGameLoad} external={externalImport} />
+          <GameImporter onGameLoad={onGameLoad} external={externalImport} hasGame={hasGame} />
           {!importedGame && <p className="px-1 text-sm text-gray-400">{t('analysis.importHint')}</p>}
           {importedGame && (
             <MoveNavigator
@@ -448,23 +490,7 @@ function App({ hidden = false }: AppProps) {
               onVariationChange={setVariation}
               moveClasses={review.classes}
               keyboard={!hidden}
-            />
-          )}
-          {/* A FEN import has no moves to review */}
-          {importedGame && importedMoves.length > 0 && (
-            <GameReviewPanel
-              // New game → fresh panel (expanded again)
-              key={gameLoadId}
-              review={review}
-              ratings={ratings}
-              moves={importedMoves}
-              startFen={importedStartFen}
-              isRequested={isReviewRequested}
-              onRequestChange={setIsReviewRequested}
-              // The player's side, not auto-flip: the graph shouldn't turn over on every move
-              flipped={isFlipped}
-              currentMoveIndex={currentMoveIndex}
-              onJump={handleMoveChange}
+              footer={moveReview}
             />
           )}
           {importedGame && (
@@ -474,12 +500,13 @@ function App({ hidden = false }: AppProps) {
               gameOver={gameResult && t(gameResult.message)}
               showArrow={showArrow}
               onShowArrowChange={setShowArrow}
+              arrowOptions={arrowOptions}
               engineId={engine.id}
               onEngineChange={setEngineId}
               isEngineLoading={isEngineLoading}
             />
           )}
-          {/* Auto-flip, move animations and sound are in the settings menu (header) */}
+          {/* Move animations and sound are in the settings menu (header) */}
           {importedGame && (
             <button
               onClick={() => setIsFlipped((flipped) => !flipped)}

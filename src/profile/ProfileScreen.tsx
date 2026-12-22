@@ -284,11 +284,9 @@ function ProfileResults({ data, platform, months, timeClass, onTimeClassChange }
   const stats = useMemo(() => computeStats(games, months, timeClass), [games, months, timeClass]);
 
   const openGame = (g: PlayerGame) => {
-    const date = g.game.endTime ? new Date(g.game.endTime).toLocaleDateString(getLocale()) : '';
     const state: OpenGameState = {
       importGame: g.game,
       searchedPlayer: data.username,
-      summary: [data.username, date].filter(Boolean).join(' · '),
     };
     navigate(withLang('/analysis'), { state });
   };
