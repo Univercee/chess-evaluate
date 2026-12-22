@@ -222,7 +222,6 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
         black: { name: t('player.black') },
       },
       searchedPlayer: '',
-      summary: openingName(name, language),
       perspective: isFlipped ? 'b' : 'w',
     };
     navigate(withLang('/analysis'), { state });

@@ -449,6 +449,23 @@ test.describe('analysis', () => {
 
     await page.getByRole('button', { name: 'First move' }).click();
     await expect(page.locator('[data-square="e2"]:visible [data-piece="wP"]')).toBeVisible();
+
+    // The importer is collapsed to a button that opens it for another game
+    await expect(page.getByRole('tab', { name: 'PGN' })).toBeHidden();
+    await page.getByRole('button', { name: 'Another game' }).click();
+    await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Another game' })).toHaveCount(0);
+
+    // Closing the game opens the importer again, with nothing of the game kept
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByRole('button', { name: 'Close game' }).click();
+    await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
+    await page.getByRole('tab', { name: 'PGN' }).click();
+    await expect(page.getByLabel('Paste a PGN')).toHaveValue('');
+    // Collapsed without a game: the way to choose one
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByRole('button', { name: 'Choose a game' }).click();
+    await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
   });
 
   test('the game review runs to the end with Stockfish', async ({ page }) => {

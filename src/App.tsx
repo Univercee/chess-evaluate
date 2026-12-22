@@ -62,8 +62,6 @@ const BOARD_STYLE = {
 export interface OpenGameState {
   importGame: ImportedGameData;
   searchedPlayer: string;
-  /** Shown in the collapsed importer panel */
-  summary: string;
   /** Side to show at the bottom when `searchedPlayer` doesn't identify one (games played here) */
   perspective?: 'w' | 'b';
   /** Start the game review at once ("Analyze game" after playing) */
@@ -174,14 +172,14 @@ function App({ hidden = false }: AppProps) {
   // drop the state so going back and forth doesn't load it again
   const location = useLocation();
   const navigate = useNavigate();
-  const [externalImport, setExternalImport] = useState<{ game: ImportedGameData; summary: string } | null>(null);
+  const [externalImport, setExternalImport] = useState<{ game: ImportedGameData } | null>(null);
   useEffect(() => {
     const state = location.state as OpenGameState | null;
     if (!state?.importGame) return;
     try {
       const prepared = prepareImportedGame(state.importGame, state.searchedPlayer);
       handleGameLoad({ ...prepared, perspective: prepared.perspective ?? state.perspective ?? null });
-      setExternalImport({ game: state.importGame, summary: state.summary });
+      setExternalImport({ game: state.importGame });
       // A cached review shows anyway; otherwise it starts as if Start had been pressed
       if (state.startReview && prepared.moves.length > 0) {
         if (!hasCachedReview(prepared.moves, engine.url, prepared.startFen)) goal('review_start', { from: 'play' });
@@ -482,7 +480,7 @@ function App({ hidden = false }: AppProps) {
           className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
           style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
-          <GameImporter onGameLoad={onGameLoad} external={externalImport} />
+          <GameImporter onGameLoad={onGameLoad} external={externalImport} hasGame={hasGame} />
           {!importedGame && <p className="px-1 text-sm text-gray-400">{t('analysis.importHint')}</p>}
           {importedGame && (
             <MoveNavigator

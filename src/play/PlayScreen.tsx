@@ -369,7 +369,6 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
     const state: OpenGameState = {
       importGame,
       searchedPlayer: '',
-      summary: game.mode === 'bot' ? `${t('play.vsBot')} · ${botName}` : t('play.vsSelf'),
       perspective: game.mode === 'bot' ? game.playerColor : 'w',
       startReview: true,
     };
