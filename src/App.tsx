@@ -19,6 +19,7 @@ import { PreparedGame, prepareImportedGame } from './importers/prepareGame';
 import { ImportedGameData } from './importers/types';
 import { useLocation, useNavigate } from 'react-router';
 import { PlayerBar, PlayerInfo } from './components/PlayerBar';
+import { capturedPieces } from './capturedPieces';
 import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
 import { useEngineArrows } from './hooks/useEngineArrows';
@@ -129,12 +130,14 @@ function App({ hidden = false }: AppProps) {
   const gameLine = useMemo(() => buildLine(importedMoves, importedStartFen), [importedMoves, importedStartFen]);
   // Displayed position: the game up to currentMoveIndex, then the user's variation on top. `position`
   // has no move history: threefold repetition comes from the line
-  const { position, fen, gameResult, lastMove } = useMemo(() => {
+  const { position, fen, gameResult, lastMove, captured } = useMemo(() => {
     const line = variation.length > 0 ? continueLine(gameLine, currentMoveIndex, variation) : gameLine;
     const ply = currentMoveIndex + variation.length;
     const chess = new Chess(line.fens[ply]);
     const result: GameResult | null = getGameResult(chess, isThreefold(line, ply));
-    return { position: chess, fen: line.fens[ply], gameResult: result, lastMove: line.moves[ply - 1] };
+    // The pieces each side took up to the shown position, the variation's too
+    const captured = capturedPieces(line.moves.slice(0, ply));
+    return { position: chess, fen: line.fens[ply], gameResult: result, lastMove: line.moves[ply - 1], captured };
   }, [gameLine, currentMoveIndex, variation]);
 
   // Side to move in the displayed position (Stockfish scores are relative to it)
@@ -278,6 +281,7 @@ function App({ hidden = false }: AppProps) {
           openingLine={importedMoves.slice(0, openings[player.color]?.plies)}
           clock={clock === null ? null : formatClock(clock)}
           isActive={gameTurn === player.color && currentMoveIndex < importedMoves.length}
+          captured={captured[player.color]}
         />
       </div>
     );

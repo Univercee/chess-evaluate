@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Color } from 'chess.js';
+import { Color, PieceSymbol } from 'chess.js';
 import { Link } from 'react-router';
 import { getLanguage, t } from '../i18n';
 import { OpeningInfo, Platform } from '../importers/types';
 import { openingName } from '../openings/names';
 import type { OpenLineState } from '../openings/OpeningsScreen';
 import { withLang } from '../routing';
+import { pieceGroups } from '../capturedPieces';
+import { PieceIcon, pieceName } from './PieceIcon';
 
 export interface PlayerInfo {
   color: Color;
@@ -25,6 +27,28 @@ interface PlayerBarProps {
   clock?: string | null;
   /** The player is to move: the clock is highlighted */
   isActive?: boolean;
+  /** The opponent's pieces this player has taken, cheapest first (capturedPieces); none: no row for them */
+  captured?: PieceSymbol[];
+}
+
+/** Captured pieces' size; the same piece repeated overlaps by half */
+const CAPTURED_SIZE = 16;
+
+/** The pieces a player took, under their name: by value, the same pieces overlapping, groups apart */
+function CapturedPieces({ pieces, color }: { pieces: PieceSymbol[]; color: Color }) {
+  const label = pieces.length > 0 ? `${t('player.captured')}: ${pieces.map(pieceName).join(', ')}` : undefined;
+  return (
+    // Its height stays without captures, so the row doesn't grow with the first one
+    <div className="flex items-center gap-1 h-4" role={label ? 'img' : undefined} aria-label={label} title={label} data-captured={color === 'w' ? 'b' : 'w'}>
+      {pieceGroups(pieces).map(([piece, count]) => (
+        <span key={piece} className="flex">
+          {Array.from({ length: count }, (_, i) => (
+            <PieceIcon key={i} piece={piece} color={color} size={CAPTURED_SIZE} title="" style={i > 0 ? { marginLeft: -CAPTURED_SIZE / 2 } : undefined} />
+          ))}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 // Avatar URLs by username; null means the player has no avatar or the request failed
@@ -73,7 +97,7 @@ export function useChessComAvatar(username?: string) {
  * Player row shown above/below the board: avatar, name and rating, then the opening and the clock.
  * Without an avatar (no game, Lichess, computer, the Play screen) it shows the piece color instead.
  */
-export function PlayerBar({ player, opening, openingLine = [], clock, isActive = false }: PlayerBarProps) {
+export function PlayerBar({ player, opening, openingLine = [], clock, isActive = false, captured }: PlayerBarProps) {
   const avatar = useChessComAvatar(player.platform === 'chesscom' ? player.username : undefined);
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   const name = player.username ?? t(player.color === 'w' ? 'player.white' : 'player.black');
@@ -98,9 +122,12 @@ export function PlayerBar({ player, opening, openingLine = [], clock, isActive =
       {/* The opening is right of the name and rating; on phones, where the clock leaves no room for it,
           under them, the two lines as high as the avatar, so the row doesn't grow */}
       <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-2">
-        <div className={`flex items-center gap-2 min-w-0 ${opening?.name ? 'max-sm:text-sm max-sm:leading-[18px]' : ''}`}>
-          <span className="text-white font-semibold truncate">{name}</span>
-          {player.rating !== undefined && <span className={`text-gray-400 text-sm shrink-0 ${opening?.name ? 'max-sm:text-xs max-sm:leading-[18px]' : ''}`}>({player.rating})</span>}
+        <div className="flex flex-col min-w-0">
+          <div className={`flex items-center gap-2 min-w-0 ${opening?.name ? 'max-sm:text-sm max-sm:leading-[18px]' : ''}`}>
+            <span className="text-white font-semibold truncate">{name}</span>
+            {player.rating !== undefined && <span className={`text-gray-400 text-sm shrink-0 ${opening?.name ? 'max-sm:text-xs max-sm:leading-[18px]' : ''}`}>({player.rating})</span>}
+          </div>
+          {captured && <CapturedPieces pieces={captured} color={player.color === 'w' ? 'b' : 'w'} />}
         </div>
         {opening?.name && (
           <div

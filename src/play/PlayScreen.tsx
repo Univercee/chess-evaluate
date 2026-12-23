@@ -1,7 +1,7 @@
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown, Flag, Plus, RotateCcw, Search } from 'lucide-react';
-import { Chess, Color, Square } from 'chess.js';
+import { Chess, Color, PieceSymbol, Square } from 'chess.js';
 import { BoardArrows } from '../components/BoardArrows';
 import { buildLine, GameLine, isThreefold } from '../gameLine';
 import { useStableCallback } from '../hooks/useStableCallback';
@@ -15,6 +15,7 @@ import { formatClock } from '../importers/clocks';
 import { GameOutcome, outcomeFromResult } from '../outcome';
 import { MoveNavigator } from '../components/MoveNavigator';
 import { PlayerBar, PlayerInfo } from '../components/PlayerBar';
+import { capturedPieces } from '../capturedPieces';
 import { PrincipalVariations } from '../components/PrincipalVariations';
 import { DEFAULT_ENGINE_ID, getEngine } from '../engines';
 import { GameResult, getGameResult } from '../gameResult';
@@ -67,10 +68,12 @@ interface TickingPlayerBarProps {
   left: number | null;
   since: number | null;
   isActive: boolean;
+  /** The opponent's pieces this player has taken */
+  captured: PieceSymbol[];
 }
 
 /** A player's row with their clock. It ticks by itself: the screen used to re-render 10 times a second */
-function TickingPlayerBar({ player, left, since, isActive }: TickingPlayerBarProps) {
+function TickingPlayerBar({ player, left, since, isActive, captured }: TickingPlayerBarProps) {
   const text = left === null ? null : formatClock(timeLeft(left, since) / 1000);
   const [, setShown] = useState(text);
   useEffect(() => {
@@ -79,7 +82,7 @@ function TickingPlayerBar({ player, left, since, isActive }: TickingPlayerBarPro
     const timer = setInterval(() => setShown(formatClock(timeLeft(left, since) / 1000)), 100);
     return () => clearInterval(timer);
   }, [left, since]);
-  return <PlayerBar player={player} clock={text} isActive={isActive} />;
+  return <PlayerBar player={player} clock={text} isActive={isActive} captured={captured} />;
 }
 
 const botLabel = (level: BotLevel) => `${level.approximate ? '~' : ''}${level.elo}`;
@@ -139,6 +142,8 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const full = useMemo(() => new Chess(line.fens[line.fens.length - 1]), [line]);
   const fen = line.fens[shownPly];
   const position = useMemo(() => new Chess(fen), [fen]);
+  // The pieces each side took up to the shown position
+  const captured = useMemo(() => capturedPieces(line.moves.slice(0, shownPly)), [line, shownPly]);
   const isAtEnd = viewIndex === game.moves.length;
 
   const result: GameResult | null = useMemo(() => {
@@ -445,6 +450,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
         left={game.timeControl ? game.clocks[player.color] : null}
         since={runningSince(player.color)}
         isActive={!result && sideToMoveAfter(game.moves) === player.color}
+        captured={captured[player.color]}
       />
     </div>
   );

@@ -577,6 +577,20 @@ test.describe('analysis', () => {
     await expect(square('b8').locator('[data-piece="wN"]')).toBeVisible();
   });
 
+  test("the players' rows show the pieces each side took, up to the shown move", async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'PGN', '1. e4 d5 2. exd5 Qxd5 3. Nc3 *');
+    await page.getByRole('button', { name: 'Continue without review' }).click();
+    const taken = (color: string) => page.locator(`[data-captured="${color}"]:visible img`);
+    await expect(taken('w')).toHaveCount(0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    await expect(taken('w')).toHaveCount(1);
+    await expect(taken('b')).toHaveCount(1);
+    await expect(page.getByRole('img', { name: 'Captured: Pawn', exact: true })).toHaveCount(2);
+    await page.keyboard.press('ArrowLeft');
+    await expect(taken('b')).toHaveCount(0);
+  });
+
   test('a pasted FEN opens from the side to move', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'FEN', 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2');
