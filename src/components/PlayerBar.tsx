@@ -39,11 +39,11 @@ const CAPTURED_OVERLAP = 11;
 const CAPTURED_GROUP_PULL = 2;
 
 /** The pieces a player took, under their name: by value, the same pieces overlapping, groups apart */
-function CapturedPieces({ pieces, color }: { pieces: PieceSymbol[]; color: Color }) {
+function CapturedPieces({ pieces, color, className = '' }: { pieces: PieceSymbol[]; color: Color; className?: string }) {
   const label = pieces.length > 0 ? `${t('player.captured')}: ${pieces.map(pieceName).join(', ')}` : undefined;
   return (
     // Its height stays without captures, so the row doesn't grow with the first one
-    <div className="flex items-center h-[18px]" role={label ? 'img' : undefined} aria-label={label} title={label} data-captured={color === 'w' ? 'b' : 'w'}>
+    <div className={`flex items-center h-[18px] ${className}`} role={label ? 'img' : undefined} aria-label={label} title={label} data-captured={color === 'w' ? 'b' : 'w'}>
       {pieceGroups(pieces).map(([piece, count], group) => (
         <span key={piece} className="flex" style={group > 0 ? { marginLeft: -CAPTURED_GROUP_PULL } : undefined}>
           {Array.from({ length: count }, (_, i) => (
@@ -124,30 +124,34 @@ export function PlayerBar({ player, opening, openingLine = [], clock, isActive =
           }`}
         />
       )}
-      {/* The name, the rating and the opening on one line, the pieces taken under them. On phones, where
-          the clock leaves no room, the opening goes under the name (the line wraps) */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <div className={`flex items-center gap-x-2 min-w-0 max-sm:flex-wrap ${opening?.name ? 'max-sm:text-sm max-sm:leading-[18px]' : ''}`}>
-          <span className="text-white font-semibold truncate max-sm:max-w-[calc(100%-4rem)]">{name}</span>
-          {player.rating !== undefined && <span className={`text-gray-400 text-sm shrink-0 ${opening?.name ? 'max-sm:text-xs max-sm:leading-[18px]' : ''}`}>({player.rating})</span>}
-          {opening?.name && (
-            <div
-              data-opening={player.color}
-              title={`${t('profile.opening')}: ${openingName(opening.name, getLanguage())}${opening.eco ? ` (${opening.eco})` : ''}`}
-              className="min-w-0 flex-1 max-sm:basis-full text-xs leading-[14px] sm:leading-4 text-gray-400"
+      {/* Two lines of the same height whatever they hold, so the board never moves: the name, the rating
+          and the opening, then the pieces taken. On phones, where the clock leaves no room beside the
+          name, the opening follows the pieces on the second line (`order`; the line breaks at `basis-full`) */}
+      <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2">
+        <span className={`order-1 min-w-0 max-w-[calc(100%-4rem)] truncate text-white font-semibold max-sm:leading-[18px] ${opening?.name ? 'max-sm:text-sm' : ''}`}>{name}</span>
+        {player.rating !== undefined && <span className={`order-2 text-gray-400 text-sm shrink-0 max-sm:leading-[18px] ${opening?.name ? 'max-sm:text-xs' : ''}`}>({player.rating})</span>}
+        {opening?.name && (
+          <div
+            data-opening={player.color}
+            title={`${t('profile.opening')}: ${openingName(opening.name, getLanguage())}${opening.eco ? ` (${opening.eco})` : ''}`}
+            className={`order-3 min-w-0 flex-1 text-xs leading-[14px] sm:leading-4 text-gray-400 ${captured ? 'max-sm:order-6' : 'max-sm:basis-full'}`}
+          >
+            {/* As wide as the name, and taller than its text for a finger */}
+            <Link
+              to={withLang('/openings')}
+              state={{ openLine: openingLine } satisfies OpenLineState}
+              className="block w-fit max-w-full py-1.5 -my-1.5 rounded underline decoration-gray-600 underline-offset-2 hover:text-glow hover:decoration-glow transition-colors"
             >
-              {/* As wide as the name, and taller than its text for a finger */}
-              <Link
-                to={withLang('/openings')}
-                state={{ openLine: openingLine } satisfies OpenLineState}
-                className="block w-fit max-w-full py-1.5 -my-1.5 rounded underline decoration-gray-600 underline-offset-2 hover:text-glow hover:decoration-glow transition-colors"
-              >
-                <span className="block truncate">{openingName(opening.name, getLanguage())}</span>
-              </Link>
-            </div>
-          )}
-        </div>
-        {captured && <CapturedPieces pieces={captured} color={player.color === 'w' ? 'b' : 'w'} />}
+              <span className="block truncate">{openingName(opening.name, getLanguage())}</span>
+            </Link>
+          </div>
+        )}
+        {captured && (
+          <>
+            <span className="order-4 basis-full h-0" aria-hidden />
+            <CapturedPieces pieces={captured} color={player.color === 'w' ? 'b' : 'w'} className="order-5 shrink-0" />
+          </>
+        )}
       </div>
       {clock && (
         <span
