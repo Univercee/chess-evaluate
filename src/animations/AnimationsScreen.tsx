@@ -74,7 +74,7 @@ export function AnimationsScreen() {
   const stop = useCallback(() => setPlaying(null), []);
   const { lead, rest } = splitLead(parseSeoText(getSeoTexts('animations', getLanguage())?.text ?? ''));
   const chip = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-sm transition-colors';
-  const chipOn = 'border-glow bg-gray-700 text-white';
+  const chipOn = 'border-glow bg-glow/15 text-white';
   const chipOff = 'border-gray-700 text-gray-300 hover:bg-gray-700';
   const control = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-600 text-white text-sm transition-colors';
 

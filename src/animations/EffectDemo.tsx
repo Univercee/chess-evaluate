@@ -139,7 +139,7 @@ export function EffectDemo({ moveClass, effect, without, example, active, onStar
   /** A choice toggle: equal width, its label centered and wrapping the same way on every card */
   const toggle = (pressed: boolean) =>
     `w-full inline-flex items-center justify-center gap-1.5 min-h-10 px-2 py-1.5 rounded-lg border text-sm leading-tight text-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-      pressed ? 'border-glow bg-gray-700 text-white' : 'border-gray-600 text-gray-200 enabled:hover:bg-gray-700'
+      pressed ? 'border-glow bg-glow/15 text-white' : 'border-gray-600 text-gray-200 enabled:hover:bg-gray-700'
     }`;
 
   const isBusy = isLoading || isShown;
