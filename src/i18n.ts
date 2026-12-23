@@ -574,7 +574,7 @@ const ru: Record<TranslationKey, string> = {
   'analysis.importHint': 'Импортируйте партию с Chess.com или Lichess, чтобы её разобрать.',
   'game.closeGame': 'Закрыть партию',
   'play.settings': 'Новая партия',
-  'play.vsBot': 'С ботом',
+  'play.vsBot': 'Против бота',
   'play.vsSelf': 'С собой',
   'play.vsFriend': 'Вдвоём',
   'play.strength': 'Сила бота (Elo)',
