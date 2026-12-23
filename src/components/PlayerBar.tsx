@@ -7,7 +7,7 @@ import { openingName } from '../openings/names';
 import type { OpenLineState } from '../openings/OpeningsScreen';
 import { withLang } from '../routing';
 import { pieceGroups } from '../capturedPieces';
-import { PieceIcon, pieceName } from './PieceIcon';
+import { PieceSilhouette, pieceName } from './PieceIcon';
 
 export interface PlayerInfo {
   color: Color;
@@ -43,7 +43,8 @@ function CapturedPieces({ pieces, color }: { pieces: PieceSymbol[]; color: Color
       {pieceGroups(pieces).map(([piece, count]) => (
         <span key={piece} className="flex">
           {Array.from({ length: count }, (_, i) => (
-            <PieceIcon key={i} piece={piece} color={color} size={CAPTURED_SIZE} title="" style={i > 0 ? { marginLeft: -CAPTURED_SIZE / 2 } : undefined} />
+            // A king is never taken
+            <PieceSilhouette key={i} piece={piece as Exclude<PieceSymbol, 'k'>} color={color} size={CAPTURED_SIZE} style={i > 0 ? { marginLeft: -CAPTURED_SIZE / 2 } : undefined} />
           ))}
         </span>
       ))}
@@ -119,32 +120,30 @@ export function PlayerBar({ player, opening, openingLine = [], clock, isActive =
           }`}
         />
       )}
-      {/* The opening is right of the name and rating; on phones, where the clock leaves no room for it,
-          under them, the two lines as high as the avatar, so the row doesn't grow */}
-      <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-2">
-        <div className="flex flex-col min-w-0">
-          <div className={`flex items-center gap-2 min-w-0 ${opening?.name ? 'max-sm:text-sm max-sm:leading-[18px]' : ''}`}>
-            <span className="text-white font-semibold truncate">{name}</span>
-            {player.rating !== undefined && <span className={`text-gray-400 text-sm shrink-0 ${opening?.name ? 'max-sm:text-xs max-sm:leading-[18px]' : ''}`}>({player.rating})</span>}
-          </div>
-          {captured && <CapturedPieces pieces={captured} color={player.color === 'w' ? 'b' : 'w'} />}
-        </div>
-        {opening?.name && (
-          <div
-            data-opening={player.color}
-            title={`${t('profile.opening')}: ${openingName(opening.name, getLanguage())}${opening.eco ? ` (${opening.eco})` : ''}`}
-            className="min-w-0 sm:flex-1 sm:basis-24 text-xs leading-[14px] sm:leading-4 text-gray-400"
-          >
-            {/* As wide as the name, and taller than its text for a finger */}
-            <Link
-              to={withLang('/openings')}
-              state={{ openLine: openingLine } satisfies OpenLineState}
-              className="block w-fit max-w-full py-1.5 -my-1.5 rounded underline decoration-gray-600 underline-offset-2 hover:text-glow hover:decoration-glow transition-colors"
+      {/* The name, the rating and the opening on one line, the pieces taken under them. On phones, where
+          the clock leaves no room, the opening goes under the name (the line wraps) */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <div className={`flex items-center gap-x-2 min-w-0 max-sm:flex-wrap ${opening?.name ? 'max-sm:text-sm max-sm:leading-[18px]' : ''}`}>
+          <span className="text-white font-semibold truncate max-sm:max-w-[calc(100%-4rem)]">{name}</span>
+          {player.rating !== undefined && <span className={`text-gray-400 text-sm shrink-0 ${opening?.name ? 'max-sm:text-xs max-sm:leading-[18px]' : ''}`}>({player.rating})</span>}
+          {opening?.name && (
+            <div
+              data-opening={player.color}
+              title={`${t('profile.opening')}: ${openingName(opening.name, getLanguage())}${opening.eco ? ` (${opening.eco})` : ''}`}
+              className="min-w-0 flex-1 max-sm:basis-full text-xs leading-[14px] sm:leading-4 text-gray-400"
             >
-              <span className="block truncate sm:whitespace-normal sm:line-clamp-2">{openingName(opening.name, getLanguage())}</span>
-            </Link>
-          </div>
-        )}
+              {/* As wide as the name, and taller than its text for a finger */}
+              <Link
+                to={withLang('/openings')}
+                state={{ openLine: openingLine } satisfies OpenLineState}
+                className="block w-fit max-w-full py-1.5 -my-1.5 rounded underline decoration-gray-600 underline-offset-2 hover:text-glow hover:decoration-glow transition-colors"
+              >
+                <span className="block truncate">{openingName(opening.name, getLanguage())}</span>
+              </Link>
+            </div>
+          )}
+        </div>
+        {captured && <CapturedPieces pieces={captured} color={player.color === 'w' ? 'b' : 'w'} />}
       </div>
       {clock && (
         <span
