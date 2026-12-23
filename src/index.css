@@ -98,6 +98,8 @@
   --mc-text-mistake: #e8833a;
   --mc-text-miss: #e0523f;
   --mc-text-blunder: #ef5b5b;
+  /* The boards' shadow (analysis, Play, openings): deep on the ink page, smaller on the light one */
+  --board-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 }
 
 /*
@@ -147,6 +149,7 @@
   --mc-text-blunder: #ab2528;
   /* The graph's Black area: a slate rather than ink, lighter on the light page */
   --color-side-black-raised: #4b5567;
+  --board-shadow: 0 2px 6px rgba(11, 15, 23, 0.14), 0 6px 16px rgba(11, 15, 23, 0.1);
 }
 /* Cards: a hairline and a small shadow. Not on elements with their own shadow or ring (both are box-shadow) */
 [data-theme='light'] .bg-gray-800:not([class*='shadow']):not([class*='ring-']) {

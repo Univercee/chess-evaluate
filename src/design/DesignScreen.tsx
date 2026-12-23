@@ -144,7 +144,7 @@ const GRAPH_CLASSES: (MoveClass | null)[] = GRAPH_WIN.slice(1).map((_, i) =>
 const BOARD_FEN = 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
 // Narrower on a phone: room for the evaluation bar and the page padding
 const BOARD_WIDTH = Math.min(320, window.innerWidth - 96);
-const BOARD_STYLE = { borderRadius: '4px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)', background: QUAKE_BOARD_BACKGROUND };
+const BOARD_STYLE = { borderRadius: '4px', boxShadow: 'var(--board-shadow)', background: QUAKE_BOARD_BACKGROUND };
 const NO_ARROWS: [] = [];
 
 /** A contrast ratio, red below the text minimum */
