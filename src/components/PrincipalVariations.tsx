@@ -223,7 +223,7 @@ export const PrincipalVariations = memo(function PrincipalVariations({
         })}
       </div>
 
-      {/* Engine in use, with a picker; switching restarts analysis (and a running review) */}
+      {/* Engine in use, with a picker; switching restarts the analysis (the review always runs the default engine) */}
       {!isCollapsed && (
         <label className="mt-2 flex items-center gap-2 text-xs text-gray-400">
           <Cpu className="w-3.5 h-3.5 shrink-0" aria-hidden />

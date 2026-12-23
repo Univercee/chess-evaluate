@@ -509,6 +509,15 @@ test.describe('analysis', () => {
     await paste(page, 'PGN', LEGAL_MATE_PGN);
     await expect(accuracy).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start game review' })).toHaveCount(0);
+
+    // The engine choice is for the best lines only: the review stays, nothing runs again
+    await page.getByRole('button', { name: 'Go to the board' }).click();
+    await page.getByRole('button', { name: 'Best lines' }).click();
+    await page.getByLabel('Engine').selectOption({ label: 'Stockfish 2018 (classic)' });
+    await page.waitForTimeout(1000);
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show review results' }).click();
+    await expect(accuracy).toBeVisible();
   });
 
   test('the engine lines as arrows: extra lines and their evaluations can be turned on', async ({ page }) => {

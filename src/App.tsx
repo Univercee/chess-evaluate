@@ -39,6 +39,9 @@ import { GameResult, getGameResult } from './gameResult';
 import { useStockfish } from './hooks/useStockfish';
 import { usePersistentState } from './hooks/usePersistentState';
 import { DEFAULT_ENGINE_ID, getEngine } from './engines';
+
+/** The review always runs the default engine (Stockfish 19 Lite): the engine choice is for the best lines */
+const REVIEW_ENGINE_URL = getEngine(DEFAULT_ENGINE_ID).url;
 import { t, useLanguage } from './i18n';
 
 // No game loaded: show piece colors and translated side names
@@ -102,11 +105,11 @@ function App({ hidden = false }: AppProps) {
   const [isReviewOverlayOpen, setIsReviewOverlayOpen] = useState(false);
   // Increments on every game load, to reset per-game UI (e.g. the move effects' showing)
   const [gameLoadId, setGameLoadId] = useState(0);
-  // Engine for live analysis and review (user's choice, remembered per browser)
+  // Engine for live analysis, the best lines (user's choice, remembered per browser); the review has its own
   const [engineId, setEngineId] = usePersistentState('engine', DEFAULT_ENGINE_ID);
   const engine = getEngine(engineId);
 
-  const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, engine.url, importedStartFen);
+  const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, REVIEW_ENGINE_URL, importedStartFen);
   // A review that ran to the end (not one shown from the cache) counts as a finished review
   const wasReviewRunning = useRef(false);
   useEffect(() => {
@@ -162,7 +165,7 @@ function App({ hidden = false }: AppProps) {
     setImportedOutcome(outcome);
     setCurrentMoveIndex(0);
     setVariation(NO_MOVES);
-    setIsReviewRequested(hasCachedReview(moves, engine.url, startFen));
+    setIsReviewRequested(hasCachedReview(moves, REVIEW_ENGINE_URL, startFen));
     // A FEN import has no moves to review
     setIsReviewOverlayOpen(moves.length > 0);
     setGameLoadId((id) => id + 1);
@@ -182,7 +185,7 @@ function App({ hidden = false }: AppProps) {
       setExternalImport({ game: state.importGame });
       // A cached review shows anyway; otherwise it starts as if Start had been pressed
       if (state.startReview && prepared.moves.length > 0) {
-        if (!hasCachedReview(prepared.moves, engine.url, prepared.startFen)) goal('review_start', { from: 'play' });
+        if (!hasCachedReview(prepared.moves, REVIEW_ENGINE_URL, prepared.startFen)) goal('review_start', { from: 'play' });
         setIsReviewRequested(true);
       }
     } catch {
