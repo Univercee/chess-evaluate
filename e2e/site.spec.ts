@@ -546,6 +546,28 @@ test.describe('analysis', () => {
     await expect(page.locator('[data-arrows]:visible line')).toHaveCount(1);
   });
 
+  test('a pawn reaching the last rank asks for the piece, above the arrows, and becomes it', async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'FEN', '7k/1P6/8/8/8/8/8/4K3 w - - 0 1');
+    const arrows = page.locator('[data-arrows]:visible line');
+    await expect(arrows).toHaveCount(1, { timeout: 20_000 });
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    const a = (await square('b7').boundingBox())!;
+    const b = (await square('b8').boundingBox())!;
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 - 10, { steps: 5 });
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 });
+    await page.mouse.up();
+    // The choice is on top: the arrows leave the board meanwhile
+    const dialog = page.locator('[title="Choose promotion piece"]:visible');
+    await expect(dialog).toBeVisible();
+    await expect(arrows).toHaveCount(0);
+    await dialog.locator('[data-piece="wN"]').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(square('b8').locator('[data-piece="wN"]')).toBeVisible();
+  });
+
   test('a pasted FEN opens from the side to move', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'FEN', 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2');

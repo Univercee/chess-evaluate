@@ -31,6 +31,7 @@ import { useMoveSound } from './sound/useMoveSound';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
+import { usePromotion } from './board/promotion';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
 import { useGameOpenings } from './openings/useGameOpenings';
@@ -200,9 +201,9 @@ function App({ hidden = false }: AppProps) {
   const closeReviewOverlay = useCallback(() => setIsReviewOverlayOpen(false), []);
 
   // Play a move on the imported game's board: it extends the variation from the current game move
-  const makeVariationMove = (sourceSquare: string, targetSquare: string) => {
+  const makeVariationMove = (sourceSquare: string, targetSquare: string, promotion = 'q') => {
     try {
-      const move = new Chess(fen).move({ from: sourceSquare, to: targetSquare, promotion: 'q' });
+      const move = new Chess(fen).move({ from: sourceSquare, to: targetSquare, promotion });
       setVariation((prev) => [...prev, move.san]);
       return true;
     } catch {
@@ -212,7 +213,9 @@ function App({ hidden = false }: AppProps) {
   };
 
   // A move also in two taps or clicks (piece, then square), with its targets marked
-  const tapMove = useTapToMove(fen, !!importedGame, makeVariationMove);
+  // A pawn reaching the last rank first asks for the piece
+  const promotion = usePromotion(fen, makeVariationMove);
+  const tapMove = useTapToMove(fen, !!importedGame, promotion.tryMove);
 
   // Analyze position after each move
   useEffect(() => {
@@ -385,9 +388,10 @@ function App({ hidden = false }: AppProps) {
         {...QUAKE_BOARD_PROPS}
         customNotationStyle={QUAKE_NOTATION_STYLE}
         customBoardStyle={BOARD_STYLE}
+        {...promotion.boardProps}
       />
     ),
-    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
+    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece, promotion.boardProps.showPromotionDialog, promotion.boardProps.promotionToSquare]
   );
 
   const isReviewShown = isReviewOverlayOpen && hasGame && importedMoves.length > 0;
@@ -407,11 +411,13 @@ function App({ hidden = false }: AppProps) {
         />
         <div className="relative" style={{ width: `${boardWidth}px`, height: `${boardWidth}px` }}>
           <QuakeContext.Provider value={moveFx.tiles}>{chessboard}</QuakeContext.Provider>
-          {/* Arrows hide while the tiles animate (quake, slice): they don't move with the tiles */}
-          {!moveFx.tilesBusy && arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
-          {moveFx.overlay}
+          {/* Arrows hide while the tiles animate (quake, slice): they don't move with the tiles. They,
+              the effects and the badges also leave the board while the promoted piece is chosen: the
+              board's dialog can't be raised above them */}
+          {!moveFx.tilesBusy && !promotion.open && arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
+          {!promotion.open && moveFx.overlay}
           {/* The end of the game comes after its last move's effects */}
-          {outcome && moveFx.settled && (
+          {outcome && moveFx.settled && !promotion.open && (
             <KingBadges
               key={`${gameLoadId}-${currentMoveIndex}-${fen}`}
               board={position}
