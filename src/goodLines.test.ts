@@ -27,8 +27,9 @@ describe('goodLines', () => {
     expect(ranks([line(1, mate(2)), line(2, cp(900)), line(3, mate(5))])).toEqual([1, 3]);
   });
 
-  it('keeps every line when all of them get mated (none is better)', () => {
-    expect(ranks([line(1, mate(-5)), line(2, mate(-3)), line(3, mate(-2))])).toEqual([1, 2, 3]);
+  it('keeps the best line alone when even it gets mated', () => {
+    expect(ranks([line(1, mate(-5)), line(2, mate(-3)), line(3, mate(-2))])).toEqual([1]);
+    expect(ranks([line(1, mate(-1)), line(2, mate(-1))])).toEqual([1]);
   });
 
   it('keeps a lost position\'s lines that hold as well as the best', () => {
