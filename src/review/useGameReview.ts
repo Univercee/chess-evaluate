@@ -88,16 +88,15 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     // Positions and moves of the game
     const chess = new Chess(startFen);
     const fens = [chess.fen()];
-    // Per position: drawn by rule (stalemate, threefold, insufficient material, 50 moves), which needs
-    // the game's history (a FEN alone can't tell a repetition)
-    const drawn = [chess.isDraw()];
     const history: { uci: string; to: string; captured?: string }[] = [];
     for (const san of moves) {
       const move = chess.move(san);
       history.push({ uci: move.from + move.to + (move.promotion ?? ''), to: move.to, captured: move.captured });
       fens.push(chess.fen());
-      drawn.push(chess.isDraw());
     }
+    // The game's final position drawn by rule (stalemate, threefold, insufficient material, 50 moves),
+    // which needs the game's history (a FEN alone can't tell a repetition)
+    const drawnAtEnd = chess.isDraw();
 
     // Which moves are opening theory; undefined while the tables load (moves are classified after that).
     // Theory starts from the standard position, so a game from a set-up one has none
@@ -150,7 +149,6 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
           previousMove: history[ply - 2],
           previousFen: ply >= 2 ? fens[ply - 2] : undefined,
           previousClass: classes[ply - 2],
-          drawnAfter: drawn[ply],
           inBook: inBook[ply - 1],
         };
         classes[ply - 1] = classifyMove(context);
@@ -227,7 +225,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     const takePosition = (): number | undefined => {
       while (nextIndex < total) {
         const index = nextIndex++;
-        const terminal = terminalEval(fens[index], index === total - 1 && drawn[index]);
+        const terminal = terminalEval(fens[index], index === total - 1 && drawnAtEnd);
         if (!terminal) return index;
         finishPosition(index, terminal);
         if (cancelled) return undefined;
