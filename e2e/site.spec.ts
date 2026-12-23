@@ -206,6 +206,8 @@ test.describe('openings', () => {
     await page.getByTitle('French Defense: Exchange Variation', { exact: true }).click();
     await page.getByRole('button', { name: 'Open in analysis' }).click();
     await expect(page).toHaveURL(/\/analysis$/);
+    // The board first asks whether to review the game (the sidebar waits under its shade)
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     await page.locator('button[aria-label="Last move"]:visible').click();
     await expect(piece(page, 'd5', 'wP')).toBeVisible();
     const step = page.getByText(/^\d+ \/ 5$/).filter({ visible: true });
@@ -544,6 +546,8 @@ test.describe('move effects', () => {
     await paste(page, 'PGN', OPERA_PGN);
     await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
     await expect(page.getByText('Accuracy', { exact: true })).toBeVisible({ timeout: 200_000 });
+    // The sidebar waits under its shade while the results are on the board
+    await page.getByRole('button', { name: 'Go to the board' }).click();
     // 10.Nxb5 is a knight's brilliant move: the impact (in place of the earthshake)
     const quaking = page.locator('[data-fx="impact"]');
 
@@ -636,7 +640,8 @@ test.describe('analysis board', () => {
     await expect(label('a1', '1')).toHaveCSS('color', 'rgb(240, 217, 181)');
     await expect(label('a8', '8')).toHaveCSS('color', 'rgb(181, 136, 99)');
     await expect(label('h1', 'h')).toHaveCSS('color', 'rgb(181, 136, 99)');
-    // Turned over, they are on the other edges
+    // Turned over, they are on the other edges (the sidebar waits while the board asks about the review)
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     await page.getByRole('button', { name: 'Flip board' }).filter({ visible: true }).click();
     await expect(label('h8', 'h')).toBeVisible();
     await expect(label('h8', '8')).toBeVisible();
@@ -839,6 +844,8 @@ test.describe('sound', () => {
     await page.getByRole('tab', { name: 'PGN' }).click();
     await page.getByLabel('Paste a PGN').fill(pgn);
     await page.getByRole('button', { name: 'Load', exact: true }).click();
+    // The sidebar waits under its shade while the board asks about the review
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     // The sounds are made while the page is idle
     await page.waitForTimeout(2500);
   };
@@ -1019,6 +1026,8 @@ test.describe('touch screens', () => {
     await page.getByRole('tab', { name: 'PGN' }).click();
     await page.getByLabel('Paste a PGN').fill('1. e4 e5 *');
     await page.getByRole('button', { name: 'Load', exact: true }).click();
+    // The sidebar waits under its shade while the board asks about the review
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     await page.getByRole('button', { name: 'Last move' }).click();
     await square('g1').tap();
     await square('f3').tap();
@@ -1067,6 +1076,8 @@ test.describe('touch screens', () => {
     await page.getByRole('tab', { name: 'PGN' }).click();
     await page.getByLabel('Paste a PGN').fill('1. e4 d5 *');
     await page.getByRole('button', { name: 'Load', exact: true }).click();
+    // The sidebar waits under its shade while the board asks about the review
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     await page.getByRole('button', { name: 'Last move' }).click();
     await expect(square('d5').locator('[data-piece="bP"]')).toBeVisible();
     await shakyTap('e4');

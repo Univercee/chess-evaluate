@@ -62,8 +62,9 @@ export const ReviewOverlay = memo(function ReviewOverlay({
   const progress = review.total ? Math.round((review.evaluated / review.total) * 100) : 0;
 
   return (
-    // Over the board and its effects (badges z-10), under the sticky header (z-30)
-    <div className="absolute inset-0 z-20 flex items-center justify-center p-2 sm:p-4 bg-gray-900/75 rounded">
+    // Over the board and its effects (badges z-10), under the sticky header (z-30). Not rounded: the
+    // corner squares would show past its rounded corners
+    <div className="absolute inset-0 z-20 flex items-center justify-center p-2 sm:p-4 bg-gray-900/75">
       <section
         aria-labelledby="review-overlay-title"
         // The title and the way back stay in view; on a phone's board the results scroll between them
