@@ -7,6 +7,7 @@ import { MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge, moveClassTextColor }
 import { t, useLanguage } from '../i18n';
 import { goal } from '../analytics';
 import { colorAt, startInfo } from '../startPosition';
+import { isReviewComplete } from '../review/reviewAction';
 
 interface ReviewOverlayProps {
   review: GameReview;
@@ -22,11 +23,6 @@ interface ReviewOverlayProps {
   /** Go to the position after the given game move (1-based ply); the parent closes the overlay */
   onJump: (ply: number) => void;
   onClose: () => void;
-}
-
-/** Whether every position of the game has been evaluated (accuracy and rating can be shown) */
-export function isReviewComplete(review: GameReview) {
-  return !review.isRunning && review.total > 0 && review.evaluated === review.total;
 }
 
 /**
@@ -62,8 +58,9 @@ export const ReviewOverlay = memo(function ReviewOverlay({
   const progress = review.total ? Math.round((review.evaluated / review.total) * 100) : 0;
 
   return (
-    // Over the board and its effects (badges z-10), under the sticky header (z-30)
-    <div className="absolute inset-0 z-20 flex items-center justify-center p-2 sm:p-4 bg-gray-900/75 rounded">
+    // Over the board and its effects (badges z-10), under the sticky header (z-30). Not rounded: the
+    // corner squares would show past its rounded corners
+    <div className="absolute inset-0 z-20 flex items-center justify-center p-2 sm:p-4 bg-gray-900/75">
       <section
         aria-labelledby="review-overlay-title"
         // The title and the way back stay in view; on a phone's board the results scroll between them

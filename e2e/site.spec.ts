@@ -206,6 +206,8 @@ test.describe('openings', () => {
     await page.getByTitle('French Defense: Exchange Variation', { exact: true }).click();
     await page.getByRole('button', { name: 'Open in analysis' }).click();
     await expect(page).toHaveURL(/\/analysis$/);
+    // The board first asks whether to review the game (the sidebar waits under its shade)
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     await page.locator('button[aria-label="Last move"]:visible').click();
     await expect(piece(page, 'd5', 'wP')).toBeVisible();
     const step = page.getByText(/^\d+ \/ 5$/).filter({ visible: true });
@@ -479,6 +481,8 @@ test.describe('analysis', () => {
     await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
     // Running: it can be stopped
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+    // The sidebar keeps its button meanwhile, disabled (nothing in the panel jumps)
+    await expect(page.getByRole('button', { name: 'Start game review', disabled: true })).toBeVisible();
     // Accuracy shows once every move has been evaluated, and the run is over
     await expect(accuracy).toBeVisible({ timeout: 150_000 });
     await expect(page.getByText('Game rating', { exact: true })).toBeVisible();
@@ -507,21 +511,25 @@ test.describe('analysis', () => {
     await expect(page.getByRole('button', { name: 'Start game review' })).toHaveCount(0);
   });
 
-  test('the engine lines as arrows: extra lines and their evaluations can be turned off', async ({ page }) => {
+  test('the engine lines as arrows: extra lines and their evaluations can be turned on', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'PGN', '1. e4 e5 *');
+    // While the review's window is over the board the sidebar is shaded, and clicks on it go nowhere
+    await expect(page.locator('[data-sidebar-shade]')).toBeVisible();
     await page.getByRole('button', { name: 'Continue without review' }).click();
+    await expect(page.locator('[data-sidebar-shade]')).toHaveCount(0);
     const arrows = page.locator('[data-arrows]:visible line');
     const tags = page.locator('[data-arrows]:visible text');
-    // One arrow per line, each with its evaluation as the panel writes it
+    // By default the best line's arrow alone, without its evaluation
+    await expect(arrows).toHaveCount(1, { timeout: 20_000 });
+    await expect(tags).toHaveCount(0);
+    // The switches are there with the lines collapsed (the default)
+    await page.getByRole('switch', { name: 'Show extra lines' }).click();
     await expect(arrows).toHaveCount(3, { timeout: 20_000 });
+    // One arrow per line, each with its evaluation as the panel writes it
+    await page.getByRole('switch', { name: 'Show evaluation on lines' }).click();
     await expect(tags).toHaveCount(3);
     await expect(tags.first()).toHaveText(/^[+-]?\d+\.\d\d$|^-?M\d+$/);
-    // The switches are there with the lines collapsed (the default)
-    await page.getByRole('switch', { name: 'Show evaluation on lines' }).click();
-    await expect(tags).toHaveCount(0);
-    await page.getByRole('switch', { name: 'Show extra lines' }).click();
-    await expect(arrows).toHaveCount(1);
     // With the arrow off they wait, disabled
     await page.getByRole('switch', { name: 'Show best move arrow' }).click();
     await expect(arrows).toHaveCount(0);
@@ -544,6 +552,8 @@ test.describe('move effects', () => {
     await paste(page, 'PGN', OPERA_PGN);
     await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
     await expect(page.getByText('Accuracy', { exact: true })).toBeVisible({ timeout: 200_000 });
+    // The sidebar waits under its shade while the results are on the board
+    await page.getByRole('button', { name: 'Go to the board' }).click();
     // 10.Nxb5 is a knight's brilliant move: the impact (in place of the earthshake)
     const quaking = page.locator('[data-fx="impact"]');
 
@@ -636,7 +646,8 @@ test.describe('analysis board', () => {
     await expect(label('a1', '1')).toHaveCSS('color', 'rgb(240, 217, 181)');
     await expect(label('a8', '8')).toHaveCSS('color', 'rgb(181, 136, 99)');
     await expect(label('h1', 'h')).toHaveCSS('color', 'rgb(181, 136, 99)');
-    // Turned over, they are on the other edges
+    // Turned over, they are on the other edges (the sidebar waits while the board asks about the review)
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     await page.getByRole('button', { name: 'Flip board' }).filter({ visible: true }).click();
     await expect(label('h8', 'h')).toBeVisible();
     await expect(label('h8', '8')).toBeVisible();
@@ -724,8 +735,11 @@ test.describe('play', () => {
     await expect(page.getByRole('switch', { name: 'Show extra lines' })).toBeDisabled();
     await expect(arrows).toHaveCount(0);
     await hints.click();
+    // The best line's arrow alone, without its evaluation, until the switches add the rest
+    await expect(arrows).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator('[data-arrows]:visible text')).toHaveCount(0);
+    await page.getByRole('switch', { name: 'Show extra lines' }).click();
     await expect(arrows).toHaveCount(3, { timeout: 20_000 });
-    await expect(page.locator('[data-arrows]:visible text')).toHaveCount(3);
     await page.getByRole('switch', { name: 'Show extra lines' }).click();
     await expect(arrows).toHaveCount(1);
     // Choosing the next game: the board waits, without hints; they come back with the game
@@ -772,8 +786,9 @@ test.describe('play', () => {
     await expect(square('d6').locator('[data-piece="bP"]')).toBeVisible();
     await page.getByRole('button', { name: 'Analyze game' }).click();
     await expect(page).toHaveURL(/\/analysis$/);
-    // Running at once, without pressing Start; then it finishes
-    await expect(page.getByRole('button', { name: 'Start game review' })).toHaveCount(0);
+    // Running at once, without pressing Start (the sidebar's waits, disabled); then it finishes
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start game review', disabled: true })).toBeVisible();
     await expect(page.getByText('Accuracy', { exact: true })).toBeAttached({ timeout: 100_000 });
   });
 });
@@ -839,6 +854,8 @@ test.describe('sound', () => {
     await page.getByRole('tab', { name: 'PGN' }).click();
     await page.getByLabel('Paste a PGN').fill(pgn);
     await page.getByRole('button', { name: 'Load', exact: true }).click();
+    // The sidebar waits under its shade while the board asks about the review
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     // The sounds are made while the page is idle
     await page.waitForTimeout(2500);
   };
@@ -1019,6 +1036,8 @@ test.describe('touch screens', () => {
     await page.getByRole('tab', { name: 'PGN' }).click();
     await page.getByLabel('Paste a PGN').fill('1. e4 e5 *');
     await page.getByRole('button', { name: 'Load', exact: true }).click();
+    // The sidebar waits under its shade while the board asks about the review
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     await page.getByRole('button', { name: 'Last move' }).click();
     await square('g1').tap();
     await square('f3').tap();
@@ -1067,6 +1086,8 @@ test.describe('touch screens', () => {
     await page.getByRole('tab', { name: 'PGN' }).click();
     await page.getByLabel('Paste a PGN').fill('1. e4 d5 *');
     await page.getByRole('button', { name: 'Load', exact: true }).click();
+    // The sidebar waits under its shade while the board asks about the review
+    await page.getByRole('button', { name: 'Continue without review' }).click();
     await page.getByRole('button', { name: 'Last move' }).click();
     await expect(square('d5').locator('[data-piece="bP"]')).toBeVisible();
     await shakyTap('e4');

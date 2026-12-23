@@ -390,6 +390,8 @@ function App({ hidden = false }: AppProps) {
     [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
   );
 
+  const isReviewShown = isReviewOverlayOpen && hasGame && importedMoves.length > 0;
+
   const board = (
     // Where there is room (board at full 600px), right padding mirrors the evaluation bar so the board itself is centered
     <div className="flex flex-col gap-2 xl:col-start-2 min-[728px]:pr-12">
@@ -421,7 +423,7 @@ function App({ hidden = false }: AppProps) {
               hideAfterMs={KING_BADGES_SHOWN_MS}
             />
           )}
-          {isReviewOverlayOpen && hasGame && importedMoves.length > 0 && (
+          {isReviewShown && (
             <ReviewOverlay
               review={review}
               ratings={ratings}
@@ -475,7 +477,7 @@ function App({ hidden = false }: AppProps) {
       <div className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_minmax(18rem,1fr)] gap-4 xl:gap-6 justify-items-center items-start">
         {board}
         <aside
-          className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
+          className="relative flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
           style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
         >
           <GameImporter onGameLoad={onGameLoad} external={externalImport} hasGame={hasGame} />
@@ -517,6 +519,9 @@ function App({ hidden = false }: AppProps) {
               {t('game.flipBoard')}
             </button>
           )}
+          {/* While a window is open over the board, the sidebar is dimmed as the board is, and the
+              clicks on it go nowhere */}
+          {isReviewShown && <div data-sidebar-shade className="absolute inset-0 z-20 bg-gray-900/75" aria-hidden />}
           {importedGame && (
             <button
               onClick={closeGame}

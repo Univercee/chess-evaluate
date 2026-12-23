@@ -221,13 +221,14 @@ export const MoveNavigator = memo(function MoveNavigator({
   // Row after which the variation is shown (-1: before the first row, from the starting position)
   const variationRow = hasVariation ? (currentMoveIndex === 0 ? -1 : Math.floor((currentMoveIndex - 1 + offset) / 2)) : null;
 
-  const navButton = (label: string, onClick: () => void, disabled: boolean, Icon: typeof ChevronLeft) => (
+  // The step buttons are used most: they are twice as wide as the jumps to the ends
+  const navButton = (label: string, onClick: () => void, disabled: boolean, Icon: typeof ChevronLeft, wide = false) => (
     <button
       onClick={onClick}
       disabled={disabled}
       title={label}
       aria-label={label}
-      className="flex-1 flex justify-center py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:hover:bg-gray-700 disabled:cursor-not-allowed text-white rounded-md transition-colors"
+      className={`${wide ? 'flex-[2]' : 'flex-1'} flex justify-center py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:hover:bg-gray-700 disabled:cursor-not-allowed text-white rounded-md transition-colors`}
     >
       <Icon className="w-5 h-5" />
     </button>
@@ -276,8 +277,8 @@ export const MoveNavigator = memo(function MoveNavigator({
 
       <div className={`flex gap-1 ${isCollapsed ? '' : 'mt-2'}`}>
         {navButton(t('nav.first'), () => goTo(0), !canGoBack, ChevronsLeft)}
-        {navButton(t('nav.prev'), goBack, !canGoBack, ChevronLeft)}
-        {navButton(t('nav.next'), goForward, !canGoForward, ChevronRight)}
+        {navButton(t('nav.prev'), goBack, !canGoBack, ChevronLeft, true)}
+        {navButton(t('nav.next'), goForward, !canGoForward, ChevronRight, true)}
         {navButton(t('nav.last'), goToLast, !canGoForward, ChevronsRight)}
       </div>
       {/* Leaving a variation: back to the game move it started from. Under the buttons, so it is
