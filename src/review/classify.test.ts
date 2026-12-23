@@ -136,6 +136,13 @@ describe('classifyMove: blunder and miss', () => {
     expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', takeQueen, after))).toBe('blunder');
   });
 
+  it('giving up own material is a blunder only from a loss of 20', () => {
+    // The same Ng5 where the queen doesn't hang: about 16 and 22.5 win-% lost
+    const before = evalOf([['b1c3', 'h4e7'], cp(100)], [['d2d3', 'h4e7'], cp(80)]);
+    expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', before, evalOf([['h4g5', 'd2d3'], cp(80)])))).toBe('mistake');
+    expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', before, evalOf([['h4g5', 'd2d3'], cp(150)])))).toBe('blunder');
+  });
+
   it('a miss that also gives up own material is a blunder', () => {
     // Ng5 misses the queen and hangs the knight to it
     const after = evalOf([['h4g5', 'd2d3'], cp(900)]);
