@@ -31,20 +31,24 @@ interface PlayerBarProps {
   captured?: PieceSymbol[];
 }
 
-/** Captured pieces' size; the same piece repeated overlaps by half */
+/** Captured pieces' size */
 const CAPTURED_SIZE = 18;
+/** How far the same piece repeated overlaps the one before it */
+const CAPTURED_OVERLAP = 11;
+/** How far a group of other pieces moves in, over the pictures' empty sides (they leave ~4px each) */
+const CAPTURED_GROUP_PULL = 2;
 
 /** The pieces a player took, under their name: by value, the same pieces overlapping, groups apart */
 function CapturedPieces({ pieces, color }: { pieces: PieceSymbol[]; color: Color }) {
   const label = pieces.length > 0 ? `${t('player.captured')}: ${pieces.map(pieceName).join(', ')}` : undefined;
   return (
     // Its height stays without captures, so the row doesn't grow with the first one
-    <div className="flex items-center gap-1 h-[18px]" role={label ? 'img' : undefined} aria-label={label} title={label} data-captured={color === 'w' ? 'b' : 'w'}>
-      {pieceGroups(pieces).map(([piece, count]) => (
-        <span key={piece} className="flex">
+    <div className="flex items-center h-[18px]" role={label ? 'img' : undefined} aria-label={label} title={label} data-captured={color === 'w' ? 'b' : 'w'}>
+      {pieceGroups(pieces).map(([piece, count], group) => (
+        <span key={piece} className="flex" style={group > 0 ? { marginLeft: -CAPTURED_GROUP_PULL } : undefined}>
           {Array.from({ length: count }, (_, i) => (
             // A king is never taken
-            <SmallPieceIcon key={i} piece={piece as Exclude<PieceSymbol, 'k'>} color={color} size={CAPTURED_SIZE} style={i > 0 ? { marginLeft: -CAPTURED_SIZE / 2 } : undefined} />
+            <SmallPieceIcon key={i} piece={piece as Exclude<PieceSymbol, 'k'>} color={color} size={CAPTURED_SIZE} style={i > 0 ? { marginLeft: -CAPTURED_OVERLAP } : undefined} />
           ))}
         </span>
       ))}
