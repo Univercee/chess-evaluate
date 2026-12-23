@@ -22,7 +22,8 @@ import { StockfishScore } from '../hooks/useStockfish';
  *     must be the only strong move, and when the mover is already well ahead in material it must
  *     not lower the evaluation;
  *   - blunder = a loss of 20+ win-% points (Chess.com's 0.20 expected points; Lichess's is 15),
- *     whatever it loses: material, a mate or only the position;
+ *     whatever it loses: material, a mate or only the position, that leaves the opponent ahead or
+ *     the game level (50 win-% or less for the mover); a mover still ahead after it made a mistake;
  *   - miss = right after the opponent's mistake or blunder, a loss of 10+ win-% points (the chance
  *     it gave was let go) that leaves the mover less than 10 points below what they had before that
  *     error; further below it the move is a mistake of its own (10+) or a blunder (20+), and a loss
@@ -99,6 +100,8 @@ const BLUNDER_MIN_LOSS = 20;
 const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder']);
 /** Win-% a miss loses at least: an inaccuracy after the opponent's error stays an inaccuracy */
 const MISS_MIN_LOSS = 10;
+/** Win-% of a level game: a blunder leaves the mover at this or below */
+const LEVEL = 50;
 /** Win-% below what the mover had before the opponent's error at which a let-go chance is a mistake */
 const MISTAKE_MIN_LOSS = 10;
 /** Queens, rooks and minor pieces left (both sides together) at which the game counts as an endgame */
@@ -318,13 +321,14 @@ function classifyByEngine(ctx: MoveContext): MoveClass | null {
   const beforeChance = previousClass && CHANCE_GIVING.has(previousClass) ? previousBefore?.lines[0] : undefined;
   if (beforeChance && loss >= MISS_MIN_LOSS) {
     const lossFromBeforeChance = 100 - winPercent(beforeChance.score) - winAfter;
-    if (lossFromBeforeChance >= BLUNDER_MIN_LOSS) return 'blunder';
+    if (lossFromBeforeChance >= BLUNDER_MIN_LOSS) return winAfter <= LEVEL ? 'blunder' : 'mistake';
     if (lossFromBeforeChance >= MISTAKE_MIN_LOSS) return 'mistake';
     return 'miss';
   }
 
-  // Blunder: a big loss, whatever it loses (material, a mate or only the position)
-  if (loss >= BLUNDER_MIN_LOSS) return 'blunder';
+  // Blunder: a big loss, whatever it loses (material, a mate or only the position), leaving the
+  // opponent ahead or the game level; a mover still ahead after it made a mistake
+  if (loss >= BLUNDER_MIN_LOSS) return winAfter <= LEVEL ? 'blunder' : 'mistake';
   if (loss < 10) return 'inaccuracy';
   return 'mistake';
 }
