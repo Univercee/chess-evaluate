@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/Univercee/chess-evaluate/compare/v1.7.0...v1.7.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **review:** fewer misses and blunders, closer to Chess.com ([4a332ff](https://github.com/Univercee/chess-evaluate/commit/4a332ffc72dd04ab32b2bdce71f5b75721ef5363))
+
 ## [1.7.0](https://github.com/Univercee/chess-evaluate/compare/v1.6.0...v1.7.0) (2026-12-23)
 
 
