@@ -536,6 +536,16 @@ test.describe('analysis', () => {
     await expect(page.getByRole('switch', { name: 'Show extra lines' })).toBeDisabled();
   });
 
+  test('with a mate on the board, only the mating lines are shown', async ({ page }) => {
+    await page.goto('/analysis');
+    // 4.Qxf7# mates; every other move is far worse
+    await paste(page, 'FEN', 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4');
+    await page.getByRole('switch', { name: 'Show extra lines' }).click();
+    await page.getByRole('button', { name: 'Best lines' }).click();
+    await expect(page.getByText('Other moves are much worse', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-arrows]:visible line')).toHaveCount(1);
+  });
+
   test('a pasted FEN opens from the side to move', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'FEN', 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2');
