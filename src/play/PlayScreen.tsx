@@ -480,7 +480,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
                 />
               )}
               {bot.error && game.mode === 'bot' && (
-                <div className="absolute top-2 right-2 bg-red-800/90 text-white px-3 py-1 rounded-lg text-sm">
+                <div className="absolute top-2 right-2 bg-red-800/90 text-on-accent px-3 py-1 rounded-lg text-sm">
                   ⚠️ {t('play.botError')}
                 </div>
               )}
@@ -553,7 +553,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
               </div>
               <button
                 onClick={startNewGame}
-                className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors"
+                className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark text-on-accent rounded-md font-medium transition-colors"
               >
                 {t('play.newGame')}
               </button>
@@ -589,7 +589,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
                   onClick={analyze}
                   disabled={game.moves.length === 0}
                   className={`flex items-center justify-center gap-1.5 py-2 text-sm rounded-md font-medium transition-colors disabled:opacity-40 ${
-                    result ? 'bg-steel-blue hover:bg-steel-blue-dark text-white' : 'bg-gray-700 hover:bg-gray-600 text-white'
+                    result ? 'bg-steel-blue hover:bg-steel-blue-dark text-on-accent' : 'bg-gray-700 hover:bg-gray-600 text-white'
                   }`}
                 >
                   <Search className="w-4 h-4" />

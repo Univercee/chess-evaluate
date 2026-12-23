@@ -11,6 +11,16 @@
     <title>__SEO_TITLE__</title>
     <meta name="description" content="__SEO_DESCRIPTION__" />
     <meta name="theme-color" content="#0B0F17" />
+    <!-- The light theme before the first paint, so a light page doesn't flash dark (src/theme.ts keeps it after) -->
+    <script>
+      try {
+        var themeChoice = JSON.parse(localStorage.getItem('theme') || 'null');
+        if (themeChoice === 'light' || (themeChoice !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches)) {
+          document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#EBE6DB');
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- The body font (src/index.css), early: text doesn't reflow when it arrives -->

@@ -15,7 +15,7 @@ playwright-report/
 
 # The brand book and its sources (logos, fonts, templates, rendered social files) are kept
 # locally, not in the repository; the site uses its own copies (src/assets/brand, public/)
-brand/
+/brand/
 # The ready posts (GIF, MP4; brand/tools/make_gif.py)
 posts/
 # Claude Code: the project's skills are shared; local settings and the video-post skill (it uses

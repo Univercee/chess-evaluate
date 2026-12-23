@@ -75,7 +75,7 @@ export const EvalGraph = memo(function EvalGraph({ whiteWin, classes, currentMov
           role="img"
           aria-label={t('review.graph')}
           // Black's area a shade lighter than the page, with a ring, so it doesn't merge with the background
-          className="block rounded-md bg-gray-700 ring-1 ring-gray-600 cursor-pointer select-none touch-none"
+          className="block rounded-md bg-side-black-raised ring-1 ring-gray-600 cursor-pointer select-none touch-none"
           onPointerDown={(e) => {
             lastJump.current = -1;
             setIsDragging(true);
@@ -86,7 +86,7 @@ export const EvalGraph = memo(function EvalGraph({ whiteWin, classes, currentMov
           onPointerUp={() => setIsDragging(false)}
           onPointerCancel={() => setIsDragging(false)}
         >
-          {area && <polygon points={area} className="fill-gray-200" />}
+          {area && <polygon points={area} className="fill-side-white-dim" />}
           <line x1={0} x2={width} y1={HEIGHT / 2} y2={HEIGHT / 2} className="stroke-gray-500" strokeWidth={1} opacity={0.5} />
           <line
             x1={x(currentMoveIndex)}

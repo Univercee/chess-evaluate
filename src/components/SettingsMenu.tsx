@@ -1,19 +1,52 @@
 import { useEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { goal, sendMotionParams } from '../analytics';
-import { t, useLanguage } from '../i18n';
+import { t, TranslationKey, useLanguage } from '../i18n';
 import { setMotionChoice, useMotion } from '../motion';
+import { setThemeChoice, ThemeChoice, useTheme } from '../theme';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { MoveFxSwitch } from './MoveFxSwitch';
 import { SmallSwitch } from './SmallSwitch';
 import { SoundSwitch } from './SoundSwitch';
 
 /**
- * The settings menu, a gear button right of the language switcher: move animations, sound, and (only
- * while the device asks for reduced motion) animations anyway.
+ * The settings menu, a gear button right of the language switcher: the theme, move animations, sound, and
+ * (only while the device asks for reduced motion) animations anyway.
  * Below sm it also holds the language switcher, which doesn't fit in the header there.
  * Closes on outside click or Escape.
  */
+const THEME_CHOICES: { value: ThemeChoice; label: TranslationKey }[] = [
+  { value: 'system', label: 'theme.system' },
+  { value: 'dark', label: 'theme.dark' },
+  { value: 'light', label: 'theme.light' },
+];
+
+/** The theme: as the device asks, dark or light, three buttons of equal width */
+function ThemeChoices() {
+  const { choice } = useTheme();
+  return (
+    <div className="px-3 pb-2 mb-1 border-b border-gray-700 flex flex-col gap-1.5">
+      <span id="settings-theme" className="text-xs text-gray-400">
+        {t('settings.theme')}
+      </span>
+      <div role="group" aria-labelledby="settings-theme" className="grid grid-cols-3 gap-1 p-0.5 bg-gray-900 rounded-md">
+        {THEME_CHOICES.map(({ value, label }) => (
+          <button
+            key={value}
+            onClick={() => setThemeChoice(value)}
+            aria-pressed={choice === value}
+            className={`min-w-0 px-1 py-1 rounded text-xs leading-tight transition-colors ${
+              choice === value ? 'bg-steel-blue text-on-accent' : 'text-gray-400 hover:text-white hover:bg-gray-700'
+            }`}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SettingsMenu() {
   useLanguage();
   const [isOpen, setIsOpen] = useState(false);
@@ -65,6 +98,7 @@ export function SettingsMenu() {
             <span>{t('app.language')}</span>
             <LanguageSwitcher />
           </div>
+          <ThemeChoices />
           <MoveFxSwitch />
           <SoundSwitch />
           {motion.system && (

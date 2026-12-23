@@ -1,14 +1,25 @@
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getLocale, t, useLanguage } from '../i18n';
+import { Theme, useTheme } from '../theme';
 import { Record3, RatingPoint } from './stats';
 
 /** Win / draw / loss: semantic colors (always shown with their numbers, never color alone) */
 export const OUTCOME_COLORS = { win: '#81b64c', draw: '#9ca3af', loss: '#e05a52' };
 
-/** Series color for single-series charts */
-const SERIES = '#60a5fa';
-const GRID = '#374151';
-const AXIS_TICK = { fill: '#9ca3af', fontSize: 12 };
+/**
+ * The charts' colors per theme: SVG attributes, which take no CSS variables, so they follow the theme
+ * through useTheme. The series, the grid, the axis labels (≥4.5:1 on the cards), the tooltip's cursor and
+ * the ring around the active dot (the card's color)
+ */
+const CHART_COLORS: Record<Theme, { series: string; grid: string; tick: string; cursor: string; dotRing: string; barCursor: string }> = {
+  dark: { series: '#60a5fa', grid: '#374151', tick: '#9ca3af', cursor: '#6b7280', dotRing: '#1f2937', barCursor: 'rgba(255,255,255,0.05)' },
+  light: { series: '#1f6fb5', grid: '#d9d2c3', tick: '#3d4655', cursor: '#b3ab9b', dotRing: '#fbfaf6', barCursor: 'rgba(11,15,23,0.05)' },
+};
+
+function useChartColors() {
+  const colors = CHART_COLORS[useTheme().theme];
+  return { ...colors, axisTick: { fill: colors.tick, fontSize: 12 } };
+}
 
 const formatDate = (time: number, withYear = false) =>
   new Date(time).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}) });
@@ -46,6 +57,7 @@ function TooltipBox({ title, value }: { title: string; value: string }) {
 /** Rating after each game, one time class: a single 2px line with a crosshair tooltip */
 export function RatingChart({ points }: { points: RatingPoint[] }) {
   useLanguage();
+  const colors = useChartColors();
   const ratings = points.map((p) => p.rating);
   const min = Math.min(...ratings);
   const max = Math.max(...ratings);
@@ -55,27 +67,27 @@ export function RatingChart({ points }: { points: RatingPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height={200}>
       <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" vertical={false} />
         <XAxis
           dataKey="index"
           type="number"
           domain={[0, data.length - 1]}
-          tick={AXIS_TICK}
+          tick={colors.axisTick}
           tickLine={false}
-          axisLine={{ stroke: GRID }}
+          axisLine={{ stroke: colors.grid }}
           tickFormatter={(i: number) => (data[i] ? formatDate(data[i].time) : '')}
           minTickGap={32}
         />
         <YAxis
           domain={[min - pad, max + pad]}
-          tick={AXIS_TICK}
+          tick={colors.axisTick}
           tickLine={false}
           axisLine={false}
           width={44}
           allowDecimals={false}
         />
         <Tooltip
-          cursor={{ stroke: '#6b7280', strokeWidth: 1 }}
+          cursor={{ stroke: colors.cursor, strokeWidth: 1 }}
           content={({ active, payload }) => {
             const point = active && payload?.[0]?.payload;
             return point ? <TooltipBox title={formatDate(point.time, true)} value={String(point.rating)} /> : null;
@@ -84,10 +96,10 @@ export function RatingChart({ points }: { points: RatingPoint[] }) {
         <Line
           type="monotone"
           dataKey="rating"
-          stroke={SERIES}
+          stroke={colors.series}
           strokeWidth={2}
           dot={false}
-          activeDot={{ r: 4, stroke: '#1f2937', strokeWidth: 2 }}
+          activeDot={{ r: 4, stroke: colors.dotRing, strokeWidth: 2 }}
           isAnimationActive={false}
         />
       </LineChart>
@@ -98,6 +110,7 @@ export function RatingChart({ points }: { points: RatingPoint[] }) {
 /** Games per week or month: single-series bars with rounded tops and a per-bar tooltip */
 export function ActivityChart({ buckets, unit }: { buckets: { start: number; games: number }[]; unit: 'week' | 'month' }) {
   useLanguage();
+  const colors = useChartColors();
   const label = (start: number) =>
     unit === 'month'
       ? new Date(start).toLocaleDateString(getLocale(), { month: 'short' })
@@ -106,11 +119,11 @@ export function ActivityChart({ buckets, unit }: { buckets: { start: number; gam
   return (
     <ResponsiveContainer width="100%" height={160}>
       <BarChart data={buckets} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey="start" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={label} minTickGap={16} />
-        <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={32} allowDecimals={false} />
+        <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" vertical={false} />
+        <XAxis dataKey="start" tick={colors.axisTick} tickLine={false} axisLine={{ stroke: colors.grid }} tickFormatter={label} minTickGap={16} />
+        <YAxis tick={colors.axisTick} tickLine={false} axisLine={false} width={32} allowDecimals={false} />
         <Tooltip
-          cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+          cursor={{ fill: colors.barCursor }}
           content={({ active, payload }) => {
             const bucket = active && payload?.[0]?.payload;
             if (!bucket) return null;
@@ -120,7 +133,7 @@ export function ActivityChart({ buckets, unit }: { buckets: { start: number; gam
             return <TooltipBox title={title} value={`${bucket.games} ${t('profile.gamesShort')}`} />;
           }}
         />
-        <Bar dataKey="games" fill={SERIES} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+        <Bar dataKey="games" fill={colors.series} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );

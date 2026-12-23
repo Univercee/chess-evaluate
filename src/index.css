@@ -46,6 +46,16 @@
   /* Main actions: paper text 5.5:1; hover goes darker, so the text only gains contrast */
   --color-steel-blue: #1a5f91;
   --color-steel-blue-dark: #154d76;
+
+  /* Text and knobs on steel-blue (main actions, selected choices, switches that are on): white in every theme */
+  --color-on-accent: #ffffff;
+
+  /* The sides' colors (evaluation bar, graph, player squares): White's and Black's, the same in every theme but
+     the graph's Black area, lighter in the light one */
+  --color-side-white: #eee7d7;
+  --color-side-white-dim: #ddd8cc;
+  --color-side-black: #0b0f17;
+  --color-side-black-raised: #232d3f;
 }
 
 /* Thin, dark scrollbars for the lists inside panels (moves, games, openings): the browser's default is
@@ -70,6 +80,85 @@
     background-color: var(--color-gray-500);
   }
 }
+
+/*
+ * Text in a move class's color (moveClassTextColor): the class colors read at ≥4.5:1 on the dark cards,
+ * but blunder red (3.1:1), whose text takes a lighter red. The light theme darkens them all (≥4.6:1 on
+ * gray-700, its darkest surface), below.
+ */
+:root {
+  --mc-text-brilliant: #1baca6;
+  --mc-text-only: #4fa6ee;
+  --mc-text-best: #4fb35a;
+  --mc-text-excellent: #6aa860;
+  --mc-text-good: #a1c270;
+  --mc-text-book: #b58a6c;
+  --mc-text-forced: #9ca3af;
+  --mc-text-inaccuracy: #c99a45;
+  --mc-text-mistake: #e8833a;
+  --mc-text-miss: #e0523f;
+  --mc-text-blunder: #ef5b5b;
+}
+
+/*
+ * Light theme: <html data-theme="light"> (src/theme.ts: the device's choice or the settings menu's).
+ * Tailwind's color utilities read these variables where they are used, so the page takes the light
+ * values without touching the components. The scale keeps its roles, inverted: gray-900 is the page,
+ * gray-800 the cards (lighter than the page, with a hairline and a small shadow below, as a light card
+ * barely stands out by its color; buttons get a smaller one), gray-700 the secondary buttons and fields, gray-100 the main text,
+ * gray-500 the darkest muted text (≥4.8:1 on gray-700). White is "the strongest text" in the components
+ * (hover:text-white, text-white on secondary buttons), so it turns ink; text and knobs on steel-blue
+ * are on-accent, white in both themes. Steel-blue is a brighter blue than the dark theme's (white on it
+ * 5.3:1, on its hover 6.9:1). Glow darkens, as #5cc8ff can't be seen on a light page.
+ */
+[data-theme='light'] {
+  color-scheme: light;
+  --color-gray-50: #0b0f17;
+  --color-gray-100: #10151e;
+  --color-gray-200: #1d2430;
+  --color-gray-300: #2c3441;
+  --color-gray-400: #3d4655;
+  --color-gray-500: #4e5767;
+  --color-gray-600: #b3ab9b;
+  --color-gray-700: #d9d2c3;
+  --color-gray-800: #fbfaf6;
+  --color-gray-900: #ebe6db;
+  --color-gray-950: #e0dacd;
+  --color-white: #0b0f17;
+  --color-ink: #ebe6db;
+  --color-ink-raised: #fbfaf6;
+  --color-steel: #d9d2c3;
+  --color-fog: #3d4655;
+  --color-paper: #10151e;
+  --color-blade: #0b0f17;
+  --color-glow: #0b63a3;
+  --color-steel-blue: #1f6fb5;
+  --color-steel-blue-dark: #185c9c;
+  --mc-text-brilliant: #106460;
+  --mc-text-only: #2c5d85;
+  --mc-text-best: #2c6432;
+  --mc-text-excellent: #3d6138;
+  --mc-text-good: #4f5f37;
+  --mc-text-book: #6e5442;
+  --mc-text-forced: #565a60;
+  --mc-text-inaccuracy: #6f5526;
+  --mc-text-mistake: #844b21;
+  --mc-text-miss: #9b392b;
+  --mc-text-blunder: #ab2528;
+  /* The graph's Black area: a slate rather than ink, lighter on the light page */
+  --color-side-black-raised: #4b5567;
+}
+/* Cards: a hairline and a small shadow. Not on elements with their own shadow or ring (both are box-shadow) */
+[data-theme='light'] .bg-gray-800:not([class*='shadow']):not([class*='ring-']) {
+  box-shadow: 0 0 0 1px rgb(11 15 23 / 0.07), 0 1px 2px rgb(11 15 23 / 0.06), 0 3px 8px rgb(11 15 23 / 0.06);
+}
+/* Buttons and links styled as buttons (secondary gray-700, main steel-blue): a smaller shadow, none while disabled */
+[data-theme='light'] :is(button, a).bg-gray-700:not(:disabled):not([class*='shadow']):not([class*='ring-']),
+[data-theme='light'] :is(button, a).bg-steel-blue:not(:disabled):not([class*='shadow']):not([class*='ring-']) {
+  box-shadow: 0 1px 2px rgb(11 15 23 / 0.12), 0 1px 1px rgb(11 15 23 / 0.06);
+}
+/* The main button keeps its teal face and white text in either theme (not a theme variable) */
+[data-theme='light'] .cta-brilliant { color: #fff; }
 
 @layer base {
   /* Tailwind v4 resets buttons to the default cursor; restore the pointer for everything clickable.

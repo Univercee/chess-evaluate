@@ -252,7 +252,7 @@ function PasteImport({ kind, onLoad }: PasteImportProps) {
       <button
         type="submit"
         disabled={!text.trim()}
-        className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-md font-medium transition-colors"
+        className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-700 disabled:text-gray-500 text-on-accent rounded-md font-medium transition-colors"
       >
         {t('import.load')}
       </button>
@@ -557,7 +557,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
         <button
           type="submit"
           disabled={loading || !username.trim()}
-          className="px-3 py-2 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
+          className="px-3 py-2 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-600 disabled:cursor-not-allowed text-on-accent font-medium rounded-md transition-colors"
         >
           {t('import.search')}
         </button>
@@ -620,7 +620,7 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
                               <span key={side}>
                                 {i > 0 && <span className="text-gray-500 font-normal"> – </span>}
                                 <span
-                                  className={`inline-block w-2.5 h-2.5 mr-1.5 align-[-1px] rounded-sm border border-gray-500 ${side === 'w' ? 'bg-gray-100' : 'bg-gray-950'}`}
+                                  className={`inline-block w-2.5 h-2.5 mr-1.5 align-[-1px] rounded-sm border border-gray-500 ${side === 'w' ? 'bg-side-white' : 'bg-side-black'}`}
                                   aria-label={t(side === 'w' ? 'player.white' : 'player.black')}
                                 />
                                 {playerName(player, t(side === 'w' ? 'player.white' : 'player.black'))}

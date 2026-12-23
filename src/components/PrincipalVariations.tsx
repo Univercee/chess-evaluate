@@ -149,11 +149,11 @@ export const PrincipalVariations = memo(function PrincipalVariations({
           <MoveUpRight className={`w-4 h-4 transition-colors ${showArrow ? 'text-glow' : 'text-gray-500'}`} />
           <span
             className={`relative w-8 h-4 rounded-full transition-colors ${
-              showArrow ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500'
+              showArrow ? 'bg-steel-blue' : 'bg-gray-600 group-hover:bg-gray-500/50'
             }`}
           >
             <span
-              className={`absolute top-0.5 left-0.5 w-3 h-3 rounded-full bg-white transition-transform ${
+              className={`absolute top-0.5 left-0.5 w-3 h-3 rounded-full bg-on-accent transition-transform ${
                 showArrow ? 'translate-x-4' : ''
               }`}
             />
@@ -186,8 +186,8 @@ export const PrincipalVariations = memo(function PrincipalVariations({
                   <span
                     className={`shrink-0 w-14 text-center rounded px-1 text-sm font-mono font-bold border ${
                       whiteScore >= 0
-                        ? 'bg-gray-100 text-gray-900 border-gray-100'
-                        : 'bg-gray-950 text-gray-100 border-gray-600'
+                        ? 'bg-side-white text-side-black border-side-white'
+                        : 'bg-side-black text-side-white border-gray-600'
                     }`}
                   >
                     {formatScore(line.score, sideToMove)}

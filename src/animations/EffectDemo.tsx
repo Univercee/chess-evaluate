@@ -212,7 +212,7 @@ export function EffectDemo({ moveClass, effect, without, example, active, onStar
           <button
             onClick={start}
             disabled={isBusy}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 rounded-lg bg-steel-blue hover:bg-steel-blue-dark text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:hover:bg-steel-blue"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 rounded-lg bg-steel-blue hover:bg-steel-blue-dark text-on-accent text-sm font-semibold transition-colors disabled:opacity-50 disabled:hover:bg-steel-blue"
           >
             <Play className="w-4 h-4" aria-hidden />
             {t('animations.play')}

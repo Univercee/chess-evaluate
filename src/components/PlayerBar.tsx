@@ -91,7 +91,7 @@ export function PlayerBar({ player, opening, openingLine = [], clock, isActive =
       ) : (
         <div
           className={`w-8 h-8 rounded-md shrink-0 border border-gray-600 ${
-            player.color === 'w' ? 'bg-gray-100' : 'bg-gray-950 ring-1 ring-gray-500'
+            player.color === 'w' ? 'bg-side-white' : 'bg-side-black ring-1 ring-gray-500'
           }`}
         />
       )}

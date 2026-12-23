@@ -51,7 +51,7 @@ const MoveCell = memo(function MoveCell({ index, move, isCurrent, hasVariation, 
         isCurrent
           ? hasVariation
             ? 'bg-steel-blue/30 text-gray-100'
-            : 'bg-steel-blue text-white'
+            : 'bg-steel-blue text-on-accent'
           : 'text-gray-200 enabled:hover:bg-gray-700'
       }`}
     >
@@ -198,7 +198,7 @@ export const MoveNavigator = memo(function MoveNavigator({
                 ref={isLast ? activeRef : undefined}
                 onClick={() => onVariationChange?.(variation.slice(0, i + 1))}
                 className={`px-1.5 py-0.5 rounded italic transition-colors ${
-                  isLast ? 'bg-steel-blue text-white' : 'text-gray-100 hover:bg-gray-700'
+                  isLast ? 'bg-steel-blue text-on-accent' : 'text-gray-100 hover:bg-gray-700'
                 }`}
               >
                 {move}

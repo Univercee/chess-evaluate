@@ -434,7 +434,7 @@ function App({ hidden = false }: AppProps) {
             />
           )}
           {engineError && (
-            <div className="absolute top-2 right-2 bg-red-800/90 text-white px-3 py-1 rounded-lg text-sm">
+            <div className="absolute top-2 right-2 bg-red-800/90 text-on-accent px-3 py-1 rounded-lg text-sm">
               ⚠️ {t('analysis.engineError')}
             </div>
           )}

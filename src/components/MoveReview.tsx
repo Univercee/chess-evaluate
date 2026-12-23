@@ -108,7 +108,7 @@ export const MoveReview = memo(function MoveReview({
             onOpenOverlay();
           }}
           disabled={isOverlayOpen}
-          className="mt-2 w-full py-2 bg-steel-blue enabled:hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors disabled:opacity-40 disabled:cursor-default"
+          className="mt-2 w-full py-2 bg-steel-blue enabled:hover:bg-steel-blue-dark text-on-accent rounded-md font-medium transition-colors disabled:opacity-40 disabled:cursor-default"
         >
           {t('review.start')}
         </button>

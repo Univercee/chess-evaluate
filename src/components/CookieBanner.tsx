@@ -44,7 +44,7 @@ export function CookieBanner({
               </button>
               <button
                 onClick={() => setConsent('granted')}
-                className="px-3 py-1.5 rounded-md bg-steel-blue hover:bg-steel-blue-dark text-white font-medium transition-colors"
+                className="px-3 py-1.5 rounded-md bg-steel-blue hover:bg-steel-blue-dark text-on-accent font-medium transition-colors"
               >
                 {t('consent.accept')}
               </button>
@@ -97,7 +97,7 @@ function PrivacyDialog({ onClose }: { onClose: () => void }) {
           <button onClick={() => choose('denied')} className="px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-600 text-white">
             {t('consent.decline')}
           </button>
-          <button onClick={() => choose('granted')} className="px-3 py-1.5 rounded-md bg-steel-blue hover:bg-steel-blue-dark text-white font-medium">
+          <button onClick={() => choose('granted')} className="px-3 py-1.5 rounded-md bg-steel-blue hover:bg-steel-blue-dark text-on-accent font-medium">
             {t('consent.accept')}
           </button>
         </div>

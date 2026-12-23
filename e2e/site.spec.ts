@@ -145,6 +145,31 @@ test.describe('pages', () => {
   });
 });
 
+test.describe('theme', () => {
+  test('follows the device, the settings choose one, and the choice is kept after a reload', async ({ page }) => {
+    const html = page.locator('html');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/analysis');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+
+    await openSettings(page);
+    const choices = page.getByRole('group', { name: 'Theme' });
+    await expect(choices.getByRole('button', { name: 'System', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await choices.getByRole('button', { name: 'Dark', exact: true }).click();
+    await expect(html).not.toHaveAttribute('data-theme', 'light');
+
+    // Set before the first paint too (index.html's script), whatever the device asks
+    await page.reload();
+    await expect(html).not.toHaveAttribute('data-theme', 'light');
+    await openSettings(page);
+    await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light', exact: true }).click();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.reload();
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#EBE6DB');
+  });
+});
+
 test.describe('openings', () => {
   const current = (page: Page) => page.getByRole('region', { name: 'Current opening' });
   /** The name in the card, not those of the book moves under it */

@@ -64,10 +64,10 @@ function EvaluationBarComponent({ score, width = 40, height, currentMove, result
 
   // Determine text color based on background
   const getTextColor = () => {
-    if (result) return result === '0-1' ? 'text-white' : 'text-gray-800';
+    if (result) return result === '0-1' ? 'text-side-white' : 'text-side-black';
     if (!whiteScore) return 'text-gray-600';
 
-    return whiteScore.value >= 0 ? 'text-gray-800' : 'text-white';
+    return whiteScore.value >= 0 ? 'text-side-black' : 'text-side-white';
   };
 
   const fillPercentage = getFillPercentage();
@@ -80,9 +80,9 @@ function EvaluationBarComponent({ score, width = 40, height, currentMove, result
       style={{ width: `${width}px`, height: `${height}px` }}
     >
       {/* White's part over Black's: resized by a transform, so the compositor animates it without layout */}
-      <div className="absolute inset-0 bg-gray-900" />
+      <div className="absolute inset-0 bg-side-black" />
       <div
-        className={`absolute inset-0 bg-gray-100 transition-transform duration-500 ease-out ${flipped ? 'origin-top' : 'origin-bottom'}`}
+        className={`absolute inset-0 bg-side-white transition-transform duration-500 ease-out ${flipped ? 'origin-top' : 'origin-bottom'}`}
         style={{ transform: `scaleY(${fillPercentage / 100})` }}
       />
 

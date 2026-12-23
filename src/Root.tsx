@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import App from './App';
-import lockupUrl from './assets/brand/lockup-dark.svg';
-import markUrl from './assets/brand/mark-dark.svg';
+import lockupDarkUrl from './assets/brand/lockup-dark.svg';
+import lockupLightUrl from './assets/brand/lockup-light.svg';
+import markDarkUrl from './assets/brand/mark-dark.svg';
+import markLightUrl from './assets/brand/mark-light.svg';
 import { LandingScreen } from './landing/LandingScreen';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { CookieBanner } from './components/CookieBanner';
@@ -10,6 +12,7 @@ import { MotionDialog } from './components/MotionDialog';
 import { SettingsMenu } from './components/SettingsMenu';
 import { NavMenu, NavTabs, useNavFit } from './components/SiteNav';
 import { useMotion } from './motion';
+import { useTheme } from './theme';
 import { SeoContent, SeoIntro, SiteFooter } from './components/SeoContent';
 import { counterId, hit } from './analytics';
 import { getSeoTexts, LEGAL_PAGES, pageForPath } from './seo';
@@ -47,6 +50,10 @@ export function Root() {
   const isAnimations = page === 'animations';
   const isScreen = isAnalysis || isPlay || isOpenings || isProfile;
   const nav = useNavFit();
+  // The logo for the page's background: paper letters on ink, ink letters on the light theme
+  const isLight = useTheme().theme === 'light';
+  const lockupUrl = isLight ? lockupLightUrl : lockupDarkUrl;
+  const markUrl = isLight ? markLightUrl : markDarkUrl;
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [openingsVisited, setOpeningsVisited] = useState(isOpenings);
   const [profileVisited, setProfileVisited] = useState(isProfile);

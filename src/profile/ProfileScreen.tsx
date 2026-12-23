@@ -162,7 +162,7 @@ export function ProfileScreen({ hidden = false }: { hidden?: boolean }) {
         <button
           type="submit"
           disabled={!username.trim()}
-          className="px-4 py-1.5 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-md font-medium transition-colors"
+          className="px-4 py-1.5 bg-steel-blue hover:bg-steel-blue-dark disabled:bg-gray-700 disabled:text-gray-500 text-on-accent rounded-md font-medium transition-colors"
         >
           {t('profile.collect')}
         </button>
@@ -495,13 +495,13 @@ function ProfileResults({ data, platform, months, timeClass, onTimeClassChange }
                   className="flex items-center gap-3 px-2 py-1.5 rounded text-sm text-left hover:bg-gray-700 transition-colors"
                 >
                   <span
-                    className="w-20 shrink-0 text-center text-xs font-semibold rounded px-1.5 py-0.5 text-gray-900 whitespace-nowrap overflow-hidden text-ellipsis"
+                    className="w-20 shrink-0 text-center text-xs font-semibold rounded px-1.5 py-0.5 text-side-black whitespace-nowrap overflow-hidden text-ellipsis"
                     style={{ backgroundColor: OUTCOME_COLORS[g.outcome] }}
                   >
                     {t(OUTCOME_KEYS[g.outcome])}
                   </span>
                   <span
-                    className={`w-3 h-3 shrink-0 rounded-sm border border-gray-500 ${g.color === 'w' ? 'bg-gray-100' : 'bg-gray-950'}`}
+                    className={`w-3 h-3 shrink-0 rounded-sm border border-gray-500 ${g.color === 'w' ? 'bg-side-white' : 'bg-side-black'}`}
                     aria-label={t(g.color === 'w' ? 'player.white' : 'player.black')}
                   />
                   <span className="text-white truncate min-w-0 flex-1">

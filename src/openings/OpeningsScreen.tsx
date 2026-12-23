@@ -323,7 +323,7 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
             <button
               onClick={analyze}
               disabled={moves.length === 0}
-              className="col-span-2 flex items-center justify-center gap-1.5 py-2 text-sm bg-steel-blue hover:bg-steel-blue-dark disabled:opacity-40 text-white rounded-md font-medium transition-colors"
+              className="col-span-2 flex items-center justify-center gap-1.5 py-2 text-sm bg-steel-blue hover:bg-steel-blue-dark disabled:opacity-40 text-on-accent rounded-md font-medium transition-colors"
             >
               <Search className="w-4 h-4" aria-hidden />
               {t('openings.analyze')}

@@ -21,11 +21,12 @@ export const MOVE_CLASS_META: Record<MoveClass, { color: string; label: Translat
 };
 
 /**
- * Color for text in a class's color on the dark UI. Every class color reads at ≥4.5:1 on the cards
- * but the blunder red (3.1:1), which stays for shapes; its text takes a lighter red (5.3:1).
+ * Color for text in a class's color, as a CSS value (`var(--mc-text-<class>)`, index.css): the class
+ * colors on the dark theme (blunder's text a lighter red, its own reads 3.1:1), darker ones on the light.
+ * For style properties only, not SVG attributes; shapes take MOVE_CLASS_META's color.
  */
 export function moveClassTextColor(moveClass: MoveClass): string {
-  return moveClass === 'blunder' ? '#ef5b5b' : MOVE_CLASS_META[moveClass].color;
+  return `var(--mc-text-${moveClass})`;
 }
 
 /** Classes for which the review points out the engine's best move instead */

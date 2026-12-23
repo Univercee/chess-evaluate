@@ -50,7 +50,7 @@ export function MotionDialog() {
           <button
             ref={animateRef}
             onClick={() => choose('animate')}
-            className="px-3 py-1.5 rounded-md bg-steel-blue hover:bg-steel-blue-dark text-white font-medium"
+            className="px-3 py-1.5 rounded-md bg-steel-blue hover:bg-steel-blue-dark text-on-accent font-medium"
           >
             {t('motion.animate')}
           </button>

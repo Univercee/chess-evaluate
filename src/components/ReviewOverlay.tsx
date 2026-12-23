@@ -93,7 +93,7 @@ export const ReviewOverlay = memo(function ReviewOverlay({
                     goal('review_start');
                     onRequestChange(true);
                   }}
-                  className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors"
+                  className="w-full py-2 bg-steel-blue hover:bg-steel-blue-dark text-on-accent rounded-md font-medium transition-colors"
                 >
                   {t('review.start')}
                 </button>
@@ -121,7 +121,7 @@ export const ReviewOverlay = memo(function ReviewOverlay({
         {isRequested && (isComplete || (review.error && !review.isRunning)) && (
           <button
             onClick={onClose}
-            className="shrink-0 w-full mt-2 sm:mt-3 py-1.5 sm:py-2 bg-steel-blue hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors"
+            className="shrink-0 w-full mt-2 sm:mt-3 py-1.5 sm:py-2 bg-steel-blue hover:bg-steel-blue-dark text-on-accent rounded-md font-medium transition-colors"
           >
             {t('review.toBoard')}
           </button>
