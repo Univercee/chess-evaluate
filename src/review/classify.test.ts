@@ -79,10 +79,13 @@ describe('classifyMove: by the win-% lost', () => {
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)])))).toBe('mistake');
   });
 
-  it("a loss of 5+ right after the opponent's mistake, blunder or miss is a miss", () => {
+  it("a loss of 10+ right after the opponent's mistake, blunder or miss is a miss", () => {
     for (const previousClass of ['mistake', 'blunder', 'miss'] as const) {
       expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)]), { previousClass }))).toBe('miss');
-      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(60)]), { previousClass }))).toBe('miss');
+      // Just past 10 win-%
+      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(120)]), { previousClass }))).toBe('miss');
+      // An inaccuracy's loss (about 6) stays an inaccuracy
+      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(60)]), { previousClass }))).toBe('inaccuracy');
     }
     // Not after an inaccuracy, and not when losing under 5
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)]), { previousClass: 'inaccuracy' }))).toBe('mistake');
@@ -319,7 +322,7 @@ describe('book moves', () => {
   it('stay a mistake, a miss or a blunder', () => {
     const best = evalOf(['f1b5', cp(30)], ['f1c4', cp(20)]);
     expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(130)]), inBook))).toBe('mistake');
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(50)]), { ...inBook, previousClass: 'mistake' }))).toBe('miss');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(130)]), { ...inBook, previousClass: 'mistake' }))).toBe('miss');
     expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', mate(3)]), inBook))).toBe('blunder');
   });
 });

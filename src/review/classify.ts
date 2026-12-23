@@ -27,8 +27,9 @@ import { StockfishScore } from '../hooks/useStockfish';
  *     be drawn by rule (stalemate, repetition, insufficient material, 50 moves); a loss of 15+
  *     without any of these, however big, is a mistake (our own rules, closer to Chess.com than
  *     Lichess, which calls any 15+ loss a blunder);
- *   - miss = a loss of 5+ win-% points right after the opponent's mistake, blunder or miss (the
- *     chance it gave was let go), unless the move is a blunder itself;
+ *   - miss = a loss of 10+ win-% points right after the opponent's mistake, blunder or miss (the
+ *     chance it gave was let go), unless the move is a blunder itself; a smaller loss there stays
+ *     an inaccuracy;
  *   - book = a move of opening theory (src/openings/), whatever its class would be, unless it is a
  *     blunder, a mistake or a miss: the tables also name bad openings (the Damiano Defense).
  */
@@ -94,8 +95,10 @@ function playUci(chess: Chess, uci: string) {
 /** Material (in pawns) that counts as won, lost or sacrificed: at least the exchange */
 const MATERIAL_THRESHOLD = 2;
 
-/** The opponent's errors after which a move losing 5+ win-% is a miss rather than an inaccuracy or mistake */
+/** The opponent's errors after which a mistake (a loss of MISS_MIN_LOSS+) is a miss */
 const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
+/** Win-% a miss loses at least: an inaccuracy after the opponent's error stays an inaccuracy */
+const MISS_MIN_LOSS = 10;
 /** Win-% at which a position counts as winning: letting it be drawn by rule is a blunder */
 const WINNING = 70;
 /** How far to follow a line when looking for material won or lost */
@@ -366,7 +369,8 @@ function classifyByEngine(ctx: MoveContext): MoveClass | null {
   if (loss >= 15 && (givesUpMaterial || allowsMate || allowsDraw)) return 'blunder';
 
   // Miss: the opponent's error (a mistake, blunder or miss) gave a chance, and this move let it go
-  if (previousClass && CHANCE_GIVING.has(previousClass)) return 'miss';
+  // with a mistake's loss (a smaller one stays an inaccuracy); a blunder stays a blunder
+  if (loss >= MISS_MIN_LOSS && previousClass && CHANCE_GIVING.has(previousClass)) return 'miss';
 
   if (loss < 10) return 'inaccuracy';
   return 'mistake';
