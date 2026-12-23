@@ -237,7 +237,7 @@ export const PrincipalVariations = memo(function PrincipalVariations({
             >
               {ENGINES.map((engine) => (
                 <option key={engine.id} value={engine.id}>
-                  {engine.name}
+                  {engine.name} · {t(engine.speed)}
                 </option>
               ))}
             </select>
