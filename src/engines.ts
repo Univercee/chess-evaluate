@@ -13,16 +13,14 @@ export interface EngineInfo {
   name: string;
   /** Worker script; its .wasm is loaded from the same folder */
   url: string;
-  /** How fast it is next to the other one, shown beside its name */
-  speed: 'engine.faster' | 'engine.slower';
 }
 
 // Relative to the deploy base (e.g. /chess/ when built with BASE_PATH), see `base` in vite.config.js
 const BASE = import.meta.env.BASE_URL;
 
 export const ENGINES: EngineInfo[] = [
-  { id: 'sf19-lite', name: 'Stockfish 19 Lite', url: `${BASE}stockfish/stockfish-19-lite-single.js`, speed: 'engine.faster' },
-  { id: 'sf-2018', name: 'Stockfish 2018 (classic)', url: `${BASE}stockfish/stockfish.js`, speed: 'engine.slower' },
+  { id: 'sf19-lite', name: 'Stockfish 19 Lite', url: `${BASE}stockfish/stockfish-19-lite-single.js` },
+  { id: 'sf-2018', name: 'Stockfish 2018 (classic)', url: `${BASE}stockfish/stockfish.js` },
 ];
 
 export const DEFAULT_ENGINE_ID = ENGINES[0].id;
