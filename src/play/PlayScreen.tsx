@@ -294,7 +294,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
 
   // A move also in two taps or clicks (piece, then square), only when a move can be made now
   // A pawn reaching the last rank first asks for the piece
-  const promotion = usePromotion(fen, onPieceDrop);
+  const promotion = usePromotion(fen, onPieceDrop, canMove);
   const tapMove = useTapToMove(fen, canMove, promotion.tryMove);
 
   // Sounds: the moves, and the end of the game once per game, however it came
