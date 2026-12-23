@@ -136,7 +136,7 @@ async function review(browser, id) {
   await page.getByRole("tab", { name: "PGN" }).click();
   await page.getByLabel("Paste a PGN").fill(GAMES[id].pgn);
   await page.getByRole("button", { name: "Load", exact: true }).click();
-  await page.getByRole("button", { name: "Start game review" }).click();
+  await page.getByRole("button", { name: "Start game review", disabled: false }).click();
   await page.getByText("Accuracy", { exact: true }).waitFor({ timeout: 300_000 });
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("gameReviews") ?? "null"));
   await page.close();

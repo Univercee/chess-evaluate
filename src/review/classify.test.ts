@@ -79,10 +79,13 @@ describe('classifyMove: by the win-% lost', () => {
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)])))).toBe('mistake');
   });
 
-  it("a loss of 5+ right after the opponent's mistake, blunder or miss is a miss", () => {
+  it("a loss of 10+ right after the opponent's mistake, blunder or miss is a miss", () => {
     for (const previousClass of ['mistake', 'blunder', 'miss'] as const) {
       expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)]), { previousClass }))).toBe('miss');
-      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(60)]), { previousClass }))).toBe('miss');
+      // Just past 10 win-%
+      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(120)]), { previousClass }))).toBe('miss');
+      // An inaccuracy's loss (about 6) stays an inaccuracy
+      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(60)]), { previousClass }))).toBe('inaccuracy');
     }
     // Not after an inaccuracy, and not when losing under 5
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)]), { previousClass: 'inaccuracy' }))).toBe('mistake');
@@ -131,6 +134,13 @@ describe('classifyMove: blunder and miss', () => {
     // Ng5 hangs the knight to the queen (here the queen isn't hanging: no error before it)
     const after = evalOf([['h4g5', 'd2d3'], cp(900)]);
     expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', takeQueen, after))).toBe('blunder');
+  });
+
+  it('giving up own material is a blunder only from a loss of 20', () => {
+    // The same Ng5 where the queen doesn't hang: about 16 and 22.5 win-% lost
+    const before = evalOf([['b1c3', 'h4e7'], cp(100)], [['d2d3', 'h4e7'], cp(80)]);
+    expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', before, evalOf([['h4g5', 'd2d3'], cp(80)])))).toBe('mistake');
+    expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', before, evalOf([['h4g5', 'd2d3'], cp(150)])))).toBe('blunder');
   });
 
   it('a miss that also gives up own material is a blunder', () => {
@@ -319,7 +329,7 @@ describe('book moves', () => {
   it('stay a mistake, a miss or a blunder', () => {
     const best = evalOf(['f1b5', cp(30)], ['f1c4', cp(20)]);
     expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(130)]), inBook))).toBe('mistake');
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(50)]), { ...inBook, previousClass: 'mistake' }))).toBe('miss');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(130)]), { ...inBook, previousClass: 'mistake' }))).toBe('miss');
     expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', mate(3)]), inBook))).toBe('blunder');
   });
 });

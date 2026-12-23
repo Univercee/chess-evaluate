@@ -5,10 +5,10 @@ import { StockfishScore } from '../hooks/useStockfish';
  * Move classification for game review.
  *
  * Implemented from published rules (no code copied):
- * - Win probability and the inaccuracy/mistake/blunder thresholds follow Lichess:
+ * - Win probability and the inaccuracy/mistake thresholds follow Lichess:
  *   winning chances = 2 / (1 + e^(-0.00368208·cp)) - 1 with cp capped at ±1000 (mates count as ±1000),
- *   and a drop of 0.1 / 0.2 / 0.3 in winning chances (= 5 / 10 / 15 win-% points) is an
- *   inaccuracy / mistake / blunder candidate.
+ *   and a drop of 0.1 / 0.2 in winning chances (= 5 / 10 win-% points) is an inaccuracy /
+ *   mistake (Lichess's blunder, 0.3 = 15 points, isn't used: see blunder below).
  *   https://github.com/lichess-org/lila (modules/tree/src/main/Advice.scala, scalachess eval.scala),
  *   https://github.com/lichess-org/lila/pull/11148
  * - Only move, best, excellent and good follow the scheme of the open-source Chess.com-style review
@@ -21,14 +21,15 @@ import { StockfishScore } from '../hooks/useStockfish';
  *     sacrificed again (a capture taken back a move late, an offer not taken). In the endgame it
  *     must be the only strong move, and when the mover is already well ahead in material it must
  *     not lower the evaluation;
- *   - blunder = a loss of 15+ win-% points that gives up the mover's own material (compared with
- *     the best line: a piece lost whatever is played isn't given up by this move, a piece the
- *     opponent just took and can be taken back is), allows mate, or lets a winning position (70%+)
- *     be drawn by rule (stalemate, repetition, insufficient material, 50 moves); a loss of 15+
- *     without any of these, however big, is a mistake (our own rules, closer to Chess.com than
- *     Lichess, which calls any 15+ loss a blunder);
- *   - miss = a loss of 5+ win-% points right after the opponent's mistake, blunder or miss (the
- *     chance it gave was let go), unless the move is a blunder itself;
+ *   - blunder = a loss of 20+ win-% points (Chess.com's 0.20 expected points) that gives up the
+ *     mover's own material (compared with the best line: a piece lost whatever is played isn't
+ *     given up by this move, a piece the opponent just took and can be taken back is), allows mate,
+ *     or lets a winning position (70%+) be drawn by rule (stalemate, repetition, insufficient
+ *     material, 50 moves); a loss of 10+ without any of these, however big, is a mistake (our own
+ *     rules, closer to Chess.com than Lichess, which calls any 15+ loss a blunder);
+ *   - miss = a loss of 10+ win-% points right after the opponent's mistake, blunder or miss (the
+ *     chance it gave was let go), unless the move is a blunder itself; a smaller loss there stays
+ *     an inaccuracy;
  *   - book = a move of opening theory (src/openings/), whatever its class would be, unless it is a
  *     blunder, a mistake or a miss: the tables also name bad openings (the Damiano Defense).
  */
@@ -93,9 +94,13 @@ function playUci(chess: Chess, uci: string) {
 
 /** Material (in pawns) that counts as won, lost or sacrificed: at least the exchange */
 const MATERIAL_THRESHOLD = 2;
+/** Win-% a blunder loses at least: Chess.com's 0.20 expected points (Lichess's blunder is 15) */
+const BLUNDER_MIN_LOSS = 20;
 
-/** The opponent's errors after which a move losing 5+ win-% is a miss rather than an inaccuracy or mistake */
+/** The opponent's errors after which a mistake (a loss of MISS_MIN_LOSS+) is a miss */
 const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
+/** Win-% a miss loses at least: an inaccuracy after the opponent's error stays an inaccuracy */
+const MISS_MIN_LOSS = 10;
 /** Win-% at which a position counts as winning: letting it be drawn by rule is a blunder */
 const WINNING = 70;
 /** How far to follow a line when looking for material won or lost */
@@ -363,10 +368,11 @@ function classifyByEngine(ctx: MoveContext): MoveClass | null {
   // only getting worse), is a mistake, as on Chess.com
   const allowsMate = isMateAgainst(playedScore) && !isMateAgainst(bestLine.score);
   const allowsDraw = !!drawnAfter && winBefore >= WINNING;
-  if (loss >= 15 && (givesUpMaterial || allowsMate || allowsDraw)) return 'blunder';
+  if (loss >= BLUNDER_MIN_LOSS && (givesUpMaterial || allowsMate || allowsDraw)) return 'blunder';
 
   // Miss: the opponent's error (a mistake, blunder or miss) gave a chance, and this move let it go
-  if (previousClass && CHANCE_GIVING.has(previousClass)) return 'miss';
+  // with a mistake's loss (a smaller one stays an inaccuracy); a blunder stays a blunder
+  if (loss >= MISS_MIN_LOSS && previousClass && CHANCE_GIVING.has(previousClass)) return 'miss';
 
   if (loss < 10) return 'inaccuracy';
   return 'mistake';
