@@ -78,6 +78,13 @@ const GAMES = {
     year: 1614,
     pgn: "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7 Kxf7 7. Qf3+ Ke6 8. Nc3 Ncb4 9. a3 Nxc2+ 10. Kd1 Nxa1 11. Nxd5 Kd6 12. d4 c6 13. Bf4 exf4 14. Nxf4 *",
   },
+  siberian: {
+    white: "Smith-Morra Gambit",
+    black: "the Siberian Trap",
+    event: "Sicilian Defence",
+    pgn: "1. e4 c5 2. d4 cxd4 3. c3 dxc3 4. Nxc3 Nc6 5. Nf3 e6 6. Bc4 Qc7 7. Qe2 Nf6 8. O-O Ng4 9. h3 Nd4 10. Nxd4 Qh2# 0-1",
+    outcome: { winner: "b", termination: "checkmate" },
+  },
   friedtrap: {
     white: "Fried Liver Attack",
     black: "the 7...Kg8 trap",
