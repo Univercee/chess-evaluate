@@ -7,6 +7,7 @@ import { MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge, moveClassTextColor }
 import { t, useLanguage } from '../i18n';
 import { goal } from '../analytics';
 import { colorAt, startInfo } from '../startPosition';
+import { isReviewComplete } from '../review/reviewAction';
 
 interface ReviewOverlayProps {
   review: GameReview;
@@ -22,11 +23,6 @@ interface ReviewOverlayProps {
   /** Go to the position after the given game move (1-based ply); the parent closes the overlay */
   onJump: (ply: number) => void;
   onClose: () => void;
-}
-
-/** Whether every position of the game has been evaluated (accuracy and rating can be shown) */
-export function isReviewComplete(review: GameReview) {
-  return !review.isRunning && review.total > 0 && review.evaluated === review.total;
 }
 
 /**

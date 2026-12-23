@@ -2,7 +2,8 @@ import { memo, useMemo } from 'react';
 import { GameReview } from '../review/useGameReview';
 import { ERROR_CLASSES, MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from './MoveClassBadge';
 import { EvalGraph } from './EvalGraph';
-import { isReviewComplete, ReviewProgress } from './ReviewOverlay';
+import { ReviewProgress } from './ReviewOverlay';
+import { reviewAction } from '../review/reviewAction';
 import { t, useLanguage } from '../i18n';
 import { goal } from '../analytics';
 import { moveNumberLabel, startInfo } from '../startPosition';
@@ -12,7 +13,7 @@ interface MoveReviewProps {
   /** Whether the review was started; it doesn't run by default */
   isRequested: boolean;
   onRequestChange: (requested: boolean) => void;
-  /** The review is shown over the board (ReviewOverlay): its buttons aren't repeated here */
+  /** The review is shown over the board (ReviewOverlay): the button here waits, disabled */
   isOverlayOpen: boolean;
   /** Show the review over the board (its progress or results) */
   onOpenOverlay: () => void;
@@ -49,7 +50,7 @@ export const MoveReview = memo(function MoveReview({
   useLanguage();
 
   const start = startInfo(startFen);
-  const isComplete = isReviewComplete(review);
+  const action = reviewAction(review, isRequested, isOverlayOpen);
   // Not reviewed yet: an empty graph over the game's length, which already jumps to a move
   const emptyWin = useMemo(() => new Array<null>(moves.length + 1).fill(null), [moves.length]);
   const whiteWin = review.total > 0 ? review.whiteWin : emptyWin;
@@ -99,33 +100,39 @@ export const MoveReview = memo(function MoveReview({
 
       {review.error && <p className="mt-2 px-1 text-sm text-red-400">{t('review.failed')}</p>}
 
-      {/* While the board asks whether to review, it stays here, disabled: the board's own one starts it */}
-      {!isRequested && (
-        <button
-          onClick={() => {
-            goal('review_start');
-            onRequestChange(true);
-            onOpenOverlay();
-          }}
-          disabled={isOverlayOpen}
-          className="mt-2 w-full py-2 bg-steel-blue enabled:hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors disabled:opacity-40 disabled:cursor-default"
-        >
-          {t('review.start')}
-        </button>
-      )}
-      {!isOverlayOpen && isRequested && review.isRunning && (
-        <ReviewProgress progress={progress} onStop={() => onRequestChange(false)} className="mt-2" />
-      )}
-      {/* Stays while the results are on the board, disabled there */}
-      {isRequested && isComplete && (
-        <button
-          onClick={onOpenOverlay}
-          disabled={isOverlayOpen}
-          className="mt-2 w-full py-2 bg-gray-700 enabled:hover:bg-gray-600 text-white rounded-md font-medium transition-colors disabled:opacity-40 disabled:cursor-default"
-        >
-          {t('review.showResults')}
-        </button>
-      )}
+      {/* Always one of them, in the same height, so nothing jumps when the review starts or ends */}
+      <div className="mt-2 h-10 flex items-center">
+        {action.kind === 'start' && (
+          <button
+            onClick={() => {
+              if (isRequested) {
+                // After a failed review: back to the board's choice, which starts it again
+                onRequestChange(false);
+              } else {
+                goal('review_start');
+                onRequestChange(true);
+              }
+              onOpenOverlay();
+            }}
+            disabled={action.disabled}
+            className="w-full h-full bg-steel-blue enabled:hover:bg-steel-blue-dark text-white rounded-md font-medium transition-colors disabled:opacity-40 disabled:cursor-default"
+          >
+            {t('review.start')}
+          </button>
+        )}
+        {action.kind === 'progress' && (
+          <ReviewProgress progress={progress} onStop={() => onRequestChange(false)} className="w-full" />
+        )}
+        {action.kind === 'results' && (
+          <button
+            onClick={onOpenOverlay}
+            disabled={action.disabled}
+            className="w-full h-full bg-gray-700 enabled:hover:bg-gray-600 text-white rounded-md font-medium transition-colors disabled:opacity-40 disabled:cursor-default"
+          >
+            {t('review.showResults')}
+          </button>
+        )}
+      </div>
     </div>
   );
 });

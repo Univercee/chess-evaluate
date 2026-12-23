@@ -481,6 +481,8 @@ test.describe('analysis', () => {
     await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
     // Running: it can be stopped
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+    // The sidebar keeps its button meanwhile, disabled (nothing in the panel jumps)
+    await expect(page.getByRole('button', { name: 'Start game review', disabled: true })).toBeVisible();
     // Accuracy shows once every move has been evaluated, and the run is over
     await expect(accuracy).toBeVisible({ timeout: 150_000 });
     await expect(page.getByText('Game rating', { exact: true })).toBeVisible();
@@ -784,8 +786,9 @@ test.describe('play', () => {
     await expect(square('d6').locator('[data-piece="bP"]')).toBeVisible();
     await page.getByRole('button', { name: 'Analyze game' }).click();
     await expect(page).toHaveURL(/\/analysis$/);
-    // Running at once, without pressing Start; then it finishes
-    await expect(page.getByRole('button', { name: 'Start game review' })).toHaveCount(0);
+    // Running at once, without pressing Start (the sidebar's waits, disabled); then it finishes
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start game review', disabled: true })).toBeVisible();
     await expect(page.getByText('Accuracy', { exact: true })).toBeAttached({ timeout: 100_000 });
   });
 });
