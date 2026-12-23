@@ -23,9 +23,11 @@ import { StockfishScore } from '../hooks/useStockfish';
  *     not lower the evaluation;
  *   - blunder = a loss of 20+ win-% points (Chess.com's 0.20 expected points; Lichess's is 15),
  *     whatever it loses: material, a mate or only the position;
- *   - miss = a loss of 10+ win-% points right after the opponent's mistake, blunder or miss (the
- *     chance it gave was let go), unless the move is a blunder itself; a smaller loss there stays
- *     an inaccuracy;
+ *   - miss = right after the opponent's mistake or blunder, a loss of 10+ win-% points (the chance
+ *     it gave was let go) that leaves the mover less than 10 points below what they had before that
+ *     error; further below it the move is a mistake of its own (10+) or a blunder (20+), and a loss
+ *     under 10 stays an inaccuracy. A miss gives the opponent no chance: it only goes back to where
+ *     the game was;
  *   - book = a move of opening theory (src/openings/), whatever its class would be, unless it is a
  *     blunder, a mistake or a miss: the tables also name bad openings (the Damiano Defense).
  */
@@ -93,10 +95,12 @@ const MATERIAL_THRESHOLD = 2;
 /** Win-% a blunder loses at least: Chess.com's 0.20 expected points (Lichess's blunder is 15) */
 const BLUNDER_MIN_LOSS = 20;
 
-/** The opponent's errors after which a mistake (a loss of MISS_MIN_LOSS+) is a miss */
-const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
+/** The opponent's errors after which letting their chance go (a loss of MISS_MIN_LOSS+) is a miss */
+const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder']);
 /** Win-% a miss loses at least: an inaccuracy after the opponent's error stays an inaccuracy */
 const MISS_MIN_LOSS = 10;
+/** Win-% below what the mover had before the opponent's error at which a let-go chance is a mistake */
+const MISTAKE_MIN_LOSS = 10;
 /** Queens, rooks and minor pieces left (both sides together) at which the game counts as an endgame */
 const ENDGAME_PIECES = 6;
 
@@ -239,6 +243,11 @@ export interface MoveContext {
   previousFen?: string;
   /** Classification of the opponent's previous move, for miss detection */
   previousClass?: MoveClass | null;
+  /**
+   * Evaluation before the opponent's previous move (the opponent to move), for miss detection: after
+   * their error, the move is measured against what the mover had before it
+   */
+  previousBefore?: PositionEval;
   /** The move is opening theory (bookMoves in src/openings/book.ts) */
   inBook?: boolean;
 }
@@ -272,7 +281,7 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
 }
 
 function classifyByEngine(ctx: MoveContext): MoveClass | null {
-  const { fenBefore, playedUci, before, previousMove, previousFen, previousClass } = ctx;
+  const { fenBefore, playedUci, before, previousMove, previousFen, previousClass, previousBefore } = ctx;
   if (isForcedMove(fenBefore)) return 'forced';
   const winLoss = moveWinLoss(ctx);
   if (!winLoss) return null;
@@ -303,13 +312,19 @@ function classifyByEngine(ctx: MoveContext): MoveClass | null {
   if (loss < 2) return 'excellent';
   if (loss < 5) return 'good';
 
+  // After the opponent's mistake or blunder, a move that lets the chance go (a mistake's loss; a smaller
+  // one stays an inaccuracy) is measured against what the mover had before that error: back about
+  // there it is a miss, further below a mistake or a blunder of its own
+  const beforeChance = previousClass && CHANCE_GIVING.has(previousClass) ? previousBefore?.lines[0] : undefined;
+  if (beforeChance && loss >= MISS_MIN_LOSS) {
+    const lossFromBeforeChance = 100 - winPercent(beforeChance.score) - winAfter;
+    if (lossFromBeforeChance >= BLUNDER_MIN_LOSS) return 'blunder';
+    if (lossFromBeforeChance >= MISTAKE_MIN_LOSS) return 'mistake';
+    return 'miss';
+  }
+
   // Blunder: a big loss, whatever it loses (material, a mate or only the position)
   if (loss >= BLUNDER_MIN_LOSS) return 'blunder';
-
-  // Miss: the opponent's error (a mistake, blunder or miss) gave a chance, and this move let it go
-  // with a mistake's loss (a smaller one stays an inaccuracy); a blunder stays a blunder
-  if (loss >= MISS_MIN_LOSS && previousClass && CHANCE_GIVING.has(previousClass)) return 'miss';
-
   if (loss < 10) return 'inaccuracy';
   return 'mistake';
 }

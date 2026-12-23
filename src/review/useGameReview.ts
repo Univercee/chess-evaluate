@@ -149,6 +149,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
           previousMove: history[ply - 2],
           previousFen: ply >= 2 ? fens[ply - 2] : undefined,
           previousClass: classes[ply - 2],
+          previousBefore: (ply >= 2 && evals[ply - 2]) || undefined,
           inBook: inBook[ply - 1],
         };
         classes[ply - 1] = classifyMove(context);
