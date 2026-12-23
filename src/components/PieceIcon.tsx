@@ -1,6 +1,16 @@
 import type { CSSProperties } from 'react';
-import type { PieceSymbol } from 'chess.js';
+import type { Color, PieceSymbol } from 'chess.js';
 import { t, type TranslationKey } from '../i18n';
+import wP from '../assets/captured/wp.png';
+import wN from '../assets/captured/wn.png';
+import wB from '../assets/captured/wb.png';
+import wR from '../assets/captured/wr.png';
+import wQ from '../assets/captured/wq.png';
+import bP from '../assets/captured/bp.png';
+import bN from '../assets/captured/bn.png';
+import bB from '../assets/captured/bb.png';
+import bR from '../assets/captured/br.png';
+import bQ from '../assets/captured/bq.png';
 
 /**
  * The white pieces as small pictures, the same as the boards' (react-chessboard's default set: Colin M.L.
@@ -16,7 +26,22 @@ const SVGS: Record<PieceSymbol, string> = {
   k: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"1 1 43 43\"><g style=\"fill:none;fill-opacity:1;fill-rule:evenodd;stroke:#000000;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"><path d=\"M 22.5,11.63 L 22.5,6\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 20,8 L 25,8\" style=\"fill:none;stroke:#000000;stroke-linejoin:miter\"></path><path d=\"M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25\" style=\"fill:#ffffff;stroke:#000000;stroke-linecap:butt;stroke-linejoin:miter\"></path><path d=\"M 12.5,37 C 18,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 20,16 10.5,13 6.5,19.5 C 3.5,25.5 12.5,30 12.5,30 L 12.5,37\" style=\"fill:#ffffff;stroke:#000000\"></path><path d=\"M 12.5,30 C 18,27 27,27 32.5,30\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,33.5 C 18,30.5 27,30.5 32.5,33.5\" style=\"fill:none;stroke:#000000\"></path><path d=\"M 12.5,37 C 18,34 27,34 32.5,37\" style=\"fill:none;stroke:#000000\"></path></g></svg>",
 };
 
-const URLS = Object.fromEntries(Object.entries(SVGS).map(([piece, svg]) => [piece, `data:image/svg+xml,${encodeURIComponent(svg)}`])) as Record<PieceSymbol, string>;
+/** Pieces that can be taken (a king never is) */
+type SmallPiece = Exclude<PieceSymbol, 'k'>;
+
+const toUrl = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+const URLS = Object.fromEntries(Object.entries(SVGS).map(([piece, svg]) => [piece, toUrl(svg)])) as Record<PieceSymbol, string>;
+
+/**
+ * Small icons (the captured pieces), a set of their own: black pieces hollow, a fog outline; white ones
+ * solid paper. Pictures cut from a drawn set (56px, inlined by Vite as data URIs, no request), made
+ * for the ink page: under each piece (its soft edge included) and in a thin halo around it they are the
+ * page's color, so a piece overlapping another hides it and stays apart from it
+ */
+const SMALL_URLS: Record<Color, Record<SmallPiece, string>> = {
+  w: { p: wP, n: wN, b: wB, r: wR, q: wQ },
+  b: { p: bP, n: bN, b: bB, r: bR, q: bQ },
+};
 
 const NAMES: Record<PieceSymbol, TranslationKey> = { p: 'piece.p', n: 'piece.n', b: 'piece.b', r: 'piece.r', q: 'piece.q', k: 'piece.k' };
 export const pieceName = (piece: PieceSymbol) => t(NAMES[piece]);
@@ -25,4 +50,9 @@ export const pieceName = (piece: PieceSymbol) => t(NAMES[piece]);
 export function PieceIcon({ piece, size, style, title }: { piece: PieceSymbol; size: number; style?: CSSProperties; title?: string }) {
   const name = pieceName(piece);
   return <img src={URLS[piece]} width={size} height={size} alt={name} title={title ?? name} draggable={false} className="block select-none" style={style} />;
+}
+
+/** A small piece in either color (the captured pieces), named for screen readers */
+export function SmallPieceIcon({ piece, color, size, style }: { piece: SmallPiece; color: Color; size: number; style?: CSSProperties }) {
+  return <img src={SMALL_URLS[color][piece]} width={size} height={size} alt={pieceName(piece)} draggable={false} className="block select-none" style={style} />;
 }

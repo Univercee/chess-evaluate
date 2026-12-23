@@ -509,6 +509,15 @@ test.describe('analysis', () => {
     await paste(page, 'PGN', LEGAL_MATE_PGN);
     await expect(accuracy).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start game review' })).toHaveCount(0);
+
+    // The engine choice is for the best lines only: the review stays, nothing runs again
+    await page.getByRole('button', { name: 'Go to the board' }).click();
+    await page.getByRole('button', { name: 'Best lines' }).click();
+    await page.getByLabel('Engine').selectOption({ label: 'Stockfish 2018 (classic)' });
+    await page.waitForTimeout(1000);
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show review results' }).click();
+    await expect(accuracy).toBeVisible();
   });
 
   test('the engine lines as arrows: extra lines and their evaluations can be turned on', async ({ page }) => {
@@ -534,6 +543,63 @@ test.describe('analysis', () => {
     await page.getByRole('switch', { name: 'Show best move arrow' }).click();
     await expect(arrows).toHaveCount(0);
     await expect(page.getByRole('switch', { name: 'Show extra lines' })).toBeDisabled();
+  });
+
+  test('with a mate on the board, only the mating lines are shown', async ({ page }) => {
+    await page.goto('/analysis');
+    // 4.Qxf7# mates; every other move is far worse
+    await paste(page, 'FEN', 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4');
+    await page.getByRole('switch', { name: 'Show extra lines' }).click();
+    await page.getByRole('button', { name: 'Best lines' }).click();
+    await expect(page.getByText('Other moves are much worse', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-arrows]:visible line')).toHaveCount(1);
+  });
+
+  test('a pawn reaching the last rank asks for the piece, above the arrows, and becomes it', async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'FEN', '7k/1P6/8/8/8/8/8/4K3 w - - 0 1');
+    const arrows = page.locator('[data-arrows]:visible line');
+    await expect(arrows).toHaveCount(1, { timeout: 20_000 });
+    const square = (name: string) => page.locator(`[data-square="${name}"]:visible`);
+    const a = (await square('b7').boundingBox())!;
+    const b = (await square('b8').boundingBox())!;
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 - 10, { steps: 5 });
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 });
+    await page.mouse.up();
+    // The choice is on top: the arrows leave the board meanwhile
+    const dialog = page.locator('[title="Choose promotion piece"]:visible');
+    await expect(dialog).toBeVisible();
+    await expect(arrows).toHaveCount(0);
+    await dialog.locator('[data-piece="wN"]').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(square('b8').locator('[data-piece="wN"]')).toBeVisible();
+  });
+
+  test("the players' rows show the pieces each side took, up to the shown move", async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'PGN', '1. e4 d5 2. exd5 Qxd5 3. Nc3 *');
+    await page.getByRole('button', { name: 'Continue without review' }).click();
+    const taken = (color: string) => page.locator(`[data-captured="${color}"]:visible img`);
+    await expect(taken('w')).toHaveCount(0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    await expect(taken('w')).toHaveCount(1);
+    await expect(taken('b')).toHaveCount(1);
+    await expect(page.getByRole('img', { name: 'Captured: Pawn', exact: true })).toHaveCount(2);
+    await page.keyboard.press('ArrowLeft');
+    await expect(taken('b')).toHaveCount(0);
+  });
+
+  test("the board's coordinates can't be selected", async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'FEN', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+    // A double click on a corner square, over its letter and digit
+    const corner = page.locator('[data-square="h8"]:visible');
+    const box = (await corner.boundingBox())!;
+    await page.mouse.dblclick(box.x + box.width - 4, box.y + box.height - 4);
+    await page.mouse.dblclick(box.x + 4, box.y + 6);
+    expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
   });
 
   test('a pasted FEN opens from the side to move', async ({ page }) => {

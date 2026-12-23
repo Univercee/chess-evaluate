@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { BoardArrow } from '../components/BoardArrows';
 import { formatScore } from '../components/PrincipalVariations';
+import { goodLines } from '../goodLines';
 import { StockfishAnalysis } from './useStockfish';
 import { usePersistentState } from './usePersistentState';
 
@@ -11,7 +12,8 @@ export const ENGINE_ARROW_COLOR = '#22c55e';
  * The engine's arrows on a board (the analysis and Play screens): one for the first move of each best
  * line, tagged with its evaluation as the best lines panel writes it. The other lines' arrows and the
  * tags can be turned off in that panel (`arrowOptions`, its switches; remembered per browser, shared by
- * both screens). Shown only for the lines of the position on the board.
+ * both screens). Shown only for the lines of the position on the board, and only for lines worth playing
+ * (`goodLines`: none that is a mistake, only mates while there is one).
  */
 export function useEngineArrows(analysis: StockfishAnalysis, fen: string, show: boolean) {
   const [otherLines, setOtherLines] = usePersistentState('otherLineArrows', false);
@@ -22,7 +24,7 @@ export function useEngineArrows(analysis: StockfishAnalysis, fen: string, show: 
   // updates the lines all the time
   const key =
     show && analysis.fen === fen
-      ? analysis.lines
+      ? goodLines(analysis.lines)
           .slice(0, otherLines ? undefined : 1)
           .map((line) => (line.moves[0] ? `${line.moves[0]}${scores ? ` ${formatScore(line.score, sideToMove)}` : ''}` : ''))
           .join('|') || (analysis.bestMove ?? '')

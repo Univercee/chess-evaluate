@@ -1,19 +1,21 @@
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown, Flag, Plus, RotateCcw, Search } from 'lucide-react';
-import { Chess, Color, Square } from 'chess.js';
+import { Chess, Color, PieceSymbol, Square } from 'chess.js';
 import { BoardArrows } from '../components/BoardArrows';
 import { buildLine, GameLine, isThreefold } from '../gameLine';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { useNavigate } from 'react-router';
 import { EvaluationBar } from '../components/EvaluationBar';
-import { BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { BOARD_ANIMATION_MS, NO_SELECT } from '../components/boardConfig';
 import { useTapToMove } from '../board/useTapToMove';
+import { usePromotion } from '../board/promotion';
 import { KingBadges } from '../components/KingBadges';
 import { formatClock } from '../importers/clocks';
 import { GameOutcome, outcomeFromResult } from '../outcome';
 import { MoveNavigator } from '../components/MoveNavigator';
 import { PlayerBar, PlayerInfo } from '../components/PlayerBar';
+import { capturedPieces } from '../capturedPieces';
 import { PrincipalVariations } from '../components/PrincipalVariations';
 import { DEFAULT_ENGINE_ID, getEngine } from '../engines';
 import { GameResult, getGameResult } from '../gameResult';
@@ -51,6 +53,7 @@ import { useMoveSound } from '../sound/useMoveSound';
 const MIN_BOT_DELAY_MS = 400;
 
 const BOARD_STYLE = {
+  ...NO_SELECT,
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
   // Two quick taps on nearby squares (a move in two taps) aren't a double-tap zoom on iOS
@@ -66,10 +69,12 @@ interface TickingPlayerBarProps {
   left: number | null;
   since: number | null;
   isActive: boolean;
+  /** The opponent's pieces this player has taken */
+  captured: PieceSymbol[];
 }
 
 /** A player's row with their clock. It ticks by itself: the screen used to re-render 10 times a second */
-function TickingPlayerBar({ player, left, since, isActive }: TickingPlayerBarProps) {
+function TickingPlayerBar({ player, left, since, isActive, captured }: TickingPlayerBarProps) {
   const text = left === null ? null : formatClock(timeLeft(left, since) / 1000);
   const [, setShown] = useState(text);
   useEffect(() => {
@@ -78,7 +83,7 @@ function TickingPlayerBar({ player, left, since, isActive }: TickingPlayerBarPro
     const timer = setInterval(() => setShown(formatClock(timeLeft(left, since) / 1000)), 100);
     return () => clearInterval(timer);
   }, [left, since]);
-  return <PlayerBar player={player} clock={text} isActive={isActive} />;
+  return <PlayerBar player={player} clock={text} isActive={isActive} captured={captured} />;
 }
 
 const botLabel = (level: BotLevel) => `${level.approximate ? '~' : ''}${level.elo}`;
@@ -138,6 +143,8 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const full = useMemo(() => new Chess(line.fens[line.fens.length - 1]), [line]);
   const fen = line.fens[shownPly];
   const position = useMemo(() => new Chess(fen), [fen]);
+  // The pieces each side took up to the shown position
+  const captured = useMemo(() => capturedPieces(line.moves.slice(0, shownPly)), [line, shownPly]);
   const isAtEnd = viewIndex === game.moves.length;
 
   const result: GameResult | null = useMemo(() => {
@@ -273,10 +280,10 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   // from the shown position, dropping any later moves (that's how moves are taken back), except with
   // a clock, where moves are only made at the latest position
   const canMove = !isSetup && !result && !(game.mode === 'bot' && (!isAtEnd || full.turn() !== game.playerColor)) && !(game.timeControl && !isAtEnd);
-  const onPieceDrop = (from: string, to: string) => {
+  const onPieceDrop = (from: string, to: string, promotion = 'q') => {
     if (!canMove) return false;
     try {
-      const move = new Chess(fen).move({ from, to, promotion: 'q' });
+      const move = new Chess(fen).move({ from, to, promotion });
       setGame((g) =>
         g.timeControl ? addMove(g, move.san) : { ...g, moves: [...g.moves.slice(0, viewIndex), move.san] }
       );
@@ -287,7 +294,9 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   };
 
   // A move also in two taps or clicks (piece, then square), only when a move can be made now
-  const tapMove = useTapToMove(fen, canMove, onPieceDrop);
+  // A pawn reaching the last rank first asks for the piece
+  const promotion = usePromotion(fen, onPieceDrop, canMove);
+  const tapMove = useTapToMove(fen, canMove, promotion.tryMove);
 
   // Sounds: the moves, and the end of the game once per game, however it came
   const isAudible = useSoundSettings().soundOn && !hidden;
@@ -429,9 +438,10 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
         customSquareStyles={tapMove.squareStyles}
         arePiecesDraggable={!isOver}
         customBoardStyle={BOARD_STYLE}
+        {...promotion.boardProps}
       />
     ),
-    [isSetup, fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
+    [isSetup, fen, boardWidth, boardFlipped, tapMove.squareStyles, isOver, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece, promotion.boardProps.showPromotionDialog, promotion.boardProps.promotionToSquare]
   );
 
   const renderPlayer = (player: PlayerInfo) => (
@@ -441,6 +451,7 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
         left={game.timeControl ? game.clocks[player.color] : null}
         since={runningSince(player.color)}
         isActive={!result && sideToMoveAfter(game.moves) === player.color}
+        captured={captured[player.color]}
       />
     </div>
   );
@@ -466,8 +477,9 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
             </div>
             <div className="relative" style={{ width: `${boardWidth}px`, height: `${boardWidth}px` }}>
               {chessboard}
-              {arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
-              {shownOutcome && (
+              {/* Off the board while the promoted piece is chosen: the board's dialog can't be raised above them */}
+              {!promotion.open && arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
+              {shownOutcome && !promotion.open && (
                 <KingBadges
                   key={`${game.id}-${fen}`}
                   board={position}

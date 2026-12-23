@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Check, Play } from 'lucide-react';
-import { BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { BOARD_ANIMATION_MS, NO_SELECT } from '../components/boardConfig';
 import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
 import type { PieceSymbol } from 'chess.js';
 import { PieceIcon, pieceName } from '../components/PieceIcon';
@@ -23,7 +23,7 @@ const HOLD_MS = 1200;
 const NO_ARROWS: [] = [];
 /** The pieces' faint glow next to the card's name */
 const PIECE_GLOW = { filter: 'drop-shadow(0 0 3px rgba(255, 255, 255, 0.28))' };
-const BOARD_STYLE = { background: QUAKE_BOARD_BACKGROUND };
+const BOARD_STYLE = { ...NO_SELECT, background: QUAKE_BOARD_BACKGROUND };
 /** The page shows every effect of the classic pack, whatever the visitor chose in the settings */
 const SHOW_ALL: Partial<FxSettings> = { level: 'all', pack: 'classic', disabled: [], choices: {} };
 

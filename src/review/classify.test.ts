@@ -70,37 +70,58 @@ describe('classifyMove: by the win-% lost', () => {
     expect(classifyMove(ctx(ITALIAN, 'b1c3', before, evalOf(['g8f6', cp(0)])))).toBe('good');
   });
 
-  it('inaccuracy (5–10), mistake (10+) when no material is lost, however big the loss', () => {
-    // A quiet move outside the engine's lines: judged by the evaluation after it
+  it('inaccuracy (5–10), mistake (10–20), blunder (20+), whatever the move loses', () => {
+    // A quiet move outside the engine's lines: judged by the evaluation after it, about 6, 11, 21
+    // and 45 win-% lost; it gives up no material, only the position
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(50)])))).toBe('inaccuracy');
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(110)])))).toBe('mistake');
-    // Giving up no material and allowing no mate, the position only gets worse: never a blunder
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(200)])))).toBe('mistake');
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)])))).toBe('mistake');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(200)])))).toBe('blunder');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)])))).toBe('blunder');
   });
 
-  it("a loss of 10+ right after the opponent's mistake, blunder or miss is a miss", () => {
-    for (const previousClass of ['mistake', 'blunder', 'miss'] as const) {
-      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)]), { previousClass }))).toBe('miss');
-      // Just past 10 win-%
-      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(120)]), { previousClass }))).toBe('miss');
-      // An inaccuracy's loss (about 6) stays an inaccuracy
-      expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(60)]), { previousClass }))).toBe('inaccuracy');
-    }
-    // Not after an inaccuracy, and not when losing under 5
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d7d5', cp(800)]), { previousClass: 'inaccuracy' }))).toBe('mistake');
-    expect(classifyMove(ctx(ITALIAN, 'b1c3', before, evalOf(['g8f6', cp(0)]), { previousClass: 'blunder' }))).toBe('good');
+  describe("after the opponent's mistake or blunder", () => {
+    // The game was level before the opponent's error (50 win-%); now White has +4.00 (81 win-%)
+    const previousBefore = evalOf(['g8f6', cp(0)]);
+    const chance = evalOf(['f1b5', cp(400)], ['f1c4', cp(380)]);
+    const after = (afterCp: number, extra: Partial<MoveContext> = {}) =>
+      classifyMove(ctx(ITALIAN, 'h2h3', chance, evalOf(['d7d5', cp(afterCp)]), { previousBefore, ...extra }));
+
+    it('letting the chance go is a miss while the mover stays less than 10 below where the game was', () => {
+      for (const previousClass of ['mistake', 'blunder'] as const) {
+        // Back to level (about 31 lost), and to +2.00 (about 14 lost, still above the level)
+        expect(after(0, { previousClass })).toBe('miss');
+        expect(after(-200, { previousClass })).toBe('miss');
+      }
+    });
+
+    it('further below where the game was, it is a mistake (10+) or a blunder (20+) of its own', () => {
+      // About 11 and 21.5 below the level
+      expect(after(120, { previousClass: 'blunder' })).toBe('mistake');
+      expect(after(250, { previousClass: 'blunder' })).toBe('blunder');
+    });
+
+    it('a smaller loss stays an inaccuracy, a still smaller one good', () => {
+      // About 6 lost
+      expect(after(-300, { previousClass: 'blunder' })).toBe('inaccuracy');
+      expect(classifyMove(ctx(ITALIAN, 'b1c3', before, evalOf(['g8f6', cp(0)]), { previousClass: 'blunder', previousBefore }))).toBe('good');
+    });
+
+    it('not after an inaccuracy or a miss (a miss only goes back to where the game was): the loss itself counts', () => {
+      expect(after(0, { previousClass: 'inaccuracy' })).toBe('blunder');
+      expect(after(0, { previousClass: 'miss' })).toBe('blunder');
+      expect(after(-200, { previousClass: 'miss' })).toBe('mistake');
+    });
   });
 
-  it('the thresholds themselves: just past 5 and 10 win-%', () => {
+  it('the thresholds themselves: just past 5, 10 and 20 win-%', () => {
     // Losses of about 6, 11, 18, 23 and 25.5 points
     const lossAfter = (afterCp: number) => winPercent(cp(35)) - (100 - winPercent(cp(afterCp)));
     for (const [afterCp, expected, min, max] of [
       [60, 'inaccuracy', 5, 10],
       [120, 'mistake', 10, 15],
-      [170, 'mistake', 15, 25],
-      [230, 'mistake', 20, 24],
-      [260, 'mistake', 24, 28],
+      [170, 'mistake', 15, 20],
+      [230, 'blunder', 20, 24],
+      [260, 'blunder', 24, 28],
     ] as const) {
       expect(lossAfter(afterCp)).toBeGreaterThan(min);
       expect(lossAfter(afterCp)).toBeLessThan(max);
@@ -114,6 +135,25 @@ describe('classifyMove: by the win-% lost', () => {
 });
 
 describe('classifyMove: blunder and miss', () => {
+  it('a big loss is a blunder only when it leaves the opponent ahead or the game level', () => {
+    // White is winning (+9.00, 96.5 win-%); h3 loses 29 or more
+    const winning = evalOf(['f1b5', cp(900)], ['f1c4', cp(880)]);
+    // Still +2.00 after it: a mistake, however much it lost
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', winning, evalOf(['d7d5', cp(-200)])))).toBe('mistake');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', winning, evalOf(['d7d5', cp(-1)])))).toBe('mistake');
+    // Level or Black ahead: a blunder
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', winning, evalOf(['d7d5', cp(0)])))).toBe('blunder');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', winning, evalOf(['d7d5', cp(150)])))).toBe('blunder');
+  });
+
+  it("after the opponent's error too, a blunder leaves the opponent ahead or the game level", () => {
+    // White was at +6.00 before Black's error and +9.00 after it; h3 leaves +1.00, 31 below +6.00
+    const previousBefore = evalOf(['g8f6', cp(-600)]);
+    const winning = evalOf(['f1b5', cp(900)], ['f1c4', cp(880)]);
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', winning, evalOf(['d7d5', cp(-100)]), { previousClass: 'blunder', previousBefore }))).toBe('mistake');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', winning, evalOf(['d7d5', cp(50)]), { previousClass: 'blunder', previousBefore }))).toBe('blunder');
+  });
+
   it('a move that allows mate is a blunder', () => {
     const before = evalOf(['f1b5', cp(35)], ['f1c4', cp(25)]);
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, evalOf(['d8h4', mate(2)])))).toBe('blunder');
@@ -122,76 +162,29 @@ describe('classifyMove: blunder and miss', () => {
   // Taking the queen (Nxh4) wins 9 points; White plays something else
   const takeQueen = evalOf([['f3h4', 'd7d6'], cp(900)], [['b1c3', 'h4e7'], cp(20)]);
 
-  it('not taking material the opponent gave away is a miss', () => {
-    // d3 keeps White's own material: the queen just escapes
+  it('not taking a queen the opponent gave away is a miss when the game goes back to where it was', () => {
+    // d3 lets the queen escape: about 46 win-% lost, back to the level of before the queen was given
     const after = evalOf([['h4f6', 'b1c3'], cp(0)]);
-    expect(classifyMove(ctx(HANGING_QUEEN, 'd2d3', takeQueen, after, { previousClass: 'blunder' }))).toBe('miss');
-    // Without an error before it, a loss of 46 points that keeps own material is a mistake
-    expect(classifyMove(ctx(HANGING_QUEEN, 'd2d3', takeQueen, after))).toBe('mistake');
+    const previousBefore = evalOf(['d8h4', cp(0)]);
+    expect(classifyMove(ctx(HANGING_QUEEN, 'd2d3', takeQueen, after, { previousClass: 'blunder', previousBefore }))).toBe('miss');
+    // Without the opponent's error, so big a loss is a blunder
+    expect(classifyMove(ctx(HANGING_QUEEN, 'd2d3', takeQueen, after))).toBe('blunder');
   });
 
-  it('a loss that gives up own material is a blunder', () => {
-    // Ng5 hangs the knight to the queen (here the queen isn't hanging: no error before it)
-    const after = evalOf([['h4g5', 'd2d3'], cp(900)]);
-    expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', takeQueen, after))).toBe('blunder');
-  });
-
-  it('giving up own material is a blunder only from a loss of 20', () => {
-    // The same Ng5 where the queen doesn't hang: about 16 and 22.5 win-% lost
-    const before = evalOf([['b1c3', 'h4e7'], cp(100)], [['d2d3', 'h4e7'], cp(80)]);
-    expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', before, evalOf([['h4g5', 'd2d3'], cp(80)])))).toBe('mistake');
-    expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', before, evalOf([['h4g5', 'd2d3'], cp(150)])))).toBe('blunder');
-  });
-
-  it('a miss that also gives up own material is a blunder', () => {
-    // Ng5 misses the queen and hangs the knight to it
-    const after = evalOf([['h4g5', 'd2d3'], cp(900)]);
-    expect(classifyMove(ctx(HANGING_QUEEN, 'f3g5', takeQueen, after, { previousClass: 'blunder' }))).toBe('blunder');
-  });
-
-  it("missing a mate after the opponent's blunder is a miss", () => {
-    const before = evalOf(['f1b5', mate(3)], ['f1c4', cp(300)]);
-    const after = evalOf(['d7d6', cp(-300)]);
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, after, { previousClass: 'blunder' }))).toBe('miss');
-    // Without an error before it, it is judged by the loss
+  it("letting a smaller chance go after the opponent's blunder is a miss", () => {
+    // White could win a pawn's worth more: about 12 win-% lost
+    const before = evalOf(['f1b5', cp(250)], ['f1c4', cp(100)]);
+    const after = evalOf(['d7d6', cp(-100)]);
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', before, after, { previousClass: 'blunder', previousBefore: evalOf(['g8f6', cp(0)]) }))).toBe('miss');
+    // Without an error before it, it is a mistake
     expect(classifyMove(ctx(ITALIAN, 'h2h3', before, after))).toBe('mistake');
   });
 });
 
-describe('classifyMove: own material and draws', () => {
-  /** 1.e4 e5 2.Nf3 Nc6 3.Bb5 Nf6 4.Bxc6: Black to move, a knight down until it takes back */
-  const EXCHANGE = 'r1bqkb1r/pppp1ppp/2B2n2/4p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 4';
-  /** White's knight on a8 is lost whatever White plays */
-  const TRAPPED = 'N2k4/p1p5/8/8/8/8/5PPP/6K1 w - - 0 1';
-
-  it('not taking back a piece the opponent just took gives it up: a blunder', () => {
-    const before = evalOf([['d7c6', 'e1g1'], cp(0)]);
-    // h6 leaves the bishop on c6, and it gets away
-    const after = evalOf([['c6a4'], cp(250)]);
-    const justTook = { to: 'c6', captured: 'n' };
-    expect(classifyMove(ctx(EXCHANGE, 'h7h6', before, after, { previousMove: justTook }))).toBe('blunder');
-    // Without knowing the opponent just took it, the knight looks already lost: a mistake
-    expect(classifyMove(ctx(EXCHANGE, 'h7h6', before, after))).toBe('mistake');
-  });
-
-  it('a piece lost whatever is played is not given up by the move', () => {
-    // The best line loses the knight too (Nb6 axb6); h3 lets the king take it
-    const before = evalOf([['a8b6', 'a7b6', 'g1f1'], cp(100)]);
-    const after = evalOf([['d8c8', 'g1h2', 'c8b8', 'h2g1', 'b8a8', 'g1h1'], cp(150)]);
-    expect(classifyMove(ctx(TRAPPED, 'h2h3', before, after))).toBe('mistake');
-  });
-
-  it('letting a winning position be drawn by rule is a blunder', () => {
-    // +2.5 (winning, 71%), and Qg6 stalemates: a loss of 21.5, under the plain blunder threshold
-    const STALEMATE = '7k/8/5K2/8/8/8/8/6Q1 w - - 0 1';
-    const before = evalOf(['g1g7', cp(250)]);
+describe('terminalEval', () => {
+  it('scores a stalemate as a draw', () => {
     const after = terminalEval('7k/8/5KQ1/8/8/8/8/8 b - - 1 1')!;
     expect(after.lines[0].score).toEqual(cp(0));
-    expect(classifyMove(ctx(STALEMATE, 'g1g6', before, after, { drawnAfter: true }))).toBe('blunder');
-    expect(classifyMove(ctx(STALEMATE, 'g1g6', before, after))).toBe('mistake');
-    // Not winning before: a draw is no blunder
-    const level = evalOf(['g1g7', cp(30)]);
-    expect(classifyMove(ctx(STALEMATE, 'g1g6', level, after, { drawnAfter: true }))).not.toBe('blunder');
   });
 
   it("the game's final position drawn by rule is scored as a draw", () => {
@@ -329,7 +322,7 @@ describe('book moves', () => {
   it('stay a mistake, a miss or a blunder', () => {
     const best = evalOf(['f1b5', cp(30)], ['f1c4', cp(20)]);
     expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(130)]), inBook))).toBe('mistake');
-    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(130)]), { ...inBook, previousClass: 'mistake' }))).toBe('miss');
+    expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', cp(130)]), { ...inBook, previousClass: 'mistake', previousBefore: evalOf(['g8f6', cp(100)]) }))).toBe('miss');
     expect(classifyMove(ctx(ITALIAN, 'h2h3', best, evalOf(['g8f6', mate(3)]), inBook))).toBe('blunder');
   });
 });

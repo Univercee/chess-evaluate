@@ -3,7 +3,7 @@ import { Chessboard } from 'react-chessboard';
 import { Chess } from 'chess.js';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { KingBadges } from '../components/KingBadges';
-import { BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { BOARD_ANIMATION_MS, NO_SELECT } from '../components/boardConfig';
 import { MOVE_CLASS_META, MoveClassBadge, moveClassTextColor } from '../components/MoveClassBadge';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QuakeContext, QuakeSquare } from '../components/QuakeBoard';
 import { moveActions, moveFxContext } from '../fx/context';
@@ -29,7 +29,7 @@ const END_PAUSE_MS = 3500;
 const MAX_BOARD = 600;
 /** Legall mates on the last move */
 const NO_ARROWS: [] = [];
-const BOARD_STYLE = { background: QUAKE_BOARD_BACKGROUND };
+const BOARD_STYLE = { ...NO_SELECT, background: QUAKE_BOARD_BACKGROUND };
 
 /** The final position, for the result badges */
 const END_POSITION = new Chess(FENS[FENS.length - 1]);

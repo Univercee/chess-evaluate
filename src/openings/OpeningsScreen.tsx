@@ -5,7 +5,8 @@ import { Chess, Square } from 'chess.js';
 import { useLocation, useNavigate } from 'react-router';
 import type { OpenGameState } from '../App';
 import { useTapToMove } from '../board/useTapToMove';
-import { BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { usePromotion } from '../board/promotion';
+import { BOARD_ANIMATION_MS, NO_SELECT } from '../components/boardConfig';
 import { MoveNavigator } from '../components/MoveNavigator';
 import { moveActions } from '../fx/context';
 import { buildLine, GameLine } from '../gameLine';
@@ -34,6 +35,7 @@ import {
 import { openingName } from './names';
 
 const BOARD_STYLE = {
+  ...NO_SELECT,
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
   // Two quick taps on nearby squares (a move in two taps) aren't a double-tap zoom on iOS
@@ -167,7 +169,9 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
     navigate({ pathname: location.pathname, search: window.location.search }, { replace: true, state: null });
   }, [location.state]);
 
-  const tapMove = useTapToMove(fen, true, (from, to) => makeMove({ from, to, promotion: 'q' }));
+  // A pawn reaching the last rank first asks for the piece
+  const promotion = usePromotion(fen, (from, to, piece = 'q') => makeMove({ from, to, promotion: piece }));
+  const tapMove = useTapToMove(fen, true, promotion.tryMove);
 
   const isAudible = useSoundSettings().soundOn && !hidden;
   const dropped = useRef(false);
@@ -204,9 +208,10 @@ export function OpeningsScreen({ hidden = false }: { hidden?: boolean }) {
         isDraggablePiece={tapMove.isDraggablePiece}
         customSquareStyles={tapMove.squareStyles}
         customBoardStyle={BOARD_STYLE}
+        {...promotion.boardProps}
       />
     ),
-    [fen, boardWidth, isFlipped, tapMove.squareStyles, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
+    [fen, boardWidth, isFlipped, tapMove.squareStyles, onDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece, promotion.boardProps.showPromotionDialog, promotion.boardProps.promotionToSquare]
   );
 
   const analyze = () => {

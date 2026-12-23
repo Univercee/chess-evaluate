@@ -3,7 +3,7 @@ import { buildLine, continueLine, isThreefold } from './gameLine';
 import { useStableCallback } from './hooks/useStableCallback';
 import { useBoardLayout } from './hooks/useBoardWidth';
 import { goal } from './analytics';
-import { BOARD_ANIMATION_MS } from './components/boardConfig';
+import { BOARD_ANIMATION_MS, NO_SELECT } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
 import { KING_BADGES_SHOWN_MS, KingBadges } from './components/KingBadges';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QUAKE_NOTATION_STYLE, QuakeContext, QuakeSquare } from './components/QuakeBoard';
@@ -19,6 +19,7 @@ import { PreparedGame, prepareImportedGame } from './importers/prepareGame';
 import { ImportedGameData } from './importers/types';
 import { useLocation, useNavigate } from 'react-router';
 import { PlayerBar, PlayerInfo } from './components/PlayerBar';
+import { capturedPieces } from './capturedPieces';
 import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
 import { useEngineArrows } from './hooks/useEngineArrows';
@@ -31,6 +32,7 @@ import { useMoveSound } from './sound/useMoveSound';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
+import { usePromotion } from './board/promotion';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
 import { useGameOpenings } from './openings/useGameOpenings';
@@ -38,6 +40,9 @@ import { GameResult, getGameResult } from './gameResult';
 import { useStockfish } from './hooks/useStockfish';
 import { usePersistentState } from './hooks/usePersistentState';
 import { DEFAULT_ENGINE_ID, getEngine } from './engines';
+
+/** The review always runs the default engine (Stockfish 19 Lite): the engine choice is for the best lines */
+const REVIEW_ENGINE_URL = getEngine(DEFAULT_ENGINE_ID).url;
 import { t, useLanguage } from './i18n';
 
 // No game loaded: show piece colors and translated side names
@@ -50,6 +55,7 @@ const DEFAULT_PLAYERS: { white: PlayerInfo; black: PlayerInfo } = {
 const EMPTY_POSITION = {};
 const NO_MOVES: string[] = [];
 const BOARD_STYLE = {
+  ...NO_SELECT,
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
   background: QUAKE_BOARD_BACKGROUND,
@@ -101,11 +107,11 @@ function App({ hidden = false }: AppProps) {
   const [isReviewOverlayOpen, setIsReviewOverlayOpen] = useState(false);
   // Increments on every game load, to reset per-game UI (e.g. the move effects' showing)
   const [gameLoadId, setGameLoadId] = useState(0);
-  // Engine for live analysis and review (user's choice, remembered per browser)
+  // Engine for live analysis, the best lines (user's choice, remembered per browser); the review has its own
   const [engineId, setEngineId] = usePersistentState('engine', DEFAULT_ENGINE_ID);
   const engine = getEngine(engineId);
 
-  const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, engine.url, importedStartFen);
+  const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, REVIEW_ENGINE_URL, importedStartFen);
   // A review that ran to the end (not one shown from the cache) counts as a finished review
   const wasReviewRunning = useRef(false);
   useEffect(() => {
@@ -125,12 +131,14 @@ function App({ hidden = false }: AppProps) {
   const gameLine = useMemo(() => buildLine(importedMoves, importedStartFen), [importedMoves, importedStartFen]);
   // Displayed position: the game up to currentMoveIndex, then the user's variation on top. `position`
   // has no move history: threefold repetition comes from the line
-  const { position, fen, gameResult, lastMove } = useMemo(() => {
+  const { position, fen, gameResult, lastMove, captured } = useMemo(() => {
     const line = variation.length > 0 ? continueLine(gameLine, currentMoveIndex, variation) : gameLine;
     const ply = currentMoveIndex + variation.length;
     const chess = new Chess(line.fens[ply]);
     const result: GameResult | null = getGameResult(chess, isThreefold(line, ply));
-    return { position: chess, fen: line.fens[ply], gameResult: result, lastMove: line.moves[ply - 1] };
+    // The pieces each side took up to the shown position, the variation's too
+    const captured = capturedPieces(line.moves.slice(0, ply));
+    return { position: chess, fen: line.fens[ply], gameResult: result, lastMove: line.moves[ply - 1], captured };
   }, [gameLine, currentMoveIndex, variation]);
 
   // Side to move in the displayed position (Stockfish scores are relative to it)
@@ -161,7 +169,7 @@ function App({ hidden = false }: AppProps) {
     setImportedOutcome(outcome);
     setCurrentMoveIndex(0);
     setVariation(NO_MOVES);
-    setIsReviewRequested(hasCachedReview(moves, engine.url, startFen));
+    setIsReviewRequested(hasCachedReview(moves, REVIEW_ENGINE_URL, startFen));
     // A FEN import has no moves to review
     setIsReviewOverlayOpen(moves.length > 0);
     setGameLoadId((id) => id + 1);
@@ -181,7 +189,7 @@ function App({ hidden = false }: AppProps) {
       setExternalImport({ game: state.importGame });
       // A cached review shows anyway; otherwise it starts as if Start had been pressed
       if (state.startReview && prepared.moves.length > 0) {
-        if (!hasCachedReview(prepared.moves, engine.url, prepared.startFen)) goal('review_start', { from: 'play' });
+        if (!hasCachedReview(prepared.moves, REVIEW_ENGINE_URL, prepared.startFen)) goal('review_start', { from: 'play' });
         setIsReviewRequested(true);
       }
     } catch {
@@ -200,9 +208,9 @@ function App({ hidden = false }: AppProps) {
   const closeReviewOverlay = useCallback(() => setIsReviewOverlayOpen(false), []);
 
   // Play a move on the imported game's board: it extends the variation from the current game move
-  const makeVariationMove = (sourceSquare: string, targetSquare: string) => {
+  const makeVariationMove = (sourceSquare: string, targetSquare: string, promotion = 'q') => {
     try {
-      const move = new Chess(fen).move({ from: sourceSquare, to: targetSquare, promotion: 'q' });
+      const move = new Chess(fen).move({ from: sourceSquare, to: targetSquare, promotion });
       setVariation((prev) => [...prev, move.san]);
       return true;
     } catch {
@@ -212,7 +220,9 @@ function App({ hidden = false }: AppProps) {
   };
 
   // A move also in two taps or clicks (piece, then square), with its targets marked
-  const tapMove = useTapToMove(fen, !!importedGame, makeVariationMove);
+  // A pawn reaching the last rank first asks for the piece
+  const promotion = usePromotion(fen, makeVariationMove);
+  const tapMove = useTapToMove(fen, !!importedGame, promotion.tryMove);
 
   // Analyze position after each move
   useEffect(() => {
@@ -272,6 +282,7 @@ function App({ hidden = false }: AppProps) {
           openingLine={importedMoves.slice(0, openings[player.color]?.plies)}
           clock={clock === null ? null : formatClock(clock)}
           isActive={gameTurn === player.color && currentMoveIndex < importedMoves.length}
+          captured={captured[player.color]}
         />
       </div>
     );
@@ -385,9 +396,10 @@ function App({ hidden = false }: AppProps) {
         {...QUAKE_BOARD_PROPS}
         customNotationStyle={QUAKE_NOTATION_STYLE}
         customBoardStyle={BOARD_STYLE}
+        {...promotion.boardProps}
       />
     ),
-    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece]
+    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece, promotion.boardProps.showPromotionDialog, promotion.boardProps.promotionToSquare]
   );
 
   const isReviewShown = isReviewOverlayOpen && hasGame && importedMoves.length > 0;
@@ -407,11 +419,13 @@ function App({ hidden = false }: AppProps) {
         />
         <div className="relative" style={{ width: `${boardWidth}px`, height: `${boardWidth}px` }}>
           <QuakeContext.Provider value={moveFx.tiles}>{chessboard}</QuakeContext.Provider>
-          {/* Arrows hide while the tiles animate (quake, slice): they don't move with the tiles */}
-          {!moveFx.tilesBusy && arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
-          {moveFx.overlay}
+          {/* Arrows hide while the tiles animate (quake, slice): they don't move with the tiles. They,
+              the effects and the badges also leave the board while the promoted piece is chosen: the
+              board's dialog can't be raised above them */}
+          {!moveFx.tilesBusy && !promotion.open && arrows.length > 0 && <BoardArrows arrows={arrows} boardWidth={boardWidth} flipped={boardFlipped} />}
+          {!promotion.open && moveFx.overlay}
           {/* The end of the game comes after its last move's effects */}
-          {outcome && moveFx.settled && (
+          {outcome && moveFx.settled && !promotion.open && (
             <KingBadges
               key={`${gameLoadId}-${currentMoveIndex}-${fen}`}
               board={position}

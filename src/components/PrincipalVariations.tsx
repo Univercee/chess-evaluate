@@ -2,6 +2,7 @@ import { memo, CSSProperties, useState } from 'react';
 import { Chess } from 'chess.js';
 import { ChevronDown, Cpu, MoveUpRight } from 'lucide-react';
 import { ENGINES } from '../engines';
+import { goodLines } from '../goodLines';
 import { StockfishAnalysis, StockfishScore } from '../hooks/useStockfish';
 import { t, useLanguage } from '../i18n';
 import { usePersistentState } from '../hooks/usePersistentState';
@@ -103,7 +104,10 @@ export const PrincipalVariations = memo(function PrincipalVariations({
   useLanguage();
   // Lines from a previous position are meaningless for the current board
   const isCurrent = analysis.fen === fen;
-  const lines = isCurrent ? analysis.lines : [];
+  // Only lines worth playing: none that is a mistake, only mates while there is one
+  const lines = isCurrent ? goodLines(analysis.lines) : [];
+  // Lines left out for losing too much: their rows say so instead of waiting for them
+  const linesLeftOut = isCurrent && analysis.lines.length > lines.length;
   const sideToMove = fen.split(' ')[1];
   // Expanded line ranks; kept while lines update so an opened line stays open
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
@@ -209,6 +213,8 @@ export const PrincipalVariations = memo(function PrincipalVariations({
                     <ChevronDown className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                   </button>
                 </>
+              ) : linesLeftOut ? (
+                i === lines.length && <span className="text-sm text-gray-500 truncate">{t('analysis.otherLinesWorse')}</span>
               ) : (
                 <span className="text-sm text-gray-500">…</span>
               )}
@@ -217,7 +223,7 @@ export const PrincipalVariations = memo(function PrincipalVariations({
         })}
       </div>
 
-      {/* Engine in use, with a picker; switching restarts analysis (and a running review) */}
+      {/* Engine in use, with a picker; switching restarts the analysis (the review always runs the default engine) */}
       {!isCollapsed && (
         <label className="mt-2 flex items-center gap-2 text-xs text-gray-400">
           <Cpu className="w-3.5 h-3.5 shrink-0" aria-hidden />

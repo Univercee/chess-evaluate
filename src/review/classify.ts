@@ -21,15 +21,14 @@ import { StockfishScore } from '../hooks/useStockfish';
  *     sacrificed again (a capture taken back a move late, an offer not taken). In the endgame it
  *     must be the only strong move, and when the mover is already well ahead in material it must
  *     not lower the evaluation;
- *   - blunder = a loss of 20+ win-% points (Chess.com's 0.20 expected points) that gives up the
- *     mover's own material (compared with the best line: a piece lost whatever is played isn't
- *     given up by this move, a piece the opponent just took and can be taken back is), allows mate,
- *     or lets a winning position (70%+) be drawn by rule (stalemate, repetition, insufficient
- *     material, 50 moves); a loss of 10+ without any of these, however big, is a mistake (our own
- *     rules, closer to Chess.com than Lichess, which calls any 15+ loss a blunder);
- *   - miss = a loss of 10+ win-% points right after the opponent's mistake, blunder or miss (the
- *     chance it gave was let go), unless the move is a blunder itself; a smaller loss there stays
- *     an inaccuracy;
+ *   - blunder = a loss of 20+ win-% points (Chess.com's 0.20 expected points; Lichess's is 15),
+ *     whatever it loses: material, a mate or only the position, that leaves the opponent ahead or
+ *     the game level (50 win-% or less for the mover); a mover still ahead after it made a mistake;
+ *   - miss = right after the opponent's mistake or blunder, a loss of 10+ win-% points (the chance
+ *     it gave was let go) that leaves the mover less than 10 points below what they had before that
+ *     error; further below it the move is a mistake of its own (10+) or a blunder (20+), and a loss
+ *     under 10 stays an inaccuracy. A miss gives the opponent no chance: it only goes back to where
+ *     the game was;
  *   - book = a move of opening theory (src/openings/), whatever its class would be, unless it is a
  *     blunder, a mistake or a miss: the tables also name bad openings (the Damiano Defense).
  */
@@ -97,14 +96,14 @@ const MATERIAL_THRESHOLD = 2;
 /** Win-% a blunder loses at least: Chess.com's 0.20 expected points (Lichess's blunder is 15) */
 const BLUNDER_MIN_LOSS = 20;
 
-/** The opponent's errors after which a mistake (a loss of MISS_MIN_LOSS+) is a miss */
-const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
+/** The opponent's errors after which letting their chance go (a loss of MISS_MIN_LOSS+) is a miss */
+const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder']);
 /** Win-% a miss loses at least: an inaccuracy after the opponent's error stays an inaccuracy */
 const MISS_MIN_LOSS = 10;
-/** Win-% at which a position counts as winning: letting it be drawn by rule is a blunder */
-const WINNING = 70;
-/** How far to follow a line when looking for material won or lost */
-const MAX_LINE_PLIES = 10;
+/** Win-% of a level game: a blunder leaves the mover at this or below */
+const LEVEL = 50;
+/** Win-% below what the mover had before the opponent's error at which a let-go chance is a mistake */
+const MISTAKE_MIN_LOSS = 10;
 /** Queens, rooks and minor pieces left (both sides together) at which the game counts as an endgame */
 const ENDGAME_PIECES = 6;
 
@@ -211,35 +210,6 @@ function isSacrifice(fenBefore: string, playedUci: string, previousFen?: string)
   });
 }
 
-/**
- * Material balance of the side to move in `fen` after following `line`, taken at the last quiet
- * position: one not followed by a capture or promotion in the line (the end of the line counts as
- * quiet unless its last move captured). An exchange cut off by the window doesn't distort the result.
- */
-function settledMaterial(fen: string, line: string[]): number {
-  const chess = new Chess(fen);
-  const side = chess.turn();
-  let settled = materialBalance(chess, side);
-  let balance = settled;
-  let lastWasCapture = false;
-
-  for (const uci of line.slice(0, MAX_LINE_PLIES)) {
-    let move;
-    try {
-      move = playUci(chess, uci);
-    } catch {
-      break;
-    }
-    const isCapture = !!(move.captured || move.promotion);
-    // The position before this move was quiet
-    if (!isCapture) settled = balance;
-    balance = materialBalance(chess, side);
-    lastWasCapture = isCapture;
-  }
-
-  return lastWasCapture ? settled : balance;
-}
-
 function isEndgame(chess: Chess): boolean {
   let pieces = 0;
   for (const row of chess.board()) {
@@ -259,12 +229,6 @@ function isRecapture(previousMove: { to: string; captured?: string } | undefined
   return !!previousMove?.captured && playedUci.slice(2, 4) === previousMove.to;
 }
 
-/** The side to move gets mated (mate 0: already checkmated) */
-const isMateAgainst = (score: StockfishScore) => score.type === 'mate' && score.value <= 0;
-/** The same score from the other side's perspective */
-const flipScore = (score: StockfishScore): StockfishScore =>
-  score.type === 'mate' && score.value === 0 ? { type: 'mate', value: 1 } : { type: score.type, value: -score.value };
-
 export interface MoveContext {
   /** Position before the move */
   fenBefore: string;
@@ -282,8 +246,11 @@ export interface MoveContext {
   previousFen?: string;
   /** Classification of the opponent's previous move, for miss detection */
   previousClass?: MoveClass | null;
-  /** The position after the move is drawn by rule (stalemate, threefold, insufficient material, 50 moves) */
-  drawnAfter?: boolean;
+  /**
+   * Evaluation before the opponent's previous move (the opponent to move), for miss detection: after
+   * their error, the move is measured against what the mover had before it
+   */
+  previousBefore?: PositionEval;
   /** The move is opening theory (bookMoves in src/openings/book.ts) */
   inBook?: boolean;
 }
@@ -317,11 +284,11 @@ export function classifyMove(ctx: MoveContext): MoveClass | null {
 }
 
 function classifyByEngine(ctx: MoveContext): MoveClass | null {
-  const { fenBefore, playedUci, before, after, previousMove, previousFen, previousClass, drawnAfter } = ctx;
+  const { fenBefore, playedUci, before, previousMove, previousFen, previousClass, previousBefore } = ctx;
   if (isForcedMove(fenBefore)) return 'forced';
   const winLoss = moveWinLoss(ctx);
   if (!winLoss) return null;
-  const { winBefore, winAfter, loss, playedLine } = winLoss;
+  const { winAfter, loss } = winLoss;
 
   const position = new Chess(fenBefore);
   const mover = position.turn();
@@ -348,32 +315,20 @@ function classifyByEngine(ctx: MoveContext): MoveClass | null {
   if (loss < 2) return 'excellent';
   if (loss < 5) return 'good';
 
-  // Material and mate along the best line and the played one
-  const bestLine = before.lines[0];
-  const playedScore = playedLine ? playedLine.score : flipScore(after.lines[0].score);
-  const playedPv = playedLine ? playedLine.pv : [playedUci, ...after.lines[0].pv];
-  const startMaterial = materialBalance(position, mover);
-  const bestMaterial = settledMaterial(fenBefore, bestLine.pv);
-  const playedMaterial = settledMaterial(fenBefore, playedPv);
+  // After the opponent's mistake or blunder, a move that lets the chance go (a mistake's loss; a smaller
+  // one stays an inaccuracy) is measured against what the mover had before that error: back about
+  // there it is a miss, further below a mistake or a blunder of its own
+  const beforeChance = previousClass && CHANCE_GIVING.has(previousClass) ? previousBefore?.lines[0] : undefined;
+  if (beforeChance && loss >= MISS_MIN_LOSS) {
+    const lossFromBeforeChance = 100 - winPercent(beforeChance.score) - winAfter;
+    if (lossFromBeforeChance >= BLUNDER_MIN_LOSS) return winAfter <= LEVEL ? 'blunder' : 'mistake';
+    if (lossFromBeforeChance >= MISTAKE_MIN_LOSS) return 'mistake';
+    return 'miss';
+  }
 
-  // The mover's own material, what the move shouldn't give up: the material now, counting back a
-  // piece the opponent just took (it can be taken back), but no more than the best line keeps (a piece
-  // lost whatever is played isn't given up by this move; material the opponent offered isn't own)
-  const justTaken = previousMove?.captured ? (PIECE_VALUES[previousMove.captured as PieceSymbol] ?? 0) : 0;
-  const ownMaterial = Math.min(bestMaterial, startMaterial + justTaken);
-  const givesUpMaterial = ownMaterial - playedMaterial >= MATERIAL_THRESHOLD;
-
-  // Blunder: a big loss that gives up own material, allows a mate that wasn't coming anyway, or lets
-  // a winning position be drawn by rule. A big loss without any of these, however big (a position
-  // only getting worse), is a mistake, as on Chess.com
-  const allowsMate = isMateAgainst(playedScore) && !isMateAgainst(bestLine.score);
-  const allowsDraw = !!drawnAfter && winBefore >= WINNING;
-  if (loss >= BLUNDER_MIN_LOSS && (givesUpMaterial || allowsMate || allowsDraw)) return 'blunder';
-
-  // Miss: the opponent's error (a mistake, blunder or miss) gave a chance, and this move let it go
-  // with a mistake's loss (a smaller one stays an inaccuracy); a blunder stays a blunder
-  if (loss >= MISS_MIN_LOSS && previousClass && CHANCE_GIVING.has(previousClass)) return 'miss';
-
+  // Blunder: a big loss, whatever it loses (material, a mate or only the position), leaving the
+  // opponent ahead or the game level; a mover still ahead after it made a mistake
+  if (loss >= BLUNDER_MIN_LOSS) return winAfter <= LEVEL ? 'blunder' : 'mistake';
   if (loss < 10) return 'inaccuracy';
   return 'mistake';
 }
