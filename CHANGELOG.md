@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.7.0](https://github.com/Univercee/chess-evaluate/compare/v1.6.0...v1.7.0) (2026-12-23)
+
+
+### Features
+
+* **analysis:** the extra lines' arrows and their evaluations are off by default ([6acd8c6](https://github.com/Univercee/chess-evaluate/commit/6acd8c6cf51ff09d40ba6fcf62a5bad8d0061eb2))
+* **analysis:** wider previous and next move buttons ([c3f63a9](https://github.com/Univercee/chess-evaluate/commit/c3f63a969130c7cb8ce0ae0e55557240a612adce))
+
+
+### Bug Fixes
+
+* **analysis:** the review button stays in the sidebar while the review runs ([77cc5fa](https://github.com/Univercee/chess-evaluate/commit/77cc5fae5c8dbf1d538bd7a410cc462066c1b874))
+* **analysis:** the review window covers the board and the sidebar, its button stays ([59a177a](https://github.com/Univercee/chess-evaluate/commit/59a177ad5682f5b698f41a77079720e53def598d))
+* **analysis:** the review window covers the whole board and shades the sidebar ([73c67f1](https://github.com/Univercee/chess-evaluate/commit/73c67f1027e91208b096989503d1cd70f06d1819))
+
 ## [1.6.0](https://github.com/Univercee/chess-evaluate/compare/v1.5.0...v1.6.0) (2026-12-22)
 
 
