@@ -35,7 +35,7 @@ const URLS = Object.fromEntries(Object.entries(SVGS).map(([piece, svg]) => [piec
 /**
  * Small icons (the captured pieces), a set of their own: black pieces hollow, a fog outline; white ones
  * solid paper. Pictures cut from a drawn set (56px, inlined by Vite as data URIs, no request), made
- * for the ink page: inside the hollow pieces and in a thin halo around the white ones they are the
+ * for the ink page: under each piece (its soft edge included) and in a thin halo around it they are the
  * page's color, so a piece overlapping another hides it and stays apart from it
  */
 const SMALL_URLS: Record<Color, Record<SmallPiece, string>> = {
