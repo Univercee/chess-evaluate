@@ -1,5 +1,42 @@
 # Changelog
 
+## [1.8.0](https://github.com/Univercee/chess-evaluate/compare/v1.7.1...v1.8.0) (2026-12-23)
+
+
+### Features
+
+* **analysis:** say which engine is faster in the engine picker ([1223048](https://github.com/Univercee/chess-evaluate/commit/12230488a0af4e9a3d6bb083b385e9ec5238f159))
+* **analysis:** show only the best line while the mover gets mated ([ffb8000](https://github.com/Univercee/chess-evaluate/commit/ffb8000c2479309a6435615217d728b3232defb8))
+* **analysis:** show only the engine lines worth playing ([99a1dbe](https://github.com/Univercee/chess-evaluate/commit/99a1dbea86956703c80f65214a337b605904fa8a))
+* **board:** choose the promoted piece, above the board's layers ([12091f3](https://github.com/Univercee/chess-evaluate/commit/12091f36239851268f36471869f222ec6842a6bc))
+* **board:** show the pieces each player took under their name ([4f6c91d](https://github.com/Univercee/chess-evaluate/commit/4f6c91d812c0186a5122b6de51adce3dcb344a04))
+* stricter blunders and misses, promotion choice and captured pieces ([01e02d9](https://github.com/Univercee/chess-evaluate/commit/01e02d983a69c87e09303fd51a774a5b0c1827c9))
+
+
+### Bug Fixes
+
+* **analysis:** drop the time estimate from the review dialog ([456ac00](https://github.com/Univercee/chess-evaluate/commit/456ac00ffce114aa2d2948e05c89b895912d0fe1))
+* **analysis:** the game review always runs Stockfish 19 Lite ([46cf2f5](https://github.com/Univercee/chess-evaluate/commit/46cf2f524e3a42f6f0b71ed3c5da4013a3293b5c))
+* **board:** captured pieces from a drawn set of small icons ([396d368](https://github.com/Univercee/chess-evaluate/commit/396d368be0b07aa4d3a77734cfd395ac107cfd6a))
+* **board:** captured pieces overlap more, their groups closer ([8adfdd4](https://github.com/Univercee/chess-evaluate/commit/8adfdd4271c7453bacab630cfd75c1a0f1c4b404))
+* **board:** captured pieces with bold inner lines, at 18px ([e8e7255](https://github.com/Univercee/chess-evaluate/commit/e8e7255b3afecbea45094e651d916a94024c2e86))
+* **board:** captured pieces' inner lines in the buttons' gray ([6f0efb7](https://github.com/Univercee/chess-evaluate/commit/6f0efb7b493c1b0f49851c39036a653ff26060d5))
+* **board:** no dark outline on the white captured-piece icons ([a64f0be](https://github.com/Univercee/chess-evaluate/commit/a64f0be84422b233e2a2af51a4f50b598394fe86))
+* **board:** overlapping black captured pieces no longer show double lines ([2499ff9](https://github.com/Univercee/chess-evaluate/commit/2499ff9af281a40851707500285d50d3d23c7680))
+* **board:** plain captured-piece icons, the opening beside the name ([58fe272](https://github.com/Univercee/chess-evaluate/commit/58fe272f732981aa94c30f0f6678550d40468ead))
+* **board:** player rows keep their height on phones ([55376cd](https://github.com/Univercee/chess-evaluate/commit/55376cd514458bf078250d984161cc6cfb76e842))
+* **board:** the board's letters and digits can't be selected ([ec8cab9](https://github.com/Univercee/chess-evaluate/commit/ec8cab90c3ed047c6dd88094b8cdf800f2ab05ea))
+* **board:** the promotion choice closes for good, and counts no drop ([19972e2](https://github.com/Univercee/chess-evaluate/commit/19972e21baa6b45a14a482b9d750b15c1cde6be2))
+* **play:** call the bot mode "Against the bot" in Russian too ([78a97e9](https://github.com/Univercee/chess-evaluate/commit/78a97e9bb6d3b96c6f1cc729bdd0943cb0a1830c))
+* **review:** a blunder is any loss of 20+ win-% ([4a1bbcd](https://github.com/Univercee/chess-evaluate/commit/4a1bbcd907b1bdd8e470cf36dcbd4666535a934a))
+* **review:** a blunder leaves the opponent ahead or the game level ([848906c](https://github.com/Univercee/chess-evaluate/commit/848906c5de437f29a20a12582a21193158eb240a))
+* **review:** measure a miss against the evaluation before the error ([abd39b5](https://github.com/Univercee/chess-evaluate/commit/abd39b5350ea10c7a785f28e4573a27f82de3ff5))
+
+
+### Reverts
+
+* drop the speed labels from the engine picker ([081fb80](https://github.com/Univercee/chess-evaluate/commit/081fb8011e9ad4c5a28c537e16efd00b395bda6c))
+
 ## [1.7.1](https://github.com/Univercee/chess-evaluate/compare/v1.7.0...v1.7.1) (2026-12-23)
 
 
