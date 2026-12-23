@@ -53,10 +53,10 @@ const smallIcons = (body: string, outline: string, detail: string) =>
       ),
     ])
   ) as Record<SmallPiece, string>;
-/** White: paper with ink lines, no outline; black: ink with fog outline and lines */
+/** Inner lines in the buttons' gray (gray-700); white: paper, no outline; black: ink with a fog outline */
 const SMALL_URLS: Record<Color, Record<SmallPiece, string>> = {
-  w: smallIcons('#eee7d7', '#eee7d7', '#0b0f17'),
-  b: smallIcons('#070a10', '#9aa3b2', '#9aa3b2'),
+  w: smallIcons('#eee7d7', '#eee7d7', '#232d3f'),
+  b: smallIcons('#070a10', '#9aa3b2', '#232d3f'),
 };
 
 const NAMES: Record<PieceSymbol, TranslationKey> = { p: 'piece.p', n: 'piece.n', b: 'piece.b', r: 'piece.r', q: 'piece.q', k: 'piece.k' };
