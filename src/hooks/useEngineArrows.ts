@@ -14,8 +14,8 @@ export const ENGINE_ARROW_COLOR = '#22c55e';
  * both screens). Shown only for the lines of the position on the board.
  */
 export function useEngineArrows(analysis: StockfishAnalysis, fen: string, show: boolean) {
-  const [otherLines, setOtherLines] = usePersistentState('otherLineArrows', true);
-  const [scores, setScores] = usePersistentState('arrowScores', true);
+  const [otherLines, setOtherLines] = usePersistentState('otherLineArrows', false);
+  const [scores, setScores] = usePersistentState('arrowScores', false);
   const sideToMove = fen.split(' ')[1];
 
   // A string ("e2e4 +0.26|…"), so the arrows change only when a move or a score does: the search
