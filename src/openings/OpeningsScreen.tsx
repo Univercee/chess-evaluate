@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router';
 import type { OpenGameState } from '../App';
 import { useTapToMove } from '../board/useTapToMove';
 import { usePromotion } from '../board/promotion';
-import { BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { BOARD_ANIMATION_MS, NO_SELECT } from '../components/boardConfig';
 import { MoveNavigator } from '../components/MoveNavigator';
 import { moveActions } from '../fx/context';
 import { buildLine, GameLine } from '../gameLine';
@@ -35,6 +35,7 @@ import {
 import { openingName } from './names';
 
 const BOARD_STYLE = {
+  ...NO_SELECT,
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
   // Two quick taps on nearby squares (a move in two taps) aren't a double-tap zoom on iOS

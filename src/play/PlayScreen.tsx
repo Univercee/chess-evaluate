@@ -7,7 +7,7 @@ import { buildLine, GameLine, isThreefold } from '../gameLine';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { useNavigate } from 'react-router';
 import { EvaluationBar } from '../components/EvaluationBar';
-import { BOARD_ANIMATION_MS } from '../components/boardConfig';
+import { BOARD_ANIMATION_MS, NO_SELECT } from '../components/boardConfig';
 import { useTapToMove } from '../board/useTapToMove';
 import { usePromotion } from '../board/promotion';
 import { KingBadges } from '../components/KingBadges';
@@ -53,6 +53,7 @@ import { useMoveSound } from '../sound/useMoveSound';
 const MIN_BOT_DELAY_MS = 400;
 
 const BOARD_STYLE = {
+  ...NO_SELECT,
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
   // Two quick taps on nearby squares (a move in two taps) aren't a double-tap zoom on iOS

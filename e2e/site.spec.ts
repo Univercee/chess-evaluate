@@ -591,6 +591,17 @@ test.describe('analysis', () => {
     await expect(taken('b')).toHaveCount(0);
   });
 
+  test("the board's coordinates can't be selected", async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'FEN', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+    // A double click on a corner square, over its letter and digit
+    const corner = page.locator('[data-square="h8"]:visible');
+    const box = (await corner.boundingBox())!;
+    await page.mouse.dblclick(box.x + box.width - 4, box.y + box.height - 4);
+    await page.mouse.dblclick(box.x + 4, box.y + 6);
+    expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
+  });
+
   test('a pasted FEN opens from the side to move', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'FEN', 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2');

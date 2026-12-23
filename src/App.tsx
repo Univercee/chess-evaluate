@@ -3,7 +3,7 @@ import { buildLine, continueLine, isThreefold } from './gameLine';
 import { useStableCallback } from './hooks/useStableCallback';
 import { useBoardLayout } from './hooks/useBoardWidth';
 import { goal } from './analytics';
-import { BOARD_ANIMATION_MS } from './components/boardConfig';
+import { BOARD_ANIMATION_MS, NO_SELECT } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
 import { KING_BADGES_SHOWN_MS, KingBadges } from './components/KingBadges';
 import { QUAKE_BOARD_BACKGROUND, QUAKE_BOARD_PROPS, QUAKE_NOTATION_STYLE, QuakeContext, QuakeSquare } from './components/QuakeBoard';
@@ -55,6 +55,7 @@ const DEFAULT_PLAYERS: { white: PlayerInfo; black: PlayerInfo } = {
 const EMPTY_POSITION = {};
 const NO_MOVES: string[] = [];
 const BOARD_STYLE = {
+  ...NO_SELECT,
   borderRadius: '4px',
   boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
   background: QUAKE_BOARD_BACKGROUND,
