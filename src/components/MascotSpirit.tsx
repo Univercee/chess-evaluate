@@ -16,7 +16,9 @@ import type { PokeKind } from '../mascot/spiritModel';
  * the page too, fading out by its edge (kept clear of the sticky header, which would cut it straight), with
  * him a quarter of the way along its left semi-major axis (from the middle).
  */
-export function MascotSpirit({ frame, size = 112, slot = size, glow, onPoke, className = '' }: { frame: MascotFrame; size?: number; slot?: number; glow?: [number, number]; onPoke?: (kind: PokeKind) => void; className?: string }) {
+/** `cue`: changes with each new reaction (the shown move), so the same strong emotion twice in a row
+ *  plays its burst again */
+export function MascotSpirit({ frame, cue, size = 112, slot = size, glow, onPoke, className = '' }: { frame: MascotFrame; cue?: number; size?: number; slot?: number; glow?: [number, number]; onPoke?: (kind: PokeKind) => void; className?: string }) {
   useLanguage();
   const { reduced } = useMotion();
   const box = useRef<HTMLDivElement>(null);
@@ -37,9 +39,12 @@ export function MascotSpirit({ frame, size = 112, slot = size, glow, onPoke, cla
     // created once (at its first size); the frame and the motion setting are passed on by the effects below
   }, []);
 
+  const lastCue = useRef(cue);
   useEffect(() => {
-    player.current?.setEmotion(frame);
-  }, [frame]);
+    const again = cue !== lastCue.current;
+    lastCue.current = cue;
+    player.current?.setEmotion(frame, again);
+  }, [frame, cue]);
 
   useEffect(() => {
     player.current?.setReduced(reduced);

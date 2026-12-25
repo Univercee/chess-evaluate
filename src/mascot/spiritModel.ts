@@ -238,8 +238,10 @@ export class SpiritState {
     this.eyes = this.placeEyes();
   }
 
-  setEmotion(emotion: Emotion) {
-    if (emotion === this.asked) return;
+  /** The emotion to show; `again`: a new reaction (another move), so a strong one asked again plays
+   *  its jolt and burst once more, even when it hasn't faded yet */
+  setEmotion(emotion: Emotion, again = false) {
+    if (emotion === this.asked && !(again && isBurstKind(emotion))) return;
     this.asked = emotion;
     this.askedAt = this.time;
     if (this.time >= this.pokedUntil) this.enter(emotion);

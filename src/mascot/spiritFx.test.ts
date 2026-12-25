@@ -39,6 +39,29 @@ describe('strong emotion bursts', () => {
     expect(s.fx.particles).toHaveLength(0);
   });
 
+  it('the same strong emotion for another move plays its burst again', () => {
+    const s = new SpiritState(seeded());
+    s.setEmotion('elation');
+    run(s, 0.5);
+    s.setEmotion('elation');
+    expect(s.fx.t).toBeCloseTo(0.5, 1);
+    s.setEmotion('elation', true);
+    expect(s.fx.kind).toBe('elation');
+    expect(s.fx.t).toBe(0);
+    run(s, BURST_S + 0.5);
+    expect(s.emotion).toBe('joy');
+    s.setEmotion('elation', true);
+    run(s, 0.1);
+    expect(s.emotion).toBe('elation');
+    expect(s.fx.kind).toBe('elation');
+    // not a medium one: no jolt for each quiet move
+    s.setEmotion('joy');
+    run(s, 0.1);
+    const v = s.params.sy.v;
+    s.setEmotion('joy', true);
+    expect(s.params.sy.v).toBe(v);
+  });
+
   it('every envelope is back to rest when the burst ends', () => {
     for (const kind of KINDS) {
       const m = burstMotion(kind, BURST_S, 0);

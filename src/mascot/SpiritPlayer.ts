@@ -40,8 +40,8 @@ export class SpiritPlayer {
     this.sync();
   }
 
-  setEmotion(emotion: Emotion) {
-    this.state.setEmotion(emotion);
+  setEmotion(emotion: Emotion, again = false) {
+    this.state.setEmotion(emotion, again);
     if (this.reduced) this.drawStill();
   }
 

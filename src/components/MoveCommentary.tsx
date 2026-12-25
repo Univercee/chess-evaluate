@@ -185,7 +185,7 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
     >
       {compact ? (
         <div className="flex items-start gap-2">
-          <MascotSpirit key="compact" frame={mascot.frame} onPoke={onPoke} size={104} slot={72} glow={[90, 76]} className="self-end" />
+          <MascotSpirit key="compact" frame={mascot.frame} cue={currentMoveIndex} onPoke={onPoke} size={104} slot={72} glow={[90, 76]} className="self-end" />
           <div className="relative min-w-0 flex-1">
             <div className="flex h-6 items-center gap-2">
               {/* The line is narrow: the move takes the name's place once there is one */}
@@ -200,7 +200,7 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
       ) : (
         <>
           <div className="flex items-center gap-3">
-            <MascotSpirit key="full" frame={mascot.frame} onPoke={onPoke} size={160} slot={112} glow={[130, 76]} />
+            <MascotSpirit key="full" frame={mascot.frame} cue={currentMoveIndex} onPoke={onPoke} size={160} slot={112} glow={[130, 76]} />
             <div className="relative min-w-0 flex-1">
               <p className="font-display text-lg leading-6 text-gray-100">{t('mascot.name')}</p>
               {moveRow}
