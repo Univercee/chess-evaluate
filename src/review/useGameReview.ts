@@ -10,7 +10,7 @@ import {
   terminalEval,
   winPercent,
 } from './classify';
-import { describeMove, MoveComment } from './comment';
+import { moveFacts, MoveFacts } from './moveFacts';
 import { cacheKeyFor, getCachedReview, setCachedReview } from './reviewCache';
 import { bookMoves, loadBookTree } from '../openings/book';
 import { deviceInfo, reviewWorkerCount } from './workers';
@@ -24,8 +24,8 @@ export interface GameReview {
   whiteWin: (number | null)[];
   /** Engine's best move per game move, in the position before it (index = ply - 1) */
   bestMoves: ({ uci: string; san: string } | null)[];
-  /** Facts for each game move's comment (src/review/comment.ts; index = ply - 1); null when none */
-  comments: (MoveComment | null)[];
+  /** Facts about each game move for Shade's reaction (src/review/moveFacts.ts; index = ply - 1); null when none */
+  facts: (MoveFacts | null)[];
   /** Positions evaluated so far, out of moves + 1 */
   evaluated: number;
   total: number;
@@ -60,7 +60,7 @@ export function positionCommand(startFen: string | undefined, ucis: string[]): s
   return ucis.length ? `position ${start} moves ${ucis.join(' ')}` : `position ${start}`;
 }
 
-const EMPTY: GameReview = { classes: [], losses: [], whiteWin: [], bestMoves: [], comments: [], evaluated: 0, total: 0, isRunning: false, error: false };
+const EMPTY: GameReview = { classes: [], losses: [], whiteWin: [], bestMoves: [], facts: [], evaluated: 0, total: 0, isRunning: false, error: false };
 
 /** Whether this game already has a finished review with this engine (shown without starting one) */
 export function hasCachedReview(moves: string[], engineUrl: string, startFen?: string): boolean {
@@ -112,13 +112,13 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     const losses: (number | null)[] = new Array(moves.length).fill(null);
     const whiteWin: (number | null)[] = new Array(total).fill(null);
     const bestMoves: GameReview['bestMoves'] = new Array(moves.length).fill(null);
-    const comments: GameReview['comments'] = new Array(moves.length).fill(null);
+    const facts: GameReview['facts'] = new Array(moves.length).fill(null);
     let current: GameReview = {
       classes,
       losses,
       whiteWin,
       bestMoves,
-      comments,
+      facts,
       evaluated: 0,
       total,
       isRunning: true,
@@ -134,7 +134,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
         losses: [...losses],
         whiteWin: [...whiteWin],
         bestMoves: [...bestMoves],
-        comments: [...comments],
+        facts: [...facts],
       };
       setReview(current);
     };
@@ -162,7 +162,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
         losses[ply - 1] = isForcedMove(context.fenBefore) ? null : moveWinLoss(context)?.loss ?? null;
         const best = before.lines[0]?.pv[0];
         bestMoves[ply - 1] = best ? { uci: best, san: uciToSan(fens[ply - 1], best) } : null;
-        comments[ply - 1] = describeMove({ ...context, index: ply - 1, ownPreviousMove: history[ply - 3] }, classes[ply - 1]);
+        facts[ply - 1] = moveFacts(context, classes[ply - 1], ply - 1);
       }
     };
 

@@ -90,7 +90,9 @@
       "san": "Nd5#"
     }
   ],
-  "comments": [
+  "facts": [
+    null,
+    null,
     null,
     null,
     null,
@@ -100,38 +102,7 @@
     null,
     {
       "allows": {
-        "gain": {
-          "kind": "material",
-          "piece": "p",
-          "count": 1
-        },
-        "line": [
-          "Nxe5",
-          "dxe5",
-          "Qxg4"
-        ],
-        "firstPly": 8
-      }
-    },
-    {
-      "gets": {
-        "gain": {
-          "kind": "material",
-          "piece": "p",
-          "count": 1
-        },
-        "line": [
-          "Nxe5",
-          "dxe5",
-          "Qxg4"
-        ],
-        "firstPly": 8
-      },
-      "sacrificed": "n"
-    },
-    {
-      "allows": {
-        "gain": {
+        "motif": {
           "kind": "mate",
           "moves": 2
         },
@@ -145,16 +116,15 @@
     },
     {
       "gets": {
-        "gain": {
+        "motif": {
           "kind": "mate",
           "moves": 2
         },
         "line": [
-          "Bxf7+",
           "Ke7",
           "Nd5#"
         ],
-        "firstPly": 10
+        "firstPly": 11
       }
     },
     null,

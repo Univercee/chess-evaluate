@@ -1,13 +1,13 @@
 import type { TranslationKey } from '../i18n';
 import { winPercent, type MoveClass } from './classify';
-import type { MoveComment } from './comment';
+import type { MoveFacts } from './moveFacts';
 import { colorAt, type StartInfo } from '../startPosition';
 import type { GameOutcome } from '../outcome';
 import { EMOTION_FAMILIES, type Emotion, type PokeKind } from '../mascot/spiritModel';
 
 /**
  * Shade, the review's mascot: an ink spirit who reacts to each reviewed move with an emotion (a frame)
- * and a short line of his own, above the move's facts (commentText.ts). His character: small, spiteful,
+ * and a short line of his own. His character: small, spiteful,
  * a bit of a coward and a megalomaniac, kind at heart (it slips out now and then). He roots against the
  * player (the side at the bottom of the board), not for anyone: he gloats at the player's errors, is
  * annoyed or scared by the player's strong moves, and reacts to the other side's moves as to the
@@ -253,9 +253,9 @@ export interface MascotReaction {
 }
 
 export interface MascotInput {
-  /** The review's classes and comment facts, per game move */
+  /** The review's classes and move facts (a mate, a queen given away), per game move */
   classes: (MoveClass | null)[];
-  comments: (MoveComment | null)[];
+  facts: (MoveFacts | null)[];
   /** The game's moves (SAN) */
   moves: string[];
   /** Game moves played on the board (0 = the starting position) */
@@ -277,8 +277,8 @@ export interface MascotInput {
   puddle?: boolean;
 }
 
-const occasionOf = (classes: (MoveClass | null)[], comments: (MoveComment | null)[], i: number): Occasion | null =>
-  comments[i]?.checkmate ? 'checkmate' : classes[i];
+const occasionOf = (classes: (MoveClass | null)[], facts: (MoveFacts | null)[], i: number): Occasion | null =>
+  facts[i]?.checkmate ? 'checkmate' : classes[i];
 
 /**
  * His frame and line for the shown position. The line is the next of the occasion's lines each time it
@@ -295,23 +295,23 @@ export function mascotReaction(input: MascotInput): MascotReaction {
 
 /** The puddle's line instead of the reaction's: by the move's side and class (or the game's end) and the
  *  emotion it gave; none where there is nothing to say (the start, a move not classified yet) */
-function puddleLineOf({ classes, comments, moves, currentMoveIndex, seed, side, start, outcome }: MascotInput, reaction: MascotReaction): TranslationKey | undefined {
+function puddleLineOf({ classes, facts, moves, currentMoveIndex, seed, side, start, outcome }: MascotInput, reaction: MascotReaction): TranslationKey | undefined {
   if (currentMoveIndex === 0 || !reaction.line) return undefined;
   const index = currentMoveIndex - 1;
-  const occasion = occasionOf(classes, comments, index);
+  const occasion = occasionOf(classes, facts, index);
   if (!occasion) return undefined;
   const end = endOf(occasion, currentMoveIndex === moves.length ? outcome : undefined, colorAt(index, start));
   const lines = end ? PUDDLE_LINES[`end.${reaction.frame}`] : puddleLines(colorAt(index, start) === side, occasion as MoveClass, reaction.frame);
   return lines?.[(seed + index) % lines.length];
 }
 
-function reactionOf({ classes, comments, moves, currentMoveIndex, hasReview, isRunning, seed, whiteWin, side, start, outcome }: MascotInput): MascotReaction {
+function reactionOf({ classes, facts, moves, currentMoveIndex, hasReview, isRunning, seed, whiteWin, side, start, outcome }: MascotInput): MascotReaction {
   // A pasted position has no moves to review; a game not reviewed yet waits for its review
   if (moves.length === 0) return { frame: 'idle', line: 'mascot.position' };
   if (!hasReview) return { frame: 'idle', line: 'mascot.idle' };
   if (currentMoveIndex === 0) return { frame: 'idle', line: isRunning ? 'mascot.reviewing' : 'mascot.start' };
   const index = currentMoveIndex - 1;
-  const occasion = occasionOf(classes, comments, index);
+  const occasion = occasionOf(classes, facts, index);
   if (!occasion) return { frame: 'idle' };
   const own = colorAt(index, start) === side;
   // The other side's win-% after move i, null until evaluated
@@ -340,14 +340,13 @@ function reactionOf({ classes, comments, moves, currentMoveIndex, hasReview, isR
   // The move's list of lines; the same array for the same situation, which the rotation counts by
   // (i is always a move of the same side as the shown one)
   const linesOf = (i: number): TranslationKey[] | null => {
-    const o = occasionOf(classes, comments, i);
+    const o = occasionOf(classes, facts, i);
     if (!o) return null;
     if (o === 'checkmate') return null;
     return (own ? RIVAL_LINES : PLAYER_LINES)[o][stretchAfter(i)];
   };
 
-  const allows = comments[index]?.allows?.gain;
-  if (moveClass === 'blunder' && allows?.kind === 'material' && allows.piece === 'q') {
+  if (moveClass === 'blunder' && facts[index]?.givesQueen) {
     return { frame, line: own ? 'mascot.blunder.queen' : 'mascot.opp.blunder.queen' };
   }
   const lines = linesOf(index)!;

@@ -1,7 +1,7 @@
 // Reviews the famous games offered for the home page with the app's own review (real Stockfish in
 // Chromium) and prints each one's move classes; with --write <id>, saves that game and its review (the
-// classes, White's win-% per position, the best moves and the moves' comment facts: what the home page's
-// Shade says) to src/landing/showcaseGame.json, which the home page plays back without running an engine.
+// classes, White's win-% per position, the best moves and the moves' facts, which the home page's Shade
+// reacts to) to src/landing/showcaseGame.json, which the home page plays back without running an engine.
 //
 //   npm run build && node scripts/showcase-review.mjs            # compare the candidates
 //   node scripts/showcase-review.mjs evergreen lasker            # only these
@@ -181,8 +181,8 @@ try {
     if (write >= 0) {
       const { pgn, ...info } = GAMES[id];
       mkdirSync(dirname(out), { recursive: true });
-      const { whiteWin, bestMoves, comments } = result;
-      writeFileSync(out, JSON.stringify({ id, ...info, pgn, classes, whiteWin, bestMoves, comments }, null, 2) + "\n");
+      const { whiteWin, bestMoves, facts } = result;
+      writeFileSync(out, JSON.stringify({ id, ...info, pgn, classes, whiteWin, bestMoves, facts }, null, 2) + "\n");
       console.log(`Saved ${out}`);
     }
   }

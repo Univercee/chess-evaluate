@@ -190,7 +190,7 @@ function bestGainOn(chess: Chess, square: string, mover: Color): { total: number
  *
  * Returns the piece given up (the first such capture's), or null when the move sacrifices nothing.
  */
-export function sacrificedPiece(fenBefore: string, playedUci: string, previousFen?: string): PieceSymbol | null {
+function sacrificedPiece(fenBefore: string, playedUci: string, previousFen?: string): PieceSymbol | null {
   const chess = new Chess(fenBefore);
   const mover = chess.turn();
   const start = materialBalance(chess, mover);
@@ -251,8 +251,8 @@ export interface MoveContext {
   before: PositionEval;
   /** Evaluation after the move (side to move = opponent) */
   after: PositionEval;
-  /** The opponent's previous move, for recapture detection (and move comments: its UCI) */
-  previousMove?: { uci?: string; to: string; captured?: string };
+  /** The opponent's previous move, for recapture detection */
+  previousMove?: { to: string; captured?: string };
   /**
    * Position before the opponent's previous move (the opponent to move), for sacrifices: a piece they
    * could already win there isn't sacrificed by this move

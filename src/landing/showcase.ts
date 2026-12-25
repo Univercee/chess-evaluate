@@ -32,18 +32,18 @@ export function firstMoveOf(moveClass: MoveClass): number {
 
 /**
  * The game's review as the analysis screen's would be, for Shade's card on the home page: its classes,
- * White's win-% per position, the best moves and the moves' comment facts (a game swapped in for a
+ * White's win-% per position, the best moves and the moves' facts (a mate, a queen given away) (a game swapped in for a
  * video may have only its classes: Shade then reacts by class alone)
  */
 export const REVIEW: GameReview = (() => {
-  const data = showcase as { whiteWin?: (number | null)[]; bestMoves?: GameReview['bestMoves']; comments?: GameReview['comments'] };
+  const data = showcase as { whiteWin?: (number | null)[]; bestMoves?: GameReview['bestMoves']; facts?: GameReview['facts'] };
   const positions = GAME.moves.length + 1;
   return {
     classes: GAME.classes,
     losses: [],
     whiteWin: data.whiteWin ?? [],
     bestMoves: data.bestMoves ?? [],
-    comments: data.comments ?? [],
+    facts: data.facts ?? [],
     evaluated: positions,
     total: positions,
     isRunning: false,

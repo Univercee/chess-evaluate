@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { winPercent, type MoveClass } from './classify';
-import type { MoveComment } from './comment';
+import type { MoveFacts } from './moveFacts';
 import { gameSeed, keepsPuddle, MascotInput, mascotReaction, POKE_LINES, POKE_PUDDLE_LINES, POKE_RAGE_LINES, pokeLine } from './mascot';
 import I18N from '../i18n.ts?raw';
 import { colorAt, startInfo } from '../startPosition';
@@ -8,7 +8,7 @@ import { colorAt, startInfo } from '../startPosition';
 function input(classes: (MoveClass | null)[], currentMoveIndex: number, extra: Partial<MascotInput> = {}): MascotInput {
   return {
     classes,
-    comments: classes.map(() => null),
+    facts: classes.map(() => null),
     moves: classes.map(() => 'e4'),
     currentMoveIndex,
     hasReview: true,
@@ -69,17 +69,17 @@ describe('mascotReaction', () => {
   });
 
   it('celebrates a mate whatever its class, and is sad to be mated', () => {
-    const comments: (MoveComment | null)[] = [{ checkmate: true }];
-    expect(mascotReaction(input(['only'], 1, { comments }))).toEqual({ frame: 'elation', line: 'mascot.end.mate.lose.1' });
-    expect(mascotReaction(input(['only'], 1, { comments, side: 'b' }))).toEqual({ frame: 'disgust', line: 'mascot.end.mate.win.1' });
+    const facts: (MoveFacts | null)[] = [{ checkmate: true }];
+    expect(mascotReaction(input(['only'], 1, { facts }))).toEqual({ frame: 'elation', line: 'mascot.end.mate.lose.1' });
+    expect(mascotReaction(input(['only'], 1, { facts, side: 'b' }))).toEqual({ frame: 'disgust', line: 'mascot.end.mate.win.1' });
   });
 
   it('has lines of his own for a brilliant knight and a queen given away', () => {
     expect(mascotReaction(input(['brilliant'], 1, { moves: ['Nxe5'] })).line).toBe('mascot.brilliant.knight');
     expect(mascotReaction(input(['brilliant'], 1, { moves: ['Bxf7+'] })).line).toBe('mascot.rival.brilliant.behind.1');
-    const queen: (MoveComment | null)[] = [{ allows: { gain: { kind: 'material', piece: 'q', count: 1 }, line: ['Nxh4'], firstPly: 1 } }];
-    expect(mascotReaction(input(['blunder'], 1, { comments: queen }))).toEqual({ frame: 'shock', line: 'mascot.blunder.queen' });
-    expect(mascotReaction(input(['blunder'], 1, { comments: queen, side: 'b' }))).toEqual({ frame: 'elation', line: 'mascot.opp.blunder.queen' });
+    const queen: (MoveFacts | null)[] = [{ givesQueen: true }];
+    expect(mascotReaction(input(['blunder'], 1, { facts: queen }))).toEqual({ frame: 'shock', line: 'mascot.blunder.queen' });
+    expect(mascotReaction(input(['blunder'], 1, { facts: queen, side: 'b' }))).toEqual({ frame: 'elation', line: 'mascot.opp.blunder.queen' });
     // The knight's line is for the other side's strike, not the player's
     expect(mascotReaction(input(['brilliant'], 1, { moves: ['Nxe5'], side: 'b' })).line).toBe('mascot.player.brilliant.level.1');
   });
@@ -137,10 +137,10 @@ describe('mascotReaction with one side clearly ahead', () => {
 
   it("keeps the mate's and the queen's lines whatever the evaluation", () => {
     expect(mascotReaction(input(['best'], 1, { side: 'b', whiteWin: after(70, 1) })).line).toBe('mascot.player.quiet.ahead.1');
-    const mate: (MoveComment | null)[] = [{ checkmate: true }];
-    expect(mascotReaction(input(['only'], 1, { side: 'b', comments: mate, whiteWin: after(100, 1) })).line).toBe('mascot.end.mate.win.1');
-    const queen: (MoveComment | null)[] = [{ allows: { gain: { kind: 'material', piece: 'q', count: 1 }, line: ['Nxh4'], firstPly: 1 } }];
-    expect(mascotReaction(input(['blunder'], 1, { side: 'b', comments: queen, whiteWin: after(10, 1) })).line).toBe('mascot.opp.blunder.queen');
+    const mate: (MoveFacts | null)[] = [{ checkmate: true }];
+    expect(mascotReaction(input(['only'], 1, { side: 'b', facts: mate, whiteWin: after(100, 1) })).line).toBe('mascot.end.mate.win.1');
+    const queen: (MoveFacts | null)[] = [{ givesQueen: true }];
+    expect(mascotReaction(input(['blunder'], 1, { side: 'b', facts: queen, whiteWin: after(10, 1) })).line).toBe('mascot.opp.blunder.queen');
     expect(mascotReaction(input(['blunder'], 1, { side: 'b', whiteWin: after(90, 1) })).line).toBe('mascot.player.blunder.1');
   });
 });

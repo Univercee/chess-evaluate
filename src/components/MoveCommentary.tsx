@@ -3,9 +3,9 @@ import type { GameReview } from '../review/useGameReview';
 import type { GameOutcome } from '../outcome';
 import { gameSeed, mascotReaction, pokeLine } from '../review/mascot';
 import { POKE_ANGRY_S, POKE_RAGE_S, type PokeKind } from '../mascot/spiritModel';
-import { moveCommentText } from '../review/commentText';
 import { getLocale, t, useLanguage } from '../i18n';
-import { moveNumberLabel, startInfo } from '../startPosition';
+import { tacticText } from '../review/tacticText';
+import { colorAt, moveNumberLabel, startInfo } from '../startPosition';
 import { ERROR_CLASSES, MoveClassBadge } from './MoveClassBadge';
 import { MascotSpirit } from './MascotSpirit';
 import { useMinWidth } from '../hooks/useMinWidth';
@@ -32,12 +32,11 @@ interface MoveCommentaryProps {
 /**
  * The card at the top of the analysis sidebar (above the board where the sidebar is under it): Shade,
  * large, with his name and the shown move beside him (its class badge; the class's name only in the
- * badge's tooltip: his face and line already tell it), then his line (src/review/mascot.ts) followed by
- * what the move does (commentText.ts: the lines it wins or loses, a sacrifice, the stronger move) in a
- * speech bubble of a fixed height, so the panels below don't jump while stepping through the game (the
- * review's button, ReviewActionSlot, is under Flip board). Before an import he waits for a game, and the
- * importer (children) is under the bubble. On phones the card is compact: Shade smaller beside the
- * move and the bubble.
+ * badge's tooltip: his face and line already tell it; for an error the engine's best move), then his
+ * line (src/review/mascot.ts) in a speech bubble of a fixed height, so the panels below don't jump while
+ * stepping through the game (the review's button, ReviewActionSlot, is under Flip board). Before an
+ * import he waits for a game, and the importer (children) is under the bubble. On phones the card is
+ * compact: Shade smaller beside the move and the bubble.
  */
 export const MoveCommentary = memo(function MoveCommentary({ review, moves, startFen, currentMoveIndex, flipped, outcome, importing, children }: MoveCommentaryProps) {
   // Memoized, so it follows the language itself
@@ -60,7 +59,7 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
   shownIndex.current = currentMoveIndex;
   const input = {
     classes: review.classes,
-    comments: review.comments,
+    facts: review.facts,
     moves,
     currentMoveIndex,
     hasReview: review.total > 0,
@@ -105,20 +104,31 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
   const index = currentMoveIndex - 1;
   const moveClass = currentMoveIndex > 0 ? review.classes[index] : null;
   const best = currentMoveIndex > 0 ? review.bestMoves[index] : null;
-  const comment = currentMoveIndex > 0 ? (review.comments[index] ?? null) : null;
-  const facts =
-    currentMoveIndex > 0 && review.total > 0
-      ? moveCommentText(
-          { moveClass, comment, bestSan: best?.san, start },
+  const facts = currentMoveIndex > 0 ? (review.facts[index] ?? null) : null;
+  // The move's comment: the tactic it allows or missed, or its own, else how the position changed (the
+  // mover's win-% against two plies earlier); not while he snaps at a poke
+  const moverWin = (ply: number) => {
+    const white = review.whiteWin[ply];
+    return white == null ? null : colorAt(index, start) === 'w' ? white : 100 - white;
+  };
+  const winAfter = moverWin(currentMoveIndex);
+  const winBefore = currentMoveIndex >= 2 ? moverWin(currentMoveIndex - 2) : null;
+  const comment =
+    !poke && currentMoveIndex > 0 && review.total > 0
+      ? tacticText(
+          {
+            moveClass,
+            facts,
+            bestSan: best?.san,
+            win: winAfter != null && winBefore != null ? { after: winAfter, before: winBefore } : undefined,
+            start,
+          },
           t,
           getLocale()
         )
       : '';
-  // (not while he snaps at a poke)
-  const shownFacts = poke ? '' : facts;
-  // The facts already name the stronger move when they say what it won
-  const showBest = !!best && !!moveClass && ERROR_CLASSES.includes(moveClass) && !comment?.missed;
-  const fullText = [line, shownFacts].filter(Boolean).join(' ');
+  // The comment names the best move when it tells what it missed
+  const showBest = !!best && !!moveClass && ERROR_CLASSES.includes(moveClass) && !facts?.missed;
   // Phones (as the boards' compact layout, COMPACT_BELOW)
   const compact = !useMinWidth(COMPACT_BELOW);
 
@@ -155,17 +165,19 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
     <div
       data-mascot-text
       className="scrollbar-thin relative flex h-24 flex-col overflow-y-auto rounded-lg bg-gray-800 px-3 py-2"
-      title={fullText || undefined}
+      title={[line, comment].filter(Boolean).join(' ') || undefined}
     >
       <div className="my-auto">
-        {fullText && (
+        {line && (
           <p data-mascot-line className="text-gray-100">
-            {line && <span className="font-medium">{line}</span>}
-            {line && shownFacts && ' '}
-            {shownFacts && (
-              <span data-move-comment className="text-gray-400">
-                {shownFacts}
-              </span>
+            <span className="font-medium">{line}</span>
+            {comment && (
+              <>
+                {' '}
+                <span data-move-comment className="text-gray-400">
+                  {comment}
+                </span>
+              </>
             )}
           </p>
         )}
