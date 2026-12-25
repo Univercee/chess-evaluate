@@ -23,7 +23,10 @@ import { StockfishScore } from '../hooks/useStockfish';
  *     not lower the evaluation;
  *   - blunder = a loss of 20+ win-% points (Chess.com's 0.20 expected points; Lichess's is 15),
  *     whatever it loses: material, a mate or only the position, that leaves the opponent ahead or
- *     the game level (50 win-% or less for the mover); a mover still ahead after it made a mistake;
+ *     the game level (50 win-% or less for the mover); a mover still ahead after it made a mistake.
+ *     Two rules of our own on top, in this order: a move that starts and ends within ±2.00 (the
+ *     evaluation before it, and after it) is at most a mistake; otherwise a loss of 30+ win-% points is
+ *     always a blunder, before the other rules (a miss and a mover still ahead too);
  *   - miss = right after the opponent's mistake or blunder, a loss of 10+ win-% points (the chance
  *     it gave was let go) that leaves the mover less than 10 points below what they had before that
  *     error; further below it the move is a mistake of its own (10+) or a blunder (20+), and a loss
@@ -73,10 +76,10 @@ export function winPercent(score: StockfishScore): number {
   return 50 + 50 * winningChances;
 }
 
-const PIECE_VALUES: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+export const PIECE_VALUES: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
 /** Material of `color` minus the opponent's, in pawns; optionally pieces only */
-function materialBalance(chess: Chess, color: Color, includePawns = true): number {
+export function materialBalance(chess: Chess, color: Color, includePawns = true): number {
   let balance = 0;
   for (const row of chess.board()) {
     for (const square of row) {
@@ -87,7 +90,7 @@ function materialBalance(chess: Chess, color: Color, includePawns = true): numbe
   return balance;
 }
 
-function playUci(chess: Chess, uci: string) {
+export function playUci(chess: Chess, uci: string) {
   return chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] as PieceSymbol | undefined });
 }
 
@@ -100,8 +103,16 @@ const BLUNDER_MIN_LOSS = 20;
 const CHANCE_GIVING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder']);
 /** Win-% a miss loses at least: an inaccuracy after the opponent's error stays an inaccuracy */
 const MISS_MIN_LOSS = 10;
-/** Win-% of a level game: a blunder leaves the mover at this or below */
+/** Win-% of a level game: a blunder leaves the mover at this or below (unless it loses ALWAYS_BLUNDER_LOSS) */
 const LEVEL = 50;
+/** Win-% a move loses at least to be a blunder outside the calm band: before the other error rules */
+const ALWAYS_BLUNDER_LOSS = 30;
+/**
+ * The calm band, ±2.00 as win-% (the scale is monotonic, so this is the same as comparing the
+ * evaluations, and a mate is always outside it): a move whose evaluation before and after stay in it
+ * is at most a mistake, whatever it loses (up to about 35 there)
+ */
+const CALM_CP = 200;
 /** Win-% below what the mover had before the opponent's error at which a let-go chance is a mistake */
 const MISTAKE_MIN_LOSS = 10;
 /** Queens, rooks and minor pieces left (both sides together) at which the game counts as an endgame */
@@ -176,8 +187,10 @@ function bestGainOn(chess: Chess, square: string, mover: Color): { total: number
  * not given up by this move, however long it has been hanging: e.g. 7.Bxh6 Qh4+ 8.Ng3 (the bishop
  * that took the knight on h6 is taken back a move late), or a piece offered earlier and still not
  * taken. A piece the opponent's last move attacked, or one this move leaves less defended, is.
+ *
+ * Returns the piece given up (the first such capture's), or null when the move sacrifices nothing.
  */
-function isSacrifice(fenBefore: string, playedUci: string, previousFen?: string): boolean {
+export function sacrificedPiece(fenBefore: string, playedUci: string, previousFen?: string): PieceSymbol | null {
   const chess = new Chess(fenBefore);
   const mover = chess.turn();
   const start = materialBalance(chess, mover);
@@ -185,7 +198,7 @@ function isSacrifice(fenBefore: string, playedUci: string, previousFen?: string)
   try {
     playUci(chess, playedUci);
   } catch {
-    return false;
+    return null;
   }
   let earlier: Chess | null = null;
   try {
@@ -196,7 +209,7 @@ function isSacrifice(fenBefore: string, playedUci: string, previousFen?: string)
   const captures = chess
     .moves({ verbose: true })
     .filter((m) => m.captured && m.captured !== 'p' && m.captured !== 'k');
-  return captures.some((capture) => {
+  const sacrificed = captures.find((capture) => {
     const outcome = exchangeOutcome(chess, capture, mover);
     const gain = { total: start - outcome.total, pieces: startPieces - outcome.pieces };
     if (gain.pieces < MATERIAL_THRESHOLD || gain.total < 1) return false;
@@ -208,6 +221,7 @@ function isSacrifice(fenBefore: string, playedUci: string, previousFen?: string)
     const earlierGain = bestGainOn(earlier, capture.to, mover);
     return earlierGain.total < gain.total || earlierGain.pieces < gain.pieces;
   });
+  return sacrificed?.captured ?? null;
 }
 
 function isEndgame(chess: Chess): boolean {
@@ -237,8 +251,8 @@ export interface MoveContext {
   before: PositionEval;
   /** Evaluation after the move (side to move = opponent) */
   after: PositionEval;
-  /** The opponent's previous move, for recapture detection */
-  previousMove?: { to: string; captured?: string };
+  /** The opponent's previous move, for recapture detection (and move comments: its UCI) */
+  previousMove?: { uci?: string; to: string; captured?: string };
   /**
    * Position before the opponent's previous move (the opponent to move), for sacrifices: a piece they
    * could already win there isn't sacrificed by this move
@@ -288,7 +302,7 @@ function classifyByEngine(ctx: MoveContext): MoveClass | null {
   if (isForcedMove(fenBefore)) return 'forced';
   const winLoss = moveWinLoss(ctx);
   if (!winLoss) return null;
-  const { winAfter, loss } = winLoss;
+  const { winBefore, winAfter, loss } = winLoss;
 
   const position = new Chess(fenBefore);
   const mover = position.turn();
@@ -304,7 +318,7 @@ function classifyByEngine(ctx: MoveContext): MoveClass | null {
     // already well ahead in material, it must not lower the evaluation at all
     const stageAllows = isEndgame(position) ? isOnlyStrong : true;
     const materialAllows = materialBalance(position, mover) <= MATERIAL_THRESHOLD || loss <= 1e-9;
-    if (loss <= BRILLIANT_MAX_LOSS && stageAllows && materialAllows && isSacrifice(fenBefore, playedUci, previousFen)) {
+    if (loss <= BRILLIANT_MAX_LOSS && stageAllows && materialAllows && sacrificedPiece(fenBefore, playedUci, previousFen)) {
       return 'brilliant';
     }
     // Only move: keeps the evaluation (as best/excellent) while every alternative is much worse
@@ -315,20 +329,28 @@ function classifyByEngine(ctx: MoveContext): MoveClass | null {
   if (loss < 2) return 'excellent';
   if (loss < 5) return 'good';
 
+  // Within ±2.00 before and after the move: at most a mistake, first of all
+  const calmLow = winPercent({ type: 'cp', value: -CALM_CP });
+  const inCalm = (win: number) => win >= calmLow && win <= 100 - calmLow;
+  const calm = inCalm(winBefore) && inCalm(winAfter);
+  // Outside it, so big a loss is a blunder, whatever else holds
+  if (loss >= ALWAYS_BLUNDER_LOSS && !calm) return 'blunder';
+  const blunderOrMistake = (): MoveClass => (winAfter <= LEVEL && !calm ? 'blunder' : 'mistake');
+
   // After the opponent's mistake or blunder, a move that lets the chance go (a mistake's loss; a smaller
   // one stays an inaccuracy) is measured against what the mover had before that error: back about
   // there it is a miss, further below a mistake or a blunder of its own
   const beforeChance = previousClass && CHANCE_GIVING.has(previousClass) ? previousBefore?.lines[0] : undefined;
   if (beforeChance && loss >= MISS_MIN_LOSS) {
     const lossFromBeforeChance = 100 - winPercent(beforeChance.score) - winAfter;
-    if (lossFromBeforeChance >= BLUNDER_MIN_LOSS) return winAfter <= LEVEL ? 'blunder' : 'mistake';
+    if (lossFromBeforeChance >= BLUNDER_MIN_LOSS) return blunderOrMistake();
     if (lossFromBeforeChance >= MISTAKE_MIN_LOSS) return 'mistake';
     return 'miss';
   }
 
   // Blunder: a big loss, whatever it loses (material, a mate or only the position), leaving the
-  // opponent ahead or the game level; a mover still ahead after it made a mistake
-  if (loss >= BLUNDER_MIN_LOSS) return winAfter <= LEVEL ? 'blunder' : 'mistake';
+  // opponent ahead or the game level, outside the calm band; a mover still ahead after it made a mistake
+  if (loss >= BLUNDER_MIN_LOSS) return blunderOrMistake();
   if (loss < 10) return 'inaccuracy';
   return 'mistake';
 }
