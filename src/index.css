@@ -116,6 +116,8 @@
   20% { opacity: 1; }
 }
 
+/* Shade's card: a faint warm glow of his eyes behind him, so the card stands out among the panels */
+
 .mc-only { --mc-glow-rest: 0.5; --mc-scale-rest: 0.95; --mc-scale-peak: 1.04; --mc-period: 2.6s; }
 .mc-brilliant { --mc-glow-rest: 0.55; --mc-scale-rest: 0.9; --mc-scale-peak: 1.16; --mc-period: 1.8s; }
 .mc-mistake { --mc-glow-rest: 0.45; --mc-scale-peak: 1.08; --mc-period: 3s; }

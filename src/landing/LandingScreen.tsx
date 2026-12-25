@@ -10,6 +10,8 @@ import { withLang } from '../routing';
 import { siteSupportUrl } from '../support';
 
 import { ShowcaseGame } from './ShowcaseGame';
+import { MoveCommentary } from '../components/MoveCommentary';
+import { GAME, OUTCOME, REVIEW, SANS, START_FEN } from './showcase';
 
 /** The moments of the showcase game explained next to the board */
 const MOMENTS: { moveClass: MoveClass; title: TranslationKey; text: TranslationKey }[] = [
@@ -32,13 +34,14 @@ const secondaryButton = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg b
 
 /**
  * Home page: what the site does, with the review's animations front and center. A famous game plays
- * itself with the review's move effects (ShowcaseGame), next to what a brilliant move and a blunder
- * are (highlighted while one is shown); then the move classes, the features and how it works. The
+ * itself with the review's move effects (ShowcaseGame), next to Shade commenting on it as in a review and
+ * what a brilliant move and a blunder are (highlighted while one is shown); then the move classes, the features and how it works. The
  * page's h1 is above it (Root). Under the top buttons, a card asking to support the project.
  */
 export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
   useLanguage();
   const [shownClass, setShownClass] = useState<MoveClass | null>(null);
+  const [shownIndex, setShownIndex] = useState(0);
   const support = siteSupportUrl(getLanguage());
   return (
     <div hidden={hidden} className="w-full max-w-5xl flex flex-col gap-14 pb-4 text-gray-300">
@@ -92,10 +95,19 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
           {/* The board spans the card edge to edge, at its top (below lg the card is at most 480px
               wide, as the board); the blunder's barrier rises past it, over the card's edges */}
           <div className="w-full max-w-[480px] mx-auto lg:max-w-none bg-gray-800/70 border border-gray-700/60 rounded-xl pb-5">
-            <ShowcaseGame onClassShown={setShownClass} />
+            <ShowcaseGame onClassShown={setShownClass} onMoveShown={setShownIndex} />
           </div>
-          {/* Under the board (below lg) as wide as its card */}
+          {/* Under the board (below lg) as wide as its card: Shade commenting on the move shown, as in a
+              review (he roots against White, the side at the bottom), then the two moments */}
           <div className="w-full max-w-[480px] mx-auto lg:max-w-none flex flex-col gap-4">
+            <MoveCommentary
+              review={REVIEW}
+              moves={SANS}
+              startFen={START_FEN}
+              currentMoveIndex={shownIndex}
+              flipped={false}
+              outcome={shownIndex === GAME.moves.length ? OUTCOME : undefined}
+            />
             {MOMENTS.map((moment) => {
               const isShown = shownClass === moment.moveClass;
               return (

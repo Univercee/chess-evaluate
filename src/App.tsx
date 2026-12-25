@@ -2,6 +2,7 @@ import { useState, useCallback, useMemo, useEffect, useRef, CSSProperties } from
 import { buildLine, continueLine, isThreefold } from './gameLine';
 import { useStableCallback } from './hooks/useStableCallback';
 import { useBoardLayout } from './hooks/useBoardWidth';
+import { useMinWidth } from './hooks/useMinWidth';
 import { goal } from './analytics';
 import { BOARD_ANIMATION_MS, NO_SELECT } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
@@ -24,6 +25,8 @@ import { MoveNavigator } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
 import { useEngineArrows } from './hooks/useEngineArrows';
 import { MoveReview } from './components/MoveReview';
+import { MoveCommentary } from './components/MoveCommentary';
+import { ReviewActionSlot } from './components/ReviewActionSlot';
 import { ReviewOverlay } from './components/ReviewOverlay';
 import { ERROR_CLASSES, MOVE_CLASS_META } from './components/MoveClassBadge';
 import { moveActions, moveFxContext } from './fx/context';
@@ -84,6 +87,8 @@ function App({ hidden = false }: AppProps) {
   useLanguage();
   const boardLayout = useBoardLayout();
   const { boardWidth } = boardLayout;
+  // The sidebar is beside the board from xl (Tailwind's 1280px) up, under it below
+  const isSidebarBeside = useMinWidth(1280);
 
   // Imported game state
   const [importedGame, setImportedGame] = useState<Chess | null>(null);
@@ -339,6 +344,13 @@ function App({ hidden = false }: AppProps) {
   // position with its recorded outcome
   const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
   const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
+  // The game's ending for Shade's card, stable between renders (App renders on every engine update)
+  const endWinner = isAtGameEnd ? outcome?.winner : undefined;
+  const endTermination = isAtGameEnd ? outcome?.termination : undefined;
+  const gameEnding = useMemo(
+    () => (endTermination ? { winner: endWinner ?? null, termination: endTermination } : undefined),
+    [endWinner, endTermination]
+  );
 
   // A dragged piece is already on its square: its move sounds at once
   const dropped = useRef(false);
@@ -460,8 +472,8 @@ function App({ hidden = false }: AppProps) {
     </div>
   );
 
-  // The review under the move navigation: the graph and the button that starts it or shows its
-  // results. Memoized, as the move list is: App renders on every engine update
+  // The review under the move navigation: the evaluation graph (the move's class and the review's
+  // button are with Shade). Memoized, as the move list is: App renders on every engine update
   const hasMoves = importedMoves.length > 0;
   const moveReview = useMemo(
     () =>
@@ -470,17 +482,50 @@ function App({ hidden = false }: AppProps) {
         <MoveReview
           review={review}
           moves={importedMoves}
-          startFen={importedStartFen}
-          isRequested={isReviewRequested}
-          onRequestChange={setIsReviewRequested}
-          isOverlayOpen={isReviewOverlayOpen}
-          onOpenOverlay={openReviewOverlay}
           flipped={isFlipped}
           currentMoveIndex={currentMoveIndex}
           onJump={handleMoveChange}
         />
       ),
-    [hasMoves, review, importedMoves, importedStartFen, isReviewRequested, isReviewOverlayOpen, openReviewOverlay, isFlipped, currentMoveIndex, handleMoveChange]
+    [hasMoves, review, importedMoves, isFlipped, currentMoveIndex, handleMoveChange]
+  );
+
+  // Shade, the shown move's class and the review's button; before an import he waits for a game, the
+  // importer under his speech bubble (hidden, not unmounted, while a game is loaded: it keeps the fetched
+  // games and imports a game opened from another screen; Close game shows it again). At the top of the
+  // sidebar beside the board, above the board where the sidebar is under it, so he is seen with the move.
+  // Memoized like the review: App renders on every engine update
+  const commentary = useMemo(
+    () => (
+      <MoveCommentary
+        importing={!hasGame}
+        review={review}
+        moves={importedMoves}
+        startFen={importedStartFen}
+        currentMoveIndex={currentMoveIndex}
+        flipped={isFlipped}
+        outcome={gameEnding}
+      >
+        <GameImporter onGameLoad={onGameLoad} external={externalImport} hasGame={hasGame} className={hasGame ? 'hidden' : 'mt-3'} />
+      </MoveCommentary>
+    ),
+    [externalImport, onGameLoad, hasGame, review, importedMoves, importedStartFen, currentMoveIndex, isFlipped, gameEnding]
+  );
+
+  // The review's button (start, progress, results), under Flip board; a FEN import has none. Memoized:
+  // App renders on every engine update
+  const reviewAction = useMemo(
+    () =>
+      hasMoves && (
+        <ReviewActionSlot
+          review={review}
+          isRequested={isReviewRequested}
+          onRequestChange={setIsReviewRequested}
+          isOverlayOpen={isReviewOverlayOpen}
+          onOpenOverlay={openReviewOverlay}
+        />
+      ),
+    [hasMoves, review, isReviewRequested, isReviewOverlayOpen, openReviewOverlay]
   );
 
   return (
@@ -488,62 +533,68 @@ function App({ hidden = false }: AppProps) {
       {/* Board centered with the sidebar to its right on wide screens; sidebar below the board otherwise.
           The side columns share free space equally, and the right one never gets narrower than the sidebar.
           When stacked, the sidebar spans the eval bar + board on phones and exactly the board from 728px up. */}
-      <div className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_minmax(18rem,1fr)] gap-4 xl:gap-6 justify-items-center items-start">
+      <div
+        className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_minmax(18rem,1fr)] gap-4 xl:gap-6 justify-items-center items-start"
+        style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
+      >
+        {!isSidebarBeside && (
+          <div className="w-(--sidebar-width) min-[728px]:w-(--board-width)">{commentary}</div>
+        )}
         {board}
-        <aside
-          className="relative flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-10"
-          style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
-        >
-          <GameImporter onGameLoad={onGameLoad} external={externalImport} hasGame={hasGame} />
-          {!importedGame && <p className="px-1 text-sm text-gray-400">{t('analysis.importHint')}</p>}
-          {importedGame && (
-            <MoveNavigator
-              moves={importedMoves}
-              startFen={importedStartFen}
-              currentMoveIndex={currentMoveIndex}
-              onMoveChange={handleMoveChange}
-              variation={variation}
-              onVariationChange={setVariation}
-              moveClasses={review.classes}
-              keyboard={!hidden}
-              footer={moveReview}
-            />
-          )}
-          {importedGame && (
-            <PrincipalVariations
-              analysis={analysis}
-              fen={fen}
-              gameOver={gameResult && t(gameResult.message)}
-              showArrow={showArrow}
-              onShowArrowChange={setShowArrow}
-              arrowOptions={arrowOptions}
-              engineId={engine.id}
-              onEngineChange={setEngineId}
-              isEngineLoading={isEngineLoading}
-            />
-          )}
-          {/* Move animations and sound are in the settings menu (header) */}
-          {importedGame && (
-            <button
-              onClick={() => setIsFlipped((flipped) => !flipped)}
-              aria-pressed={isFlipped}
-              className="w-full flex items-center justify-center gap-2 px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
-            >
-              <ArrowUpDown className="w-4 h-4" />
-              {t('game.flipBoard')}
-            </button>
-          )}
-          {/* While a window is open over the board, the sidebar is dimmed as the board is, and the
-              clicks on it go nowhere */}
-          {isReviewShown && <div data-sidebar-shade className="absolute inset-0 z-20 bg-gray-900/75" aria-hidden />}
-          {importedGame && (
-            <button
-              onClick={closeGame}
-              className="w-full px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors"
-            >
-              {t('game.closeGame')}
-            </button>
-          )}
+        <aside className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-5">
+          {/* Shade's card stays bright while a window is open over the board: he goes on commenting */}
+          {isSidebarBeside && commentary}
+          <div className="relative flex flex-col gap-3">
+            {importedGame && (
+              <MoveNavigator
+                moves={importedMoves}
+                startFen={importedStartFen}
+                currentMoveIndex={currentMoveIndex}
+                onMoveChange={handleMoveChange}
+                variation={variation}
+                onVariationChange={setVariation}
+                moveClasses={review.classes}
+                keyboard={!hidden}
+                footer={moveReview}
+              />
+            )}
+            {importedGame && (
+              <PrincipalVariations
+                analysis={analysis}
+                fen={fen}
+                gameOver={gameResult && t(gameResult.message)}
+                showArrow={showArrow}
+                onShowArrowChange={setShowArrow}
+                arrowOptions={arrowOptions}
+                engineId={engine.id}
+                onEngineChange={setEngineId}
+                isEngineLoading={isEngineLoading}
+              />
+            )}
+            {importedGame && (
+              <button
+                onClick={closeGame}
+                className="w-full px-5 py-2 bg-red-950/70 hover:bg-red-900/70 border border-red-900/60 text-white rounded-lg font-medium transition-colors"
+              >
+                {t('game.closeGame')}
+              </button>
+            )}
+            {/* Move animations and sound are in the settings menu (header) */}
+            {importedGame && (
+              <button
+                onClick={() => setIsFlipped((flipped) => !flipped)}
+                aria-pressed={isFlipped}
+                className="w-full h-8 flex items-center justify-center gap-2 px-4 bg-gray-700 hover:bg-gray-600 text-white rounded-md text-sm font-medium transition-colors"
+              >
+                <ArrowUpDown className="w-4 h-4" />
+                {t('game.flipBoard')}
+              </button>
+            )}
+            {reviewAction}
+            {/* While a window is open over the board, the rest of the sidebar is dimmed as the board is, and
+                the clicks on it go nowhere */}
+            {isReviewShown && <div data-sidebar-shade className="absolute inset-0 z-20 bg-gray-900/75" aria-hidden />}
+          </div>
         </aside>
       </div>
     </div>
