@@ -520,8 +520,8 @@ test.describe('analysis', () => {
     await expect(shade).toHaveAttribute('data-frame', 'despair');
     await expect(page.locator('[data-current-move]:visible')).toContainText('5... Bxd1');
     await expect(page.locator('[data-current-move]:visible').getByRole('img', { name: 'Blunder' })).toBeVisible();
-    // The comment after his line tells what the blunder allows
-    await expect(page.locator('[data-move-comment]:visible')).toHaveText('Allows mate in 2: 6.Bxf7+ Ke7 7.Nd5#.');
+    // The comment after his line tells what the blunder allows: a mate threatened before it
+    await expect(page.locator('[data-move-comment]:visible')).toHaveText('Ignores the threat of mate in 2: 6.Bxf7+ Ke7 7.Nd5#.');
     // Flipped, the player is Black, and he gloats over the player's blunder
     await page.getByRole('button', { name: 'Flip board' }).click();
     await expect(shade).toHaveAttribute('data-frame', 'elation');

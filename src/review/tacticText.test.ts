@@ -35,12 +35,27 @@ describe('tacticText', () => {
     expect(text('best', check)).toBe('Вскрытый шах: 1.Ne6+.');
   });
 
-  it('says the position got worse when no tactic explains an error, and better when a good move gained', () => {
-    expect(text('inaccuracy', null)).toBe('Позиция стала хуже.');
-    expect(text('best', null, { win: { after: 70, before: 50 } })).toBe('Позиция стала лучше.');
-    expect(text('best', null, { win: { after: 55, before: 50 } })).toBe('');
-    expect(text('book', null)).toBe('');
+  it('says an error ignored a threat when the tactic was there before it', () => {
+    const queen: MoveFacts = { allows: { motif: { kind: 'hanging', piece: 'q', square: 'd4' }, line: ['Nxd4'], firstPly: 7 }, threat: true };
+    expect(text('blunder', queen)).toBe('Не убирает из-под удара ферзя на d4: 4...Nxd4.');
+    const mate: MoveFacts = { allows: { motif: { kind: 'mate', moves: 1 }, line: ['Qxf7#'], firstPly: 6 }, threat: true };
+    expect(text('blunder', mate)).toBe('Не замечает угрозу мата в 1 ход: 4.Qxf7#.');
+    const pawn: MoveFacts = { allows: { motif: { kind: 'underdefended', piece: 'p', square: 'd4' }, line: ['Nxd4', 'Nxd4', 'Bxd4'], firstPly: 25 }, threat: true };
+    expect(text('blunder', pawn)).toBe('Оставляет пешку на d4 без достаточной защиты: 13...Nxd4 14.Nxd4 Bxd4.');
+    const knight: MoveFacts = { missed: { motif: { kind: 'material', piece: 'n', square: 'd4' }, line: ['Bd7', 'Bd5', 'exd4'], firstPly: 41 } };
+    expect(text('blunder', knight, { bestSan: 'Bd7' })).toBe('Ход Bd7 выигрывал коня: 21...Bd7 22.Bd5 exd4.');
+  });
+
+  it('says nothing when no tactic explains a move, nor for a checkmating one', () => {
+    for (const moveClass of ['blunder', 'mistake', 'miss', 'brilliant', 'inaccuracy', 'best', 'book'] as const) expect(text(moveClass, null)).toBe('');
     expect(text('only', { checkmate: true })).toBe('');
+  });
+
+  it('shows a motif made later in the line with the moves leading to it, and a declined sacrifice', () => {
+    const later: MoveFacts = { allows: { motif: { kind: 'fork', attacker: 'n', targets: ['k', 'q'] }, line: ['Bxf2+', 'Kxf2', 'Ng4+', 'Ke2', 'Nxh6'], firstPly: 19, at: 2 } };
+    expect(text('blunder', later)).toBe('Позволяет вилку: 10...Bxf2+ 11.Kxf2 Ng4+ нападает на короля и ферзя.');
+    const sacrifice: MoveFacts = { allows: { motif: { kind: 'fork', attacker: 'n', targets: ['k', 'q'] }, line: ['Bxf2+', 'Kxf2', 'Ng4+'], firstPly: 19, at: 2, sacrifice: 'b' } };
+    expect(text('blunder', sacrifice)).toBe('Позволяет жертву слона 10...Bxf2+: после 11.Kxf2 вилка 11...Ng4+ — нападение на короля и ферзя.');
   });
 
   it('numbers a line from where it starts, skipping the middle of a long one', () => {

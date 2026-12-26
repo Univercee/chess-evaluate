@@ -5,7 +5,7 @@ import { gameSeed, mascotReaction, pokeLine } from '../review/mascot';
 import { POKE_ANGRY_S, POKE_RAGE_S, type PokeKind } from '../mascot/spiritModel';
 import { getLocale, t, useLanguage } from '../i18n';
 import { tacticText } from '../review/tacticText';
-import { colorAt, moveNumberLabel, startInfo } from '../startPosition';
+import { moveNumberLabel, startInfo } from '../startPosition';
 import { ERROR_CLASSES, MoveClassBadge } from './MoveClassBadge';
 import { MascotSpirit } from './MascotSpirit';
 import { useMinWidth } from '../hooks/useMinWidth';
@@ -105,14 +105,7 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
   const moveClass = currentMoveIndex > 0 ? review.classes[index] : null;
   const best = currentMoveIndex > 0 ? review.bestMoves[index] : null;
   const facts = currentMoveIndex > 0 ? (review.facts[index] ?? null) : null;
-  // The move's comment: the tactic it allows or missed, or its own, else how the position changed (the
-  // mover's win-% against two plies earlier); not while he snaps at a poke
-  const moverWin = (ply: number) => {
-    const white = review.whiteWin[ply];
-    return white == null ? null : colorAt(index, start) === 'w' ? white : 100 - white;
-  };
-  const winAfter = moverWin(currentMoveIndex);
-  const winBefore = currentMoveIndex >= 2 ? moverWin(currentMoveIndex - 2) : null;
+  // The move's comment: the tactic it allows or missed, or its own; not while he snaps at a poke
   const comment =
     !poke && currentMoveIndex > 0 && review.total > 0
       ? tacticText(
@@ -120,7 +113,6 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
             moveClass,
             facts,
             bestSan: best?.san,
-            win: winAfter != null && winBefore != null ? { after: winAfter, before: winBefore } : undefined,
             start,
           },
           t,

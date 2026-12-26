@@ -60,6 +60,21 @@ export function positionCommand(startFen: string | undefined, ucis: string[]): s
   return ucis.length ? `position ${start} moves ${ucis.join(' ')}` : `position ${start}`;
 }
 
+/**
+ * A line's moves, made whole again: when the node limit stops an iteration, Stockfish prints the line it
+ * was searching as a bound with only its first move or two. A longer line printed before for the same
+ * position that starts with those moves is used instead (the score stays the latest one). `known` holds
+ * the latest line printed for the position per first move; this adds `pv` to it.
+ */
+export function wholeLine(pv: string[], known: Map<string, string[]>): string[] {
+  const first = pv[0];
+  if (first === undefined) return pv;
+  const before = known.get(first);
+  if (before && before.length > pv.length && pv.every((move, i) => before[i] === move)) return before;
+  known.set(first, pv);
+  return pv;
+}
+
 const EMPTY: GameReview = { classes: [], losses: [], whiteWin: [], bestMoves: [], facts: [], evaluated: 0, total: 0, isRunning: false, error: false };
 
 /** Whether this game already has a finished review with this engine (shown without starting one) */
@@ -249,6 +264,8 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
       let complete: EngineLine[] = [];
       // Lines to expect per batch: fewer when the position has fewer legal moves
       let expectedLines = MULTI_PV;
+      // Lines printed for the position so far, to make a cut-short one whole (wholeLine)
+      let known = new Map<string, string[]>();
 
       const startPosition = () => {
         if (cancelled) return;
@@ -262,6 +279,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
         pending = [];
         pendingDepth = 0;
         complete = [];
+        known = new Map();
         expectedLines = Math.min(MULTI_PV, new Chess(fens[index]).moves().length);
         worker.postMessage('ucinewgame');
         worker.postMessage(positionCommand(startFen, history.slice(0, index).map((move) => move.uci)));
@@ -281,7 +299,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
           const depth = Number(line.match(/ depth (\d+)/)?.[1]);
           const multipv = Number(line.match(/ multipv (\d+)/)?.[1] ?? 1);
           const score = line.match(/ score (cp|mate) (-?\d+)/);
-          const pv = line.split(' pv ')[1]?.trim().split(' ') ?? [];
+          const pv = wholeLine(line.split(' pv ')[1]?.trim().split(' ') ?? [], known);
           // "mate 0" with a pv is a placeholder for a line not searched yet
           if (!score || (score[1] === 'mate' && score[2] === '0')) return;
 
