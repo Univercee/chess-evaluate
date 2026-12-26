@@ -1,10 +1,8 @@
 import { memo, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameReview } from '../review/useGameReview';
-import type { GameOutcome } from '../outcome';
-import { gameSeed, mascotReaction, pokeLine } from '../review/mascot';
+import { pokeLine, shownReaction } from '../review/mascot';
 import { POKE_ANGRY_S, POKE_RAGE_S, type PokeKind } from '../mascot/spiritModel';
-import { getLocale, t, useLanguage } from '../i18n';
-import { tacticText } from '../review/tacticText';
+import { getLanguage, t, useLanguage } from '../i18n';
 import { moveNumberLabel, startInfo } from '../startPosition';
 import { ERROR_CLASSES, MoveClassBadge } from './MoveClassBadge';
 import { MascotSpirit } from './MascotSpirit';
@@ -21,8 +19,6 @@ interface MoveCommentaryProps {
   currentMoveIndex: number;
   /** Whether the board is flipped: the player is the side at its bottom, Shade roots against them */
   flipped: boolean;
-  /** How the game ended, while its last position is shown */
-  outcome?: GameOutcome;
   /** No game loaded yet: he waits for one */
   importing?: boolean;
   /** Under the speech bubble: the importer (hidden by itself while a game is loaded) */
@@ -38,10 +34,9 @@ interface MoveCommentaryProps {
  * import he waits for a game, and the importer (children) is under the bubble. On phones the card is
  * compact: Shade smaller beside the move and the bubble.
  */
-export const MoveCommentary = memo(function MoveCommentary({ review, moves, startFen, currentMoveIndex, flipped, outcome, importing, children }: MoveCommentaryProps) {
+export const MoveCommentary = memo(function MoveCommentary({ review, moves, startFen, currentMoveIndex, flipped, importing, children }: MoveCommentaryProps) {
   // Memoized, so it follows the language itself
   useLanguage();
-  const seed = useMemo(() => gameSeed(moves), [moves]);
   const start = useMemo(() => startInfo(startFen), [startFen]);
 
   // In despair he lies as a puddle and stays so from move to move, until a middle or strong emotion gets
@@ -57,24 +52,12 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
   const sulking = sulkAt === currentMoveIndex;
   const shownIndex = useRef(currentMoveIndex);
   shownIndex.current = currentMoveIndex;
-  const input = {
-    classes: review.classes,
-    facts: review.facts,
-    moves,
-    currentMoveIndex,
-    hasReview: review.total > 0,
-    isRunning: review.isRunning,
-    seed,
-    whiteWin: review.whiteWin,
-    side: flipped ? ('w' as const) : ('b' as const),
-    start,
-    outcome,
-  };
+  const input = { review, moves, currentMoveIndex, side: flipped ? ('w' as const) : ('b' as const) };
   const mascot = importing
     ? ({ frame: 'idle', line: 'mascot.import' } as const)
     : sulking
-      ? { ...mascotReaction(input), frame: 'anger' as const }
-      : mascotReaction({ ...input, puddle: puddle.current });
+      ? { ...shownReaction(input), frame: 'anger' as const }
+      : shownReaction({ ...input, puddle: puddle.current });
   puddle.current = mascot.frame === 'despair';
   const lying = useRef(false);
   lying.current = mascot.frame === 'despair';
@@ -104,23 +87,11 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
   const index = currentMoveIndex - 1;
   const moveClass = currentMoveIndex > 0 ? review.classes[index] : null;
   const best = currentMoveIndex > 0 ? review.bestMoves[index] : null;
-  const facts = currentMoveIndex > 0 ? (review.facts[index] ?? null) : null;
-  // The move's comment: the tactic it allows or missed, or its own; not while he snaps at a poke
-  const comment =
-    !poke && currentMoveIndex > 0 && review.total > 0
-      ? tacticText(
-          {
-            moveClass,
-            facts,
-            bestSan: best?.san,
-            start,
-          },
-          t,
-          getLocale()
-        )
-      : '';
+  // The move's comment (the review server's, in the site's language): the tactic it allows or missed, or
+  // its own; not while he snaps at a poke
+  const comment = !poke && currentMoveIndex > 0 ? (review.comments[index]?.[getLanguage()] ?? '') : '';
   // The comment names the best move when it tells what it missed
-  const showBest = !!best && !!moveClass && ERROR_CLASSES.includes(moveClass) && !facts?.missed;
+  const showBest = !!best && !!moveClass && ERROR_CLASSES.includes(moveClass) && !review.bestInComment[index];
   // Phones (as the boards' compact layout, COMPACT_BELOW)
   const compact = !useMinWidth(COMPACT_BELOW);
 

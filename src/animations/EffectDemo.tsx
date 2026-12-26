@@ -13,7 +13,7 @@ import { matchingEffectIds } from '../fx/resolve';
 import type { FxSettings } from '../fx/prefs';
 import { useMoveFx } from '../fx/useMoveFx';
 import { t, type TranslationKey, useLanguage } from '../i18n';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import { classCue, moveCue } from '../sound/cues';
 import { whenReady } from '../sound/engine';
 import { useMoveSound } from '../sound/useMoveSound';

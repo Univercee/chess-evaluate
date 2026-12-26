@@ -1,5 +1,5 @@
 import type { PieceSymbol } from 'chess.js';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import { EFFECT_META } from './packs';
 import { choiceKey, choosableFor, resolveEffects } from './resolve';
 import type { FxChoices, FxEffect, FxPack } from './types';

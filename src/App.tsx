@@ -116,7 +116,19 @@ function App({ hidden = false }: AppProps) {
   const [engineId, setEngineId] = usePersistentState('engine', DEFAULT_ENGINE_ID);
   const engine = getEngine(engineId);
 
-  const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, REVIEW_ENGINE_URL, importedStartFen);
+  // Only platform imports anchor the game rating on the players' ratings (a pasted PGN's Elo headers
+  // don't: its players have no platform)
+  const ratings = useMemo(
+    () => ({
+      w: importedPlayers?.white.platform ? importedPlayers.white.rating : undefined,
+      b: importedPlayers?.black.platform ? importedPlayers.black.rating : undefined,
+    }),
+    [importedPlayers]
+  );
+  const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, REVIEW_ENGINE_URL, importedStartFen, {
+    outcome: importedOutcome,
+    ratings,
+  });
   // A review that ran to the end (not one shown from the cache) counts as a finished review
   const wasReviewRunning = useRef(false);
   useEffect(() => {
@@ -295,15 +307,6 @@ function App({ hidden = false }: AppProps) {
 
   // Players, evaluation bar and board
   const players = importedPlayers ?? DEFAULT_PLAYERS;
-  // Only platform imports anchor the game rating on the players' ratings (a pasted PGN's Elo headers
-  // don't: its players have no platform)
-  const ratings = useMemo(
-    () => ({
-      w: importedPlayers?.white.platform ? importedPlayers.white.rating : undefined,
-      b: importedPlayers?.black.platform ? importedPlayers.black.rating : undefined,
-    }),
-    [importedPlayers]
-  );
   // The player whose pieces are at the bottom sits below the board
   const [topPlayer, bottomPlayer] = boardFlipped ? [players.white, players.black] : [players.black, players.white];
   // Last game move on the board and its review class (not shown while exploring a variation)
@@ -344,13 +347,6 @@ function App({ hidden = false }: AppProps) {
   // position with its recorded outcome
   const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
   const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
-  // The game's ending for Shade's card, stable between renders (App renders on every engine update)
-  const endWinner = isAtGameEnd ? outcome?.winner : undefined;
-  const endTermination = isAtGameEnd ? outcome?.termination : undefined;
-  const gameEnding = useMemo(
-    () => (endTermination ? { winner: endWinner ?? null, termination: endTermination } : undefined),
-    [endWinner, endTermination]
-  );
 
   // A dragged piece is already on its square: its move sounds at once
   const dropped = useRef(false);
@@ -504,12 +500,11 @@ function App({ hidden = false }: AppProps) {
         startFen={importedStartFen}
         currentMoveIndex={currentMoveIndex}
         flipped={isFlipped}
-        outcome={gameEnding}
       >
         <GameImporter onGameLoad={onGameLoad} external={externalImport} hasGame={hasGame} className={hasGame ? 'hidden' : 'mt-3'} />
       </MoveCommentary>
     ),
-    [externalImport, onGameLoad, hasGame, review, importedMoves, importedStartFen, currentMoveIndex, isFlipped, gameEnding]
+    [externalImport, onGameLoad, hasGame, review, importedMoves, importedStartFen, currentMoveIndex, isFlipped]
   );
 
   // The review's button (start, progress, results), under Flip board; a FEN import has none. Memoized:

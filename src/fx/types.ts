@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { Color, PieceSymbol } from 'chess.js';
 import type { TileFxSpec } from '../components/QuakeBoard';
 import type { TranslationKey } from '../i18n';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import type { Cue } from '../sound/cues';
 
 /** What a move does besides moving (from chess.js flags and the SAN suffix) */

@@ -1,5 +1,5 @@
 import { memo, MouseEvent, useLayoutEffect, useRef, useState } from 'react';
-import { MoveClass } from '../review/classify';
+import { MoveClass } from '../review/evaluation';
 import { MOVE_CLASS_META } from './MoveClassBadge';
 import { t, useLanguage } from '../i18n';
 

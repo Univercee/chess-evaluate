@@ -1,7 +1,9 @@
 // Reviews the famous games offered for the home page with the app's own review (real Stockfish in
 // Chromium) and prints each one's move classes; with --write <id>, saves that game and its review (the
-// classes, White's win-% per position, the best moves and the moves' facts, which the home page's Shade
-// reacts to) to src/landing/showcaseGame.json, which the home page plays back without running an engine.
+// classes, White's win-% per position, the best moves, the comments and Shade's reactions) to
+// src/landing/showcaseGame.json, which the home page plays back without running an engine.
+// The moves are classified by the review server (chess-evaluate-backend, running locally: `npm run dev`
+// there, on :4100, or REVIEW_API=<its address>).
 //
 //   npm run build && node scripts/showcase-review.mjs            # compare the candidates
 //   node scripts/showcase-review.mjs evergreen lasker            # only these
@@ -152,7 +154,8 @@ async function review(browser, id) {
   return result;
 }
 
-const server = spawn(process.execPath, ["e2e/static-server.mjs", "dist", String(PORT)], { stdio: "ignore" });
+const REVIEW_API = process.env.REVIEW_API ?? "http://127.0.0.1:4100";
+const server = spawn(process.execPath, ["e2e/static-server.mjs", "dist", String(PORT)], { stdio: "ignore", env: { ...process.env, REVIEW_API } });
 try {
   await new Promise((resolve) => setTimeout(resolve, 800));
   const browser = await chromium.launch();
@@ -181,8 +184,8 @@ try {
     if (write >= 0) {
       const { pgn, ...info } = GAMES[id];
       mkdirSync(dirname(out), { recursive: true });
-      const { whiteWin, bestMoves, facts } = result;
-      writeFileSync(out, JSON.stringify({ id, ...info, pgn, classes, whiteWin, bestMoves, facts }, null, 2) + "\n");
+      const { whiteWin, bestMoves, comments, bestInComment, reactions } = result;
+      writeFileSync(out, JSON.stringify({ id, ...info, pgn, classes, whiteWin, bestMoves, comments, bestInComment, reactions }, null, 2) + "\n");
       console.log(`Saved ${out}`);
     }
   }

@@ -1,16 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
-import {
-  classifyMove,
-  EngineLine,
-  isForcedMove,
-  MoveClass,
-  moveWinLoss,
-  PositionEval,
-  terminalEval,
-  winPercent,
-} from './classify';
-import { moveFacts, MoveFacts } from './moveFacts';
+import { EngineLine, MoveClass, PositionEval, terminalEval, winPercent } from './evaluation';
+import { MoveReactions, requestReview, SideSummary } from './api';
+import type { GameOutcome } from '../outcome';
+import { outcomeFromResult } from '../outcome';
+import { getGameResult } from '../gameResult';
 import { cacheKeyFor, getCachedReview, setCachedReview } from './reviewCache';
 import { bookMoves, loadBookTree } from '../openings/book';
 import { deviceInfo, reviewWorkerCount } from './workers';
@@ -24,8 +18,16 @@ export interface GameReview {
   whiteWin: (number | null)[];
   /** Engine's best move per game move, in the position before it (index = ply - 1) */
   bestMoves: ({ uci: string; san: string } | null)[];
-  /** Facts about each game move for Shade's reaction (src/review/moveFacts.ts; index = ply - 1); null when none */
-  facts: (MoveFacts | null)[];
+  /** The move's comment in each language (the tactic it allows, misses or plays); null when none */
+  comments: (Record<'en' | 'ru' | 'zh', string> | null)[];
+  /** The comment names the best move already: "Best was …" is left out */
+  bestInComment: boolean[];
+  /** Shade's reaction per game move (src/review/mascot.ts, shownReaction) */
+  reactions: MoveReactions[];
+  /** Accuracy and game rating per side; null until the review is complete */
+  sides: { w: SideSummary; b: SideSummary } | null;
+  /** The review server's rules version it was made with */
+  version?: number;
   /** Positions evaluated so far, out of moves + 1 */
   evaluated: number;
   total: number;
@@ -35,7 +37,7 @@ export interface GameReview {
 
 /**
  * Three lines: the best move, the best alternative ("only move" detection), and more chances that
- * the played move is scored within the same search (see classifyMove)
+ * the played move is scored within the same search (the review server reads it from there)
  */
 const MULTI_PV = 3;
 /**
@@ -75,7 +77,28 @@ export function wholeLine(pv: string[], known: Map<string, string[]>): string[] 
   return pv;
 }
 
-const EMPTY: GameReview = { classes: [], losses: [], whiteWin: [], bestMoves: [], facts: [], evaluated: 0, total: 0, isRunning: false, error: false };
+const EMPTY: GameReview = {
+  classes: [],
+  losses: [],
+  whiteWin: [],
+  bestMoves: [],
+  comments: [],
+  bestInComment: [],
+  reactions: [],
+  sides: null,
+  evaluated: 0,
+  total: 0,
+  isRunning: false,
+  error: false,
+};
+
+/** What the review server needs besides the game: read when the review is sent (they don't restart it) */
+export interface ReviewExtras {
+  /** How the game ended, when recorded (a finished final position tells it by itself) */
+  outcome?: GameOutcome;
+  /** The players' platform ratings, which the game rating is anchored on */
+  ratings?: { w?: number; b?: number };
+}
 
 /** Whether this game already has a finished review with this engine (shown without starting one) */
 export function hasCachedReview(moves: string[], engineUrl: string, startFen?: string): boolean {
@@ -83,12 +106,15 @@ export function hasCachedReview(moves: string[], engineUrl: string, startFen?: s
 }
 
 /**
- * Classify every move of a game with dedicated engine workers (several at once, see
- * reviewWorkerCount), separate from the live analysis. Results arrive progressively; the review
- * restarts whenever `moves` or the engine changes.
+ * Review a game: dedicated engine workers (several at once, see reviewWorkerCount), separate from the
+ * live analysis, search every position; the evaluation graph fills in as they go. Then the game and its
+ * engine lines go to the review server (src/review/api.ts), which classifies the moves and writes the
+ * comments and Shade's reactions. The review restarts whenever `moves` or the engine changes.
  */
-export function useGameReview(moves: string[] | null, engineUrl: string, startFen?: string): GameReview {
+export function useGameReview(moves: string[] | null, engineUrl: string, startFen?: string, extras: ReviewExtras = {}): GameReview {
   const [review, setReview] = useState<GameReview>(EMPTY);
+  const extrasRef = useRef(extras);
+  extrasRef.current = extras;
 
   useEffect(() => {
     if (!moves || moves.length === 0) {
@@ -115,78 +141,43 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     // The game's final position drawn by rule (stalemate, threefold, insufficient material, 50 moves),
     // which needs the game's history (a FEN alone can't tell a repetition)
     const drawnAtEnd = chess.isDraw();
+    const finalResult = getGameResult(chess, chess.isThreefoldRepetition());
 
-    // Which moves are opening theory; undefined while the tables load (moves are classified after that).
+    // Which moves are opening theory; undefined while the tables load (the review is sent after that).
     // Theory starts from the standard position, so a game from a set-up one has none
     let inBook: boolean[] | undefined = startFen ? [] : undefined;
     let bookFailed = false;
 
     const total = fens.length;
     const evals: (PositionEval | null)[] = new Array(total).fill(null);
-    const classes: (MoveClass | null)[] = new Array(moves.length).fill(null);
-    const losses: (number | null)[] = new Array(moves.length).fill(null);
     const whiteWin: (number | null)[] = new Array(total).fill(null);
-    const bestMoves: GameReview['bestMoves'] = new Array(moves.length).fill(null);
-    const facts: GameReview['facts'] = new Array(moves.length).fill(null);
     let current: GameReview = {
-      classes,
-      losses,
+      ...EMPTY,
+      classes: new Array(moves.length).fill(null),
+      losses: new Array(moves.length).fill(null),
+      bestMoves: new Array(moves.length).fill(null),
       whiteWin,
-      bestMoves,
-      facts,
-      evaluated: 0,
       total,
       isRunning: true,
-      error: false,
     };
     setReview(current);
 
     const publish = (patch: Partial<GameReview>) => {
-      current = {
-        ...current,
-        ...patch,
-        classes: [...classes],
-        losses: [...losses],
-        whiteWin: [...whiteWin],
-        bestMoves: [...bestMoves],
-        facts: [...facts],
-      };
+      current = { ...current, whiteWin: [...whiteWin], ...patch };
       setReview(current);
-    };
-
-    // Classify moves in game order as soon as both of their positions are evaluated: the workers
-    // finish positions out of order, and a move's class needs the previous move's (miss detection)
-    let nextPly = 1;
-    const classifyReady = () => {
-      if (!inBook) return;
-      while (nextPly <= moves.length && evals[nextPly - 1] && evals[nextPly]) {
-        const ply = nextPly++;
-        const before = evals[ply - 1]!;
-        const context = {
-          fenBefore: fens[ply - 1],
-          playedUci: history[ply - 1].uci,
-          before,
-          after: evals[ply]!,
-          previousMove: history[ply - 2],
-          previousFen: ply >= 2 ? fens[ply - 2] : undefined,
-          previousClass: classes[ply - 2],
-          previousBefore: (ply >= 2 && evals[ply - 2]) || undefined,
-          inBook: inBook[ply - 1],
-        };
-        classes[ply - 1] = classifyMove(context);
-        losses[ply - 1] = isForcedMove(context.fenBefore) ? null : moveWinLoss(context)?.loss ?? null;
-        const best = before.lines[0]?.pv[0];
-        bestMoves[ply - 1] = best ? { uci: best, san: uciToSan(fens[ply - 1], best) } : null;
-        facts[ply - 1] = moveFacts(context, classes[ply - 1], ply - 1);
-      }
     };
 
     let cancelled = false;
     const workers: Worker[] = [];
-    const stopAll = () => {
-      cancelled = true;
+    const aborter = new AbortController();
+    const stopWorkers = () => {
       if (publishTimer !== undefined) clearTimeout(publishTimer);
       for (const worker of workers) worker.terminate();
+    };
+    const stopAll = () => {
+      cancelled = true;
+      stopWorkers();
+      aborter.abort();
     };
 
     // Several workers finish positions in quick succession: re-render at most every PUBLISH_MS
@@ -208,7 +199,6 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
         const win = winPercent(top.score);
         whiteWin[index] = fens[index].split(' ')[1] === 'w' ? win : 100 - win;
       }
-      classifyReady();
       done++;
       if (done < total) {
         publishProgress();
@@ -217,13 +207,28 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
       finishReview();
     };
 
-    // Once every position is evaluated and the opening tables have loaded (or failed to)
+    // Once every position is evaluated and the opening tables have loaded (or failed to): the server
+    // reviews the game
+    let sent = false;
     const finishReview = () => {
-      if (done < total || !inBook) return;
-      stopAll();
-      publish({ evaluated: done, isRunning: false });
-      // Without the tables the review has no book moves: the next one tries again
-      if (!bookFailed) setCachedReview(cacheKey, current);
+      if (done < total || !inBook || sent) return;
+      sent = true;
+      stopWorkers();
+      publish({ evaluated: done });
+      const { ratings } = extrasRef.current;
+      // A finished final position tells how the game ended; otherwise the recorded outcome
+      const outcome = finalResult ? outcomeFromResult(finalResult) : extrasRef.current.outcome;
+      requestReview({ startFen, moves, evals: evals as PositionEval[], inBook: bookFailed ? null : inBook, outcome, ratings }, aborter.signal)
+        .then(({ version, ...result }) => {
+          if (cancelled) return;
+          publish({ ...result, version, isRunning: false });
+          // Without the tables the review has no book moves: the next one tries again
+          if (!bookFailed) setCachedReview(cacheKey, current);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          publish({ isRunning: false, error: true });
+        });
     };
 
     if (!inBook) {
@@ -236,7 +241,6 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
         .then((result: boolean[]) => {
           if (cancelled) return;
           inBook = result;
-          classifyReady();
           if (done < total) publishProgress();
           else finishReview();
         });
@@ -348,13 +352,4 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
   }, [moves, engineUrl, startFen]);
 
   return review;
-}
-
-/** SAN of a UCI move in the given position (the UCI string itself if it doesn't parse) */
-function uciToSan(fen: string, uci: string): string {
-  try {
-    return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
-  } catch {
-    return uci;
-  }
 }

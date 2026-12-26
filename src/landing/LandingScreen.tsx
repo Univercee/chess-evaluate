@@ -5,13 +5,13 @@ import { MOVE_CLASS_ORDER, MoveClassBadge, MOVE_CLASS_META, moveClassTextColor }
 import { AnalyzeCta } from '../components/AnalyzeCta';
 import { ANIMATED_CLASSES } from '../components/MoveIcon';
 import { getLanguage, t, TranslationKey, useLanguage } from '../i18n';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import { withLang } from '../routing';
 import { siteSupportUrl } from '../support';
 
 import { ShowcaseGame } from './ShowcaseGame';
 import { MoveCommentary } from '../components/MoveCommentary';
-import { GAME, OUTCOME, REVIEW, SANS, START_FEN } from './showcase';
+import { REVIEW, SANS, START_FEN } from './showcase';
 
 /** The moments of the showcase game explained next to the board */
 const MOMENTS: { moveClass: MoveClass; title: TranslationKey; text: TranslationKey }[] = [
@@ -106,7 +106,6 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
               startFen={START_FEN}
               currentMoveIndex={shownIndex}
               flipped={false}
-              outcome={shownIndex === GAME.moves.length ? OUTCOME : undefined}
             />
             {MOMENTS.map((moment) => {
               const isShown = shownClass === moment.moveClass;

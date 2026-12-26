@@ -1,5 +1,5 @@
 import { CSSProperties } from 'react';
-import { MoveClass } from '../review/classify';
+import { MoveClass } from '../review/evaluation';
 import { MOVE_CLASS_META, MoveClassBadge } from './MoveClassBadge';
 
 interface BadgeProps {

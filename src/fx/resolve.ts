@@ -1,5 +1,5 @@
 import type { PieceSymbol } from 'chess.js';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import type { FxEffect, FxPack, FxPrefs, FxRule, MoveFxContext } from './types';
 
 /** Whether a rule applies to a move */

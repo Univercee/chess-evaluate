@@ -90,7 +90,7 @@
       "san": "Nd5#"
     }
   ],
-  "facts": [
+  "comments": [
     null,
     null,
     null,
@@ -101,36 +101,319 @@
     null,
     null,
     {
-      "allows": {
-        "motif": {
-          "kind": "mate",
-          "moves": 2
-        },
-        "line": [
-          "Bxf7+",
-          "Ke7",
-          "Nd5#"
-        ],
-        "firstPly": 10
-      },
-      "threat": true
+      "en": "Ignores the threat of mate in 2: 6.Bxf7+ Ke7 7.Nd5#.",
+      "ru": "Не замечает угрозу мата в 2 хода: 6.Bxf7+ Ke7 7.Nd5#.",
+      "zh": "没有注意到对方2步将杀的威胁：6.Bxf7+ Ke7 7.Nd5#。"
     },
     {
-      "gets": {
-        "motif": {
-          "kind": "mate",
-          "moves": 2
+      "en": "Mates in 2: 6...Ke7 7.Nd5#.",
+      "ru": "Ставит мат в 2 хода: 6...Ke7 7.Nd5#.",
+      "zh": "2步将杀：6...Ke7 7.Nd5#。"
+    },
+    null,
+    null
+  ],
+  "bestInComment": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+  ],
+  "reactions": [
+    {
+      "w": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.rival.book.level.1"
         },
-        "line": [
-          "Ke7",
-          "Nd5#"
-        ],
-        "firstPly": 11
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.quiet.displeasure.1"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.player.book.level.1"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.player.quiet.displeasure.1"
+        }
       }
     },
-    null,
     {
-      "checkmate": true
+      "w": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.player.book.level.1"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.player.quiet.displeasure.2"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.rival.book.level.1"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.quiet.displeasure.2"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.rival.book.level.2"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.quiet.displeasure.3"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.player.book.level.2"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.player.quiet.displeasure.3"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.player.book.level.2"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.player.quiet.displeasure.1"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.rival.book.level.2"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.quiet.displeasure.1"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.rival.book.level.3"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.quiet.displeasure.2"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.player.book.level.3"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.player.quiet.displeasure.2"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.player.quiet.level.3"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.player.quiet.displeasure.3"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.rival.quiet.level.3"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.quiet.displeasure.3"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.rival.quiet.level.3"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.quiet.displeasure.1"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "displeasure",
+          "line": "mascot.player.quiet.level.3"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.player.quiet.displeasure.1"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "joy",
+          "line": "mascot.player.mistake.losing.1"
+        },
+        "puddle": {
+          "frame": "joy",
+          "line": "mascot.player.mistake.losing.1"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "disgust",
+          "line": "mascot.rival.weak.ahead.1"
+        },
+        "puddle": {
+          "frame": "disgust",
+          "line": "mascot.rival.weak.ahead.1"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "elation",
+          "line": "mascot.brilliant.knight"
+        },
+        "puddle": {
+          "frame": "elation",
+          "line": "mascot.brilliant.knight"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "terror",
+          "line": "mascot.player.brilliant.ahead.1"
+        },
+        "puddle": {
+          "frame": "terror",
+          "line": "mascot.player.brilliant.ahead.1"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "elation",
+          "line": "mascot.player.blunder.1"
+        },
+        "puddle": {
+          "frame": "elation",
+          "line": "mascot.player.blunder.1"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "despair",
+          "line": "mascot.rival.weak.ahead.2"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.rival.weak.ahead.2"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "mockery",
+          "line": "mascot.rival.only.behind.1"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.only.mockery.2"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "despair",
+          "line": "mascot.player.only.ahead.1"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.player.only.ahead.1"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "joy",
+          "line": "mascot.player.quiet.behind.3"
+        },
+        "puddle": {
+          "frame": "joy",
+          "line": "mascot.player.quiet.behind.3"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "sadness",
+          "line": "mascot.rival.quiet.ahead.3"
+        },
+        "puddle": {
+          "frame": "despair",
+          "line": "mascot.puddle.rival.quiet.sadness.3"
+        }
+      }
+    },
+    {
+      "w": {
+        "plain": {
+          "frame": "elation",
+          "line": "mascot.end.mate.lose.1"
+        },
+        "puddle": {
+          "frame": "elation",
+          "line": "mascot.end.mate.lose.1"
+        }
+      },
+      "b": {
+        "plain": {
+          "frame": "disgust",
+          "line": "mascot.end.mate.win.1"
+        },
+        "puddle": {
+          "frame": "disgust",
+          "line": "mascot.end.mate.win.1"
+        }
+      }
     }
   ]
 }

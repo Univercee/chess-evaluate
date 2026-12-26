@@ -14,7 +14,7 @@ import { navigationIntensity, ShownMove } from '../fx/navigation';
 import { usePrefersReducedMotion } from '../fx/prefs';
 import { useMoveFx } from '../fx/useMoveFx';
 import { t, useLanguage } from '../i18n';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import { whenPageReady } from './pageReady';
 import { moveNumberLabel, startInfo } from '../startPosition';
 import { FENS, GAME, OUTCOME, START_FEN } from './showcase';

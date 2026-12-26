@@ -1,4 +1,4 @@
-import { MoveClass } from '../review/classify';
+import { MoveClass } from '../review/evaluation';
 import { t, TranslationKey } from '../i18n';
 import { MoveIcon } from './MoveIcon';
 

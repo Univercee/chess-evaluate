@@ -4,7 +4,7 @@ import { PACKS } from '../fx/packs';
 import type { FxChoices, FxPack } from '../fx/types';
 import type { TranslationKey } from '../i18n';
 import { FENS, GAME, firstMoveOf } from '../landing/showcase';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 
 /**
  * The move effects the animations page shows, each with the class the classic pack plays it for

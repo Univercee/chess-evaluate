@@ -1,7 +1,7 @@
 import { memo, ReactNode, Ref, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Undo2, X } from 'lucide-react';
 import { t, useLanguage } from '../i18n';
-import { MoveClass } from '../review/classify';
+import { MoveClass } from '../review/evaluation';
 import { MoveClassBadge } from './MoveClassBadge';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { startInfo } from '../startPosition';

@@ -1,7 +1,7 @@
 import type { Color } from 'chess.js';
 import type { MoveAction } from '../fx/types';
 import type { GameOutcome } from '../outcome';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 
 /**
  * Which sound goes with what: pure rules, without audio (engine.ts plays, synth.ts makes the sounds).
