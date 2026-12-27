@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, BarChart3, Bot, Cpu, Download, ExternalLink, Heart, ListChecks, ShieldCheck } from 'lucide-react';
 import { MOVE_CLASS_ORDER, MoveClassBadge, MOVE_CLASS_META, moveClassTextColor } from '../components/MoveClassBadge';
@@ -9,9 +9,10 @@ import type { MoveClass } from '../review/evaluation';
 import { withLang } from '../routing';
 import { siteSupportUrl } from '../support';
 
-import { ShowcaseGame } from './ShowcaseGame';
-import { MoveCommentary } from '../components/MoveCommentary';
-import { REVIEW, SANS, START_FEN } from './showcase';
+import { ShowcaseGamePlaceholder, ShowcaseShadePlaceholder } from './ShowcasePlaceholder';
+
+/** The game with its board and effects, and Shade: a chunk of their own, so the page shows without waiting for it */
+type Showcase = typeof import('./ShowcaseGame');
 
 /** The moments of the showcase game explained next to the board */
 const MOMENTS: { moveClass: MoveClass; title: TranslationKey; text: TranslationKey }[] = [
@@ -42,6 +43,15 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
   useLanguage();
   const [shownClass, setShownClass] = useState<MoveClass | null>(null);
   const [shownIndex, setShownIndex] = useState(0);
+  // Loaded once the page is shown (not when the site was opened on another one), and tried again each time
+  // it is shown after a failure
+  const [showcase, setShowcase] = useState<Showcase | null>(null);
+  const [showcaseFailed, setShowcaseFailed] = useState(false);
+  useEffect(() => {
+    if (hidden || showcase) return;
+    setShowcaseFailed(false);
+    import('./ShowcaseGame').then(setShowcase, () => setShowcaseFailed(true));
+  }, [hidden, showcase]);
   const support = siteSupportUrl(getLanguage());
   return (
     <div hidden={hidden} className="w-full max-w-5xl flex flex-col gap-14 pb-4 text-gray-300">
@@ -95,18 +105,16 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
           {/* The board spans the card edge to edge, at its top (below lg the card is at most 480px
               wide, as the board); the blunder's barrier rises past it, over the card's edges */}
           <div className="w-full max-w-[480px] mx-auto lg:max-w-none bg-gray-800/70 border border-gray-700/60 rounded-xl pb-5">
-            <ShowcaseGame onClassShown={setShownClass} onMoveShown={setShownIndex} />
+            {showcase ? (
+              <showcase.ShowcaseGame onClassShown={setShownClass} onMoveShown={setShownIndex} />
+            ) : (
+              <ShowcaseGamePlaceholder failed={showcaseFailed} />
+            )}
           </div>
-          {/* Under the board (below lg) as wide as its card: Shade commenting on the move shown, as in a
-              review (he roots against White, the side at the bottom), then the two moments */}
+          {/* Under the board (below lg) as wide as its card: Shade commenting on the move shown, then the
+              two moments */}
           <div className="w-full max-w-[480px] mx-auto lg:max-w-none flex flex-col gap-4">
-            <MoveCommentary
-              review={REVIEW}
-              moves={SANS}
-              startFen={START_FEN}
-              currentMoveIndex={shownIndex}
-              flipped={false}
-            />
+            {showcase ? <showcase.ShowcaseShade index={shownIndex} /> : <ShowcaseShadePlaceholder />}
             {MOMENTS.map((moment) => {
               const isShown = shownClass === moment.moveClass;
               return (

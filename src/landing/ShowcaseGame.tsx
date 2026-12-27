@@ -17,7 +17,9 @@ import { t, useLanguage } from '../i18n';
 import type { MoveClass } from '../review/evaluation';
 import { whenPageReady } from './pageReady';
 import { moveNumberLabel, startInfo } from '../startPosition';
-import { FENS, GAME, OUTCOME, START_FEN } from './showcase';
+import { FENS, GAME, OUTCOME, REVIEW, SANS, START_FEN } from './showcase';
+import { FRAME_CLASS } from './ShowcasePlaceholder';
+import { MoveCommentary } from '../components/MoveCommentary';
 
 /** Pause between moves, at least; a move with long effects waits for them (and then a little more: time
  *  to read Shade's line) */
@@ -36,6 +38,11 @@ const BOARD_STYLE = { ...NO_SELECT, background: QUAKE_BOARD_BACKGROUND };
 const END_POSITION = new Chess(FENS[FENS.length - 1]);
 /** The first move's number and color, for the move's label */
 const START = startInfo(START_FEN);
+
+/** Shade commenting on the showcase's move, as in a review (he roots against White, the side at the bottom) */
+export function ShowcaseShade({ index }: { index: number }) {
+  return <MoveCommentary review={REVIEW} moves={SANS} startFen={START_FEN} currentMoveIndex={index} flipped={false} />;
+}
 
 /**
  * A famous game played back on the home page with the review's move effects (src/fx/, the user's
@@ -145,10 +152,7 @@ export function ShowcaseGame({ onClassShown, onMoveShown }: { onClassShown?: (mo
 
   return (
     <div className="flex flex-col items-center gap-3 w-full">
-      {/* Square reserved before the board is measured, so nothing below shifts (CLS). From lg its
-          width sets the board's column: up to 600px, less on a short window so the controls below
-          fit on the screen too (header, move, buttons and title take ~15rem) */}
-      <div ref={frameRef} className="w-full aspect-square lg:w-[min(600px,max(360px,calc(100svh_-_15rem)))]">
+      <div ref={frameRef} className={FRAME_CLASS}>
         {boardWidth > 0 && (
           <div className="relative" style={{ width: boardWidth, height: boardWidth }}>
             <QuakeContext.Provider value={fx.tiles}>
