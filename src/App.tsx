@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect, useRef, CSSProperties } from 'react';
-import { buildLine, continueLine, isThreefold } from './gameLine';
+import { buildLine, continueLine, isThreefold, linePosition } from './gameLine';
 import { useStableCallback } from './hooks/useStableCallback';
 import { useBoardLayout } from './hooks/useBoardWidth';
 import { goal } from './analytics';
@@ -20,7 +20,7 @@ import { ImportedGameData } from './importers/types';
 import { useLocation, useNavigate } from 'react-router';
 import { PlayerBar, PlayerInfo } from './components/PlayerBar';
 import { capturedPieces } from './capturedPieces';
-import { MoveNavigator } from './components/MoveNavigator';
+import { MoveNavigator, ShownLine } from './components/MoveNavigator';
 import { PrincipalVariations } from './components/PrincipalVariations';
 import { useEngineArrows } from './hooks/useEngineArrows';
 import { MoveReview } from './components/MoveReview';
@@ -33,10 +33,12 @@ import { useSoundSettings } from './sound/prefs';
 import { useMoveSound } from './sound/useMoveSound';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
+import { canDragPiece } from './board/tapMove';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
 import { usePromotion } from './board/promotion';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
 import { hasCachedReview, useGameReview } from './review/useGameReview';
+import { advance, goToStep, isAtEnd, LinePlayback, playableLines, playbackDelay, startPlayback, stepBack, stepForward, togglePlaying } from './review/commentLine';
 import { useGameOpenings } from './openings/useGameOpenings';
 import { GameResult, getGameResult } from './gameResult';
 import { useStockfish } from './hooks/useStockfish';
@@ -102,6 +104,9 @@ function App({ hidden = false, openGame = null }: AppProps) {
   const [importedOutcome, setImportedOutcome] = useState<GameOutcome | undefined>(undefined);
   // User's own moves (SAN) played on the board from the imported position at currentMoveIndex
   const [variation, setVariation] = useState<string[]>(NO_MOVES);
+  // The lines of the move's comment shown on the board (Shade's card, "Show"), over the game's
+  // position and the variation, which both stay as they are and come back after it
+  const [playback, setPlayback] = useState<LinePlayback | null>(null);
 
   // Classification of every imported game move, by a separate engine worker
   // The review is started by the user (or shown right away if this game was reviewed before)
@@ -147,17 +152,25 @@ function App({ hidden = false, openGame = null }: AppProps) {
 
   // The game's positions, played once per game: every step is a lookup (src/gameLine.ts)
   const gameLine = useMemo(() => buildLine(importedMoves, importedStartFen), [importedMoves, importedStartFen]);
-  // Displayed position: the game up to currentMoveIndex, then the user's variation on top. `position`
+  // What the board shows: the game up to a move, then the user's variation on top, or the comment's line
+  const shownFrom = playback ? playback.lines[playback.line].ply : currentMoveIndex;
+  const shownMoves = useMemo(
+    () => (playback ? playback.lines[playback.line].moves.slice(0, playback.step) : variation),
+    [playback, variation]
+  );
+  // Displayed position: that game move, then those moves on top. `position`
   // has no move history: threefold repetition comes from the line
-  const { position, fen, gameResult, lastMove, captured } = useMemo(() => {
-    const line = variation.length > 0 ? continueLine(gameLine, currentMoveIndex, variation) : gameLine;
-    const ply = currentMoveIndex + variation.length;
+  const { position, fen, enginePosition, gameResult, lastMove, captured } = useMemo(() => {
+    const line = shownMoves.length > 0 ? continueLine(gameLine, shownFrom, shownMoves) : gameLine;
+    const ply = shownFrom + shownMoves.length;
     const chess = new Chess(line.fens[ply]);
     const result: GameResult | null = getGameResult(chess, isThreefold(line, ply));
     // The pieces each side took up to the shown position, the variation's too
     const captured = capturedPieces(line.moves.slice(0, ply));
-    return { position: chess, fen: line.fens[ply], gameResult: result, lastMove: line.moves[ply - 1], captured };
-  }, [gameLine, currentMoveIndex, variation]);
+    // For the engine, the moves too: it can't see a draw by repetition from the FEN
+    const enginePosition = linePosition(line, ply);
+    return { position: chess, fen: line.fens[ply], enginePosition, gameResult: result, lastMove: line.moves[ply - 1], captured };
+  }, [gameLine, shownFrom, shownMoves]);
 
   // Side to move in the displayed position (Stockfish scores are relative to it)
   const sideToMove = fen.split(' ')[1] as Color;
@@ -172,6 +185,7 @@ function App({ hidden = false, openGame = null }: AppProps) {
     setImportedClocks(null);
     setCurrentMoveIndex(0);
     setVariation(NO_MOVES);
+    setPlayback(null);
     setIsReviewOverlayOpen(false);
   };
 
@@ -187,6 +201,7 @@ function App({ hidden = false, openGame = null }: AppProps) {
     setImportedOutcome(outcome);
     setCurrentMoveIndex(0);
     setVariation(NO_MOVES);
+    setPlayback(null);
     setIsReviewRequested(hasCachedReview(moves, REVIEW_ENGINE_URL, startFen));
     // A FEN import has no moves to review
     setIsReviewOverlayOpen(moves.length > 0);
@@ -220,16 +235,61 @@ function App({ hidden = false, openGame = null }: AppProps) {
   const handleMoveChange = useCallback((index: number) => {
     setCurrentMoveIndex(index);
     setVariation(NO_MOVES);
+    setPlayback(null);
     setIsReviewOverlayOpen(false);
   }, []);
-  const openReviewOverlay = useCallback(() => setIsReviewOverlayOpen(true), []);
+  const handleVariationChange = useCallback((moves: string[]) => {
+    setVariation(moves);
+    setPlayback(null);
+  }, []);
+  const openReviewOverlay = useCallback(() => {
+    setPlayback(null);
+    setIsReviewOverlayOpen(true);
+  }, []);
   const closeReviewOverlay = useCallback(() => setIsReviewOverlayOpen(false), []);
 
-  // Play a move on the imported game's board: it extends the variation from the current game move
+  // The lines the shown move's comment tells about: played move by move, listed as a variation in the
+  // moves; stepping through it by hand pauses it
+  const commentLines = useMemo(
+    () => playableLines(currentMoveIndex > 0 ? review.lines?.[currentMoveIndex - 1] : undefined, gameLine.fens),
+    [review.lines, currentMoveIndex, gameLine]
+  );
+  const toggleLine = useStableCallback(() => {
+    setIsReviewOverlayOpen(false);
+    setPlayback(playback ? togglePlaying(playback) : startPlayback(commentLines));
+  });
+  const closeLine = useCallback(() => setPlayback(null), []);
+  useEffect(() => {
+    if (!playback?.playing || hidden) return;
+    const timer = setTimeout(() => setPlayback(advance(playback)), playbackDelay(playback));
+    return () => clearTimeout(timer);
+  }, [playback, hidden]);
+  const lineState = !playback ? 'closed' : playback.playing ? 'playing' : isAtEnd(playback) ? 'ended' : 'paused';
+  // Memoized, as the move list is
+  const shownLine = useMemo(
+    (): ShownLine | null =>
+      playback && {
+        ...playback.lines[playback.line],
+        step: playback.step,
+        canGoForward: !isAtEnd(playback),
+        onStep: (step) => setPlayback(goToStep(playback, step)),
+        onPrevious: () => setPlayback(stepBack(playback)),
+        onNext: () => setPlayback(stepForward(playback)),
+        onLeave: closeLine,
+      },
+    [playback, closeLine]
+  );
+
+  // Play a move on the imported game's board: it extends the variation from the current game move, or
+  // goes on from a paused line, which becomes the user's variation
   const makeVariationMove = (sourceSquare: string, targetSquare: string, promotion = 'q') => {
     try {
       const move = new Chess(fen).move({ from: sourceSquare, to: targetSquare, promotion });
-      setVariation((prev) => [...prev, move.san]);
+      if (playback) {
+        setCurrentMoveIndex(shownFrom);
+        setPlayback(null);
+      }
+      setVariation([...shownMoves, move.san]);
       return true;
     } catch {
       // Illegal move
@@ -240,7 +300,10 @@ function App({ hidden = false, openGame = null }: AppProps) {
   // A move also in two taps or clicks (piece, then square), with its targets marked
   // A pawn reaching the last rank first asks for the piece
   const promotion = usePromotion(fen, makeVariationMove);
-  const tapMove = useTapToMove(fen, !!importedGame, promotion.tryMove);
+  const tapMove = useTapToMove(fen, !!importedGame && !playback?.playing, promotion.tryMove);
+  // Not tapMove's, which turns false while a line plays: the board reads this again only when the position
+  // changes, and the pieces would stay locked after a pause. arePiecesDraggable locks them while it plays
+  const isDraggablePiece = useCallback(({ piece }: { piece: string }) => canDragPiece(fen, piece), [fen]);
 
   // Analyze position after each move
   useEffect(() => {
@@ -252,10 +315,10 @@ function App({ hidden = false, openGame = null }: AppProps) {
     }
     // Short delay so fast navigation (e.g. a held arrow key) doesn't start a search per step
     const timer = setTimeout(() => {
-      analyze(fen, 15, 2000);
+      analyze(fen, 15, 2000, enginePosition);
     }, 100);
     return () => clearTimeout(timer);
-  }, [importedGame, fen, gameResult, isEngineLoading, engineError, analyze, cancel]);
+  }, [importedGame, fen, enginePosition, gameResult, isEngineLoading, engineError, analyze, cancel]);
 
   // Best move arrow: follows the engine's current best line while it is still searching,
   // and is only shown for the position it was computed for
@@ -270,16 +333,19 @@ function App({ hidden = false, openGame = null }: AppProps) {
   const { arrows: engineArrows, arrowOptions } = useEngineArrows(analysis, fen, showArrow);
   // After a reviewed error, the move the engine preferred instead (from the position before it),
   // in the error's class color
-  const reviewedClass = importedGame && variation.length === 0 && currentMoveIndex > 0 ? review.classes[currentMoveIndex - 1] : null;
+  const reviewedClass = importedGame && !playback && variation.length === 0 && currentMoveIndex > 0 ? review.classes[currentMoveIndex - 1] : null;
   const betterMove =
     reviewedClass && ERROR_CLASSES.includes(reviewedClass) ? review.bestMoves[currentMoveIndex - 1]?.uci ?? null : null;
+  const isPlaying = playback?.playing ?? false;
   const betterMoveColor = reviewedClass ? MOVE_CLASS_META[reviewedClass].color : '';
   const arrows = useMemo(() => {
     const list: BoardArrow[] = [];
+    // A line playing by itself is told by its moves alone
+    if (isPlaying) return list;
     // From UCI notation (e.g., "e2e4")
     if (betterMove) list.push({ from: betterMove.slice(0, 2), to: betterMove.slice(2, 4), color: betterMoveColor });
     return [...list, ...engineArrows];
-  }, [engineArrows, betterMove, betterMoveColor]);
+  }, [engineArrows, betterMove, betterMoveColor, isPlaying]);
 
   // The opening as each side played it; theory starts from the standard position
   const openings = useGameOpenings(importedGame && !importedStartFen ? importedMoves : null);
@@ -310,20 +376,23 @@ function App({ hidden = false, openGame = null }: AppProps) {
   const players = importedPlayers ?? DEFAULT_PLAYERS;
   // The player whose pieces are at the bottom sits below the board
   const [topPlayer, bottomPlayer] = boardFlipped ? [players.white, players.black] : [players.black, players.white];
-  // Last game move on the board and its review class (not shown while exploring a variation)
+  // Last game move on the board and its review class (not shown while exploring a variation or during a
+  // comment's line)
+  const isLineShown = playback !== null;
   const lastGameMove = useMemo(() => {
-    if (!importedGame || currentMoveIndex === 0 || variation.length > 0) return null;
+    if (!importedGame || isLineShown || currentMoveIndex === 0 || variation.length > 0) return null;
     const move = gameLine.moves[currentMoveIndex - 1];
     return move && { move, moveClass: review.classes[currentMoveIndex - 1] };
-  }, [importedGame, gameLine, currentMoveIndex, variation.length, review.classes]);
+  }, [importedGame, isLineShown, gameLine, currentMoveIndex, variation.length, review.classes]);
 
   // Full effects only for a single step forward at a normal pace; jumps and quick flipping get the
-  // light version (src/fx/navigation.ts). Worked out when the shown move changes.
+  // light version (src/fx/navigation.ts). Worked out when the shown move changes, and again around a
+  // comment's line, so the move comes back after it in the light version.
   // (The previous showing is recorded after render, so a repeated render gives the same answer.)
   const shownMove = useRef<ShownMove | null>(null);
   const intensity = useMemo(
     () => navigationIntensity(shownMove.current, currentMoveIndex, performance.now()),
-    [currentMoveIndex, gameLoadId]
+    [currentMoveIndex, gameLoadId, isLineShown]
   );
   useEffect(() => {
     shownMove.current = { index: currentMoveIndex, at: performance.now() };
@@ -346,14 +415,14 @@ function App({ hidden = false, openGame = null }: AppProps) {
 
   // Result badges on the kings: a finished position (also in a variation), or the game's final
   // position with its recorded outcome
-  const isAtGameEnd = !!importedGame && variation.length === 0 && currentMoveIndex === importedMoves.length;
+  const isAtGameEnd = !!importedGame && !playback && variation.length === 0 && currentMoveIndex === importedMoves.length;
   const outcome = gameResult ? outcomeFromResult(gameResult) : isAtGameEnd ? importedOutcome : undefined;
 
   // A dragged piece is already on its square: its move sounds at once
   const dropped = useRef(false);
   useMoveSound({
     game: importedGame ? String(gameLoadId) : null,
-    ply: currentMoveIndex + variation.length,
+    ply: shownFrom + shownMoves.length,
     fen,
     active: isAudible,
     actions: lastMove ? moveActions(lastMove) : [],
@@ -396,9 +465,9 @@ function App({ hidden = false, openGame = null }: AppProps) {
         onSquareClick={onSquareClick}
         onPieceDragBegin={onPieceDragBegin}
         onPieceDragEnd={onPieceDragEnd}
-        isDraggablePiece={tapMove.isDraggablePiece}
+        isDraggablePiece={isDraggablePiece}
         // Nothing to move until a game is imported (playing is on the Play screen)
-        arePiecesDraggable={hasGame && !moveFx.leading}
+        arePiecesDraggable={hasGame && !moveFx.leading && !isPlaying}
         customSquareStyles={squareStyles}
         // Squares are tiles (they can jump in a quake) over a dark background showing through the gaps
         customSquare={QuakeSquare as any}
@@ -408,7 +477,7 @@ function App({ hidden = false, openGame = null }: AppProps) {
         {...promotion.boardProps}
       />
     ),
-    [hasGame, boardFen, moveFx.leading, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece, promotion.boardProps.showPromotionDialog, promotion.boardProps.promotionToSquare]
+    [hasGame, boardFen, moveFx.leading, isPlaying, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, isDraggablePiece, promotion.boardProps.showPromotionDialog, promotion.boardProps.promotionToSquare]
   );
 
   const isReviewShown = isReviewOverlayOpen && hasGame && importedMoves.length > 0;
@@ -441,7 +510,7 @@ function App({ hidden = false, openGame = null }: AppProps) {
               outcome={outcome}
               boardWidth={boardWidth}
               flipped={boardFlipped}
-              animate={variation.length > 0 || intensity === 'full'}
+              animate={shownMoves.length > 0 || intensity === 'full'}
               afterSlide={moveFx.settleMs === 0}
               hideAfterMs={KING_BADGES_SHOWN_MS}
             />
@@ -501,11 +570,14 @@ function App({ hidden = false, openGame = null }: AppProps) {
         startFen={importedStartFen}
         currentMoveIndex={currentMoveIndex}
         flipped={isFlipped}
+        onToggleLine={commentLines.length > 0 ? toggleLine : undefined}
+        onCloseLine={closeLine}
+        lineState={lineState}
       >
         <GameImporter onGameLoad={onGameLoad} external={externalImport} hasGame={hasGame} className={hasGame ? 'hidden' : 'mt-3'} />
       </MoveCommentary>
     ),
-    [externalImport, onGameLoad, hasGame, review, importedMoves, importedStartFen, currentMoveIndex, isFlipped]
+    [externalImport, onGameLoad, hasGame, review, importedMoves, importedStartFen, currentMoveIndex, isFlipped, commentLines, toggleLine, closeLine, lineState]
   );
 
   // The review's button (start, progress, results), under Flip board; a FEN import has none. Memoized:
@@ -552,7 +624,8 @@ function App({ hidden = false, openGame = null }: AppProps) {
                 currentMoveIndex={currentMoveIndex}
                 onMoveChange={handleMoveChange}
                 variation={variation}
-                onVariationChange={setVariation}
+                onVariationChange={handleVariationChange}
+                line={shownLine}
                 moveClasses={review.classes}
                 keyboard={!hidden}
                 footer={moveReview}

@@ -29,6 +29,12 @@ export interface SideSummary {
   rating: number | null;
 }
 
+/** A line a move's comment tells about: SAN moves from the game's position after `ply` moves */
+export interface CommentLine {
+  ply: number;
+  moves: string[];
+}
+
 export interface ReviewResponse {
   /** The version of the server's rules: cached reviews of another one are dropped */
   version: number;
@@ -36,6 +42,8 @@ export interface ReviewResponse {
   losses: (number | null)[];
   bestMoves: ({ uci: string; san: string } | null)[];
   comments: (Record<'en' | 'ru' | 'zh', string> | null)[];
+  /** Per move: the lines its comment tells about; a server older than them gives none */
+  lines?: CommentLine[][];
   bestInComment: boolean[];
   reactions: MoveReactions[];
   sides: { w: SideSummary; b: SideSummary };

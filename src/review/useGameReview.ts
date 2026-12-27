@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { EngineLine, MoveClass, PositionEval, terminalEval, winPercent } from './evaluation';
-import { isRetryable, MoveReactions, requestReview, serverVersion, SideSummary } from './api';
+import { CommentLine, isRetryable, MoveReactions, requestReview, serverVersion, SideSummary } from './api';
 import type { GameOutcome } from '../outcome';
 import { outcomeFromResult } from '../outcome';
 import { getGameResult, type GameResult } from '../gameResult';
 import { cacheKeyFor, dropReviewsNotOf, getCachedReview, setCachedReview } from './reviewCache';
+import { positionCommand } from '../gameLine';
 import { bookMoves, loadBookTree } from '../openings/book';
 import { deviceInfo, reviewWorkerCount } from './workers';
 
@@ -20,6 +21,8 @@ export interface GameReview {
   bestMoves: ({ uci: string; san: string } | null)[];
   /** The move's comment in each language (the tactic it allows, misses or plays); null when none */
   comments: (Record<'en' | 'ru' | 'zh', string> | null)[];
+  /** The lines the comment tells about, played on the board by its button (commentLine.ts) */
+  lines?: CommentLine[][];
   /** The comment names the best move already: "Best was …" is left out */
   bestInComment: boolean[];
   /** Shade's reaction per game move (src/review/mascot.ts, shownReaction) */
@@ -52,15 +55,6 @@ const PUBLISH_MS = 120;
 const BOOK_TIMEOUT_MS = 15_000;
 
 const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
-
-/**
- * The UCI position of a game's ply: from the start with the moves played, not as a bare FEN, so the
- * engine knows earlier positions and sees draws by repetition
- */
-export function positionCommand(startFen: string | undefined, ucis: string[]): string {
-  const start = startFen ? `fen ${startFen}` : 'startpos';
-  return ucis.length ? `position ${start} moves ${ucis.join(' ')}` : `position ${start}`;
-}
 
 /** A failed request to the review server (a network error, the server restarting) is sent again this
  *  many times, this long apart, before the review fails */

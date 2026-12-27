@@ -8,6 +8,10 @@ import { answerReviews } from './reviewServer';
 const OPERA_PGN =
   '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 
+/** 24.Qa8+ throws the win away: Black's reply repeats the position, and the next check does it for the third time */
+const REPETITION_PGN =
+  '1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Bf5 5. Ng3 Bg6 6. Nf3 Nf6 7. h4 h5 8. Ne5 Bh7 9. Bd3 Qxd4 10. Nxf7 Bxd3 11. Nxh8 Qe5+ 12. Be3 Bh7 13. O-O Nbd7 14. Re1 Qxb2 15. Nxh5 Qxc2 16. Nxf6+ Nxf6 17. Qd4 Qe4 18. Qb2 Qxh4 19. Qxb7 Rd8 20. Bc5 Ng4 21. Qxc6+ Rd7 22. Qc8+ Rd8 23. Qc6+ Rd7 24. Qa8+ Rd8 25. Qc6+ 1/2-1/2';
+
 // The review server's answers (e2e/reviews.json)
 test.beforeEach(({ page }) => answerReviews(page));
 
@@ -528,6 +532,20 @@ test.describe('analysis', () => {
     await expect(page.getByLabel('Paste a PGN')).toHaveValue('');
   });
 
+  test('the live evaluation sees a draw by repetition', async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'PGN', REPETITION_PGN);
+    await page.getByRole('button', { name: 'Continue without review' }).click();
+    await page.getByRole('button', { name: 'Last move' }).click();
+    const previous = page.getByRole('button', { name: 'Previous move' });
+    for (let i = 0; i < 3; i++) await previous.click();
+    // White is winning, until the queen goes back to where the position repeats
+    const bar = page.locator('[data-eval-bar]:visible');
+    await expect(bar).toHaveText(/^\+[3-9]\.\d$/, { timeout: 10_000 });
+    await page.getByRole('button', { name: 'Next move' }).click();
+    await expect(bar).toHaveText(/^[+-]?0\.\d$/, { timeout: 10_000 });
+  });
+
   test('the game review runs to the end with Stockfish', async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto('/analysis');
@@ -572,6 +590,51 @@ test.describe('analysis', () => {
     await expect(page.locator('[data-current-move]:visible').getByRole('img', { name: 'Blunder' })).toBeVisible();
     // The comment after his line tells what the blunder allows: a mate threatened before it
     await expect(page.locator('[data-move-comment]:visible')).toHaveText('Ignores the threat of mate in 2: 6.Bxf7+ Ke7 7.Nd5#.');
+    // Show plays that line on the board, the card staying on the blunder, and pauses on its last position;
+    // the line is a variation in the move list
+    const pieceOn = (square: string) => page.locator(`[data-square="${square}"]:visible [data-piece]`);
+    const show = page.getByRole('button', { name: 'Show', exact: true });
+    const pause = page.getByRole('button', { name: 'Pause', exact: true });
+    const resume = page.getByRole('button', { name: 'Continue', exact: true });
+    const next = page.getByRole('button', { name: 'Next move', exact: true });
+    await show.click();
+    await expect(pieceOn('f7')).toHaveAttribute('data-piece', 'wB');
+    await expect(page.getByText('Variation', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-current-move]:visible')).toContainText('5... Bxd1');
+    await expect(pieceOn('d5')).toHaveAttribute('data-piece', 'wN');
+    await expect(show).toBeVisible();
+    await expect(next).toBeDisabled();
+    // Back and forward by hand, by the keys and the buttons; paused there
+    await page.keyboard.press('ArrowLeft');
+    await expect(pieceOn('d5')).toHaveCount(0);
+    await expect(resume).toBeVisible();
+    await next.click();
+    await expect(pieceOn('d5')).toHaveAttribute('data-piece', 'wN');
+    // Started over, then stepped by hand while it plays: paused, and it stays there until Continue
+    await show.click();
+    await expect(pieceOn('f7')).toHaveAttribute('data-piece', 'wB');
+    await page.keyboard.press('Home');
+    await expect(resume).toBeVisible();
+    await expect(pieceOn('f7')).toHaveAttribute('data-piece', 'bP');
+    await page.waitForTimeout(1800);
+    await expect(pieceOn('f7')).toHaveAttribute('data-piece', 'bP');
+    await resume.click();
+    await expect(pieceOn('f7')).toHaveAttribute('data-piece', 'wB');
+    await pause.click();
+    await expect(resume).toBeVisible();
+    // A piece dragged from the paused line goes on from it as the user's own variation
+    const [king, target] = [(await pieceOn('e8').boundingBox())!, (await page.locator('[data-square="e7"]:visible').boundingBox())!];
+    await page.mouse.move(king.x + king.width / 2, king.y + king.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 15 });
+    await page.mouse.up();
+    await expect(pieceOn('e7')).toHaveAttribute('data-piece', 'bK');
+    await expect(show).toBeVisible();
+    // Back to the game
+    await page.getByRole('button', { name: 'Back to game', exact: true }).first().click();
+    await expect(pieceOn('f7')).toHaveAttribute('data-piece', 'bP');
+    await expect(page.getByText('Variation', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('10 / 13', { exact: true })).toBeVisible();
     // Flipped, the player is Black, and he gloats over the player's blunder
     await page.getByRole('button', { name: 'Flip board' }).click();
     await expect(shade).toHaveAttribute('data-frame', 'elation');

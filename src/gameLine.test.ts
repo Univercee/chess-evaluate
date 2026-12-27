@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
-import { buildLine, continueLine, isThreefold } from './gameLine';
+import { buildLine, continueLine, isThreefold, linePosition, positionCommand } from './gameLine';
 
 /** A long game of pseudo-random legal moves */
 function randomGame(seed: number, plies: number) {
@@ -66,5 +66,23 @@ describe('continueLine', () => {
 
   it('throws on an illegal move', () => {
     expect(() => continueLine(buildLine(['e4']), 1, ['e4'])).toThrow();
+  });
+});
+
+describe('positionCommand', () => {
+  it('sends the moves from the start, so the engine knows earlier positions (repetitions)', () => {
+    expect(positionCommand(undefined, [])).toBe('position startpos');
+    expect(positionCommand(undefined, ['e2e4', 'e7e5'])).toBe('position startpos moves e2e4 e7e5');
+    const fen = '7k/8/8/8/8/8/8/K6Q w - - 0 1';
+    expect(positionCommand(fen, ['h1h7'])).toBe(`position fen ${fen} moves h1h7`);
+  });
+});
+
+describe('linePosition', () => {
+  it('gives the start and the moves up to the ply, castling and promotion included', () => {
+    const line = buildLine(['O-O', 'a1=Q', 'Kh2'], '4k3/8/8/8/8/8/p7/4K2R w K - 0 1');
+    expect(linePosition(line, 0)).toBe('position fen 4k3/8/8/8/8/8/p7/4K2R w K - 0 1');
+    expect(linePosition(line, 2)).toBe('position fen 4k3/8/8/8/8/8/p7/4K2R w K - 0 1 moves e1g1 a2a1q');
+    expect(linePosition(continueLine(line, 1, ['Kd7']), 2)).toMatch(/moves e1g1 e8d7$/);
   });
 });

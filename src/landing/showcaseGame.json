@@ -98,8 +98,16 @@
     null,
     null,
     null,
-    null,
-    null,
+    {
+      "en": "Ignores the threat of a discovered attack: after 5.Nxe5 the queen attacks the bishop.",
+      "ru": "Не замечает угрозу вскрытого нападения: после 5.Nxe5 ферзь нападает на слона.",
+      "zh": "没有注意到闪击的威胁：5.Nxe5之后后攻击象。"
+    },
+    {
+      "en": "A discovered attack: after 5.Nxe5 the queen attacks the bishop.",
+      "ru": "Вскрытое нападение: после 5.Nxe5 ферзь нападает на слона.",
+      "zh": "闪击：5.Nxe5之后后攻击象。"
+    },
     {
       "en": "Ignores the threat of mate in 2: 6.Bxf7+ Ke7 7.Nd5#.",
       "ru": "Не замечает угрозу мата в 2 хода: 6.Bxf7+ Ke7 7.Nd5#.",

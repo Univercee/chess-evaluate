@@ -100,21 +100,24 @@ export function LandingScreen({ hidden = false }: { hidden?: boolean }) {
           <p className="mt-2 max-w-2xl mx-auto text-gray-400">{t('landing.showcaseText')}</p>
         </div>
         {/* From lg: the board's column is as wide as the board (sized by the window's height,
-            ShowcaseGame), the cards fill the rest, so the row spans the page like the blocks below */}
-        <div className="grid lg:grid-cols-[auto_minmax(16rem,1fr)] gap-6 items-start">
+            ShowcaseGame), the cards fill the rest, so the row spans the page like the blocks below.
+            Shade, commenting on the move shown, is above the board where they stack (below lg), as on
+            the analysis screen, and at the top of the cards' column from lg: one element the grid places */}
+        <div className="grid lg:grid-cols-[auto_minmax(16rem,1fr)] lg:grid-rows-[auto_1fr] gap-x-6 gap-y-4 items-start">
+          <div className="w-full max-w-[480px] mx-auto lg:max-w-none lg:col-start-2 lg:row-start-1">
+            {showcase ? <showcase.ShowcaseShade index={shownIndex} /> : <ShowcaseShadePlaceholder />}
+          </div>
           {/* The board spans the card edge to edge, at its top (below lg the card is at most 480px
               wide, as the board); the blunder's barrier rises past it, over the card's edges */}
-          <div className="w-full max-w-[480px] mx-auto lg:max-w-none bg-gray-800/70 border border-gray-700/60 rounded-xl pb-5">
+          <div className="w-full max-w-[480px] mx-auto lg:max-w-none lg:col-start-1 lg:row-start-1 lg:row-span-2 bg-gray-800/70 border border-gray-700/60 rounded-xl pb-5">
             {showcase ? (
               <showcase.ShowcaseGame onClassShown={setShownClass} onMoveShown={setShownIndex} />
             ) : (
               <ShowcaseGamePlaceholder failed={showcaseFailed} />
             )}
           </div>
-          {/* Under the board (below lg) as wide as its card: Shade commenting on the move shown, then the
-              two moments */}
-          <div className="w-full max-w-[480px] mx-auto lg:max-w-none flex flex-col gap-4">
-            {showcase ? <showcase.ShowcaseShade index={shownIndex} /> : <ShowcaseShadePlaceholder />}
+          {/* The two moments: under the board (below lg) as wide as its card, else under Shade */}
+          <div className="w-full max-w-[480px] mx-auto lg:max-w-none lg:col-start-2 lg:row-start-2 flex flex-col gap-4">
             {MOMENTS.map((moment) => {
               const isShown = shownClass === moment.moveClass;
               return (
