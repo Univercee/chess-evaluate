@@ -33,6 +33,7 @@ import { useSoundSettings } from './sound/prefs';
 import { useMoveSound } from './sound/useMoveSound';
 import { navigationIntensity, ShownMove } from './fx/navigation';
 import { useMoveFx } from './fx/useMoveFx';
+import { canDragPiece } from './board/tapMove';
 import { mergeSquareStyles, useTapToMove } from './board/useTapToMove';
 import { usePromotion } from './board/promotion';
 import { clockAt, formatClock, GameClocks } from './importers/clocks';
@@ -300,6 +301,9 @@ function App({ hidden = false, openGame = null }: AppProps) {
   // A pawn reaching the last rank first asks for the piece
   const promotion = usePromotion(fen, makeVariationMove);
   const tapMove = useTapToMove(fen, !!importedGame && !playback?.playing, promotion.tryMove);
+  // Not tapMove's, which turns false while a line plays: the board reads this again only when the position
+  // changes, and the pieces would stay locked after a pause. arePiecesDraggable locks them while it plays
+  const isDraggablePiece = useCallback(({ piece }: { piece: string }) => canDragPiece(fen, piece), [fen]);
 
   // Analyze position after each move
   useEffect(() => {
@@ -461,7 +465,7 @@ function App({ hidden = false, openGame = null }: AppProps) {
         onSquareClick={onSquareClick}
         onPieceDragBegin={onPieceDragBegin}
         onPieceDragEnd={onPieceDragEnd}
-        isDraggablePiece={tapMove.isDraggablePiece}
+        isDraggablePiece={isDraggablePiece}
         // Nothing to move until a game is imported (playing is on the Play screen)
         arePiecesDraggable={hasGame && !moveFx.leading && !isPlaying}
         customSquareStyles={squareStyles}
@@ -473,7 +477,7 @@ function App({ hidden = false, openGame = null }: AppProps) {
         {...promotion.boardProps}
       />
     ),
-    [hasGame, boardFen, moveFx.leading, isPlaying, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, tapMove.isDraggablePiece, promotion.boardProps.showPromotionDialog, promotion.boardProps.promotionToSquare]
+    [hasGame, boardFen, moveFx.leading, isPlaying, boardWidth, boardFlipped, squareStyles, onPieceDrop, onSquareClick, onPieceDragBegin, onPieceDragEnd, isDraggablePiece, promotion.boardProps.showPromotionDialog, promotion.boardProps.promotionToSquare]
   );
 
   const isReviewShown = isReviewOverlayOpen && hasGame && importedMoves.length > 0;

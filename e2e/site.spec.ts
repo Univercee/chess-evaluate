@@ -622,6 +622,14 @@ test.describe('analysis', () => {
     await expect(pieceOn('f7')).toHaveAttribute('data-piece', 'wB');
     await pause.click();
     await expect(resume).toBeVisible();
+    // A piece dragged from the paused line goes on from it as the user's own variation
+    const [king, target] = [(await pieceOn('e8').boundingBox())!, (await page.locator('[data-square="e7"]:visible').boundingBox())!];
+    await page.mouse.move(king.x + king.width / 2, king.y + king.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 15 });
+    await page.mouse.up();
+    await expect(pieceOn('e7')).toHaveAttribute('data-piece', 'bK');
+    await expect(show).toBeVisible();
     // Back to the game
     await page.getByRole('button', { name: 'Back to game', exact: true }).first().click();
     await expect(pieceOn('f7')).toHaveAttribute('data-piece', 'bP');
