@@ -2,3 +2,5 @@
 *.sh text eol=lf
 # Git hooks run in sh, on Windows too
 .githooks/* text eol=lf
+# Vitest can't parse a script whose #! line ends with CRLF
+*.mjs text eol=lf
