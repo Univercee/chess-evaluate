@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { EngineLine, MoveClass, PositionEval, terminalEval, winPercent } from './evaluation';
-import { isRetryable, MoveReactions, requestReview, serverVersion, SideSummary } from './api';
+import { CommentLine, isRetryable, MoveReactions, requestReview, serverVersion, SideSummary } from './api';
 import type { GameOutcome } from '../outcome';
 import { outcomeFromResult } from '../outcome';
 import { getGameResult, type GameResult } from '../gameResult';
@@ -21,6 +21,8 @@ export interface GameReview {
   bestMoves: ({ uci: string; san: string } | null)[];
   /** The move's comment in each language (the tactic it allows, misses or plays); null when none */
   comments: (Record<'en' | 'ru' | 'zh', string> | null)[];
+  /** The lines the comment tells about, played on the board by its button (commentLine.ts) */
+  lines?: CommentLine[][];
   /** The comment names the best move already: "Best was …" is left out */
   bestInComment: boolean[];
   /** Shade's reaction per game move (src/review/mascot.ts, shownReaction) */

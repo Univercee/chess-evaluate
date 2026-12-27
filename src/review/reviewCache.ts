@@ -9,7 +9,7 @@ import { serverVersion } from './api';
  * versions are ignored. The review server's rules have a version of their own (`GameReview.version`):
  * once the server tells its current one, reviews made with another are dropped.
  */
-const CACHE_VERSION = 29;
+const CACHE_VERSION = 30;
 const STORAGE_KEY = 'gameReviews';
 const MAX_ENTRIES = 50;
 

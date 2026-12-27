@@ -1,4 +1,5 @@
 import { memo, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pause, Play, X } from 'lucide-react';
 import type { GameReview } from '../review/useGameReview';
 import { pokeLine, shownReaction } from '../review/mascot';
 import { POKE_ANGRY_S, POKE_RAGE_S, type PokeKind } from '../mascot/spiritModel';
@@ -21,6 +22,13 @@ interface MoveCommentaryProps {
   flipped: boolean;
   /** No game loaded yet: he waits for one */
   importing?: boolean;
+  /** The comment's lines can be shown on the board (the analysis screen): the button starts, pauses and
+   *  resumes them */
+  onToggleLine?: () => void;
+  /** Leaves the line: back to the game */
+  onCloseLine?: () => void;
+  /** The line on the board; `ended` on its last position */
+  lineState?: 'closed' | 'playing' | 'paused' | 'ended';
   /** Under the speech bubble: the importer (hidden by itself while a game is loaded) */
   children?: ReactNode;
 }
@@ -32,9 +40,10 @@ interface MoveCommentaryProps {
  * line (src/review/mascot.ts) in a speech bubble of a fixed height, so the panels below don't jump while
  * stepping through the game (the review's button, ReviewActionSlot, is under Flip board). Before an
  * import he waits for a game, and the importer (children) is under the bubble. On phones the card is
- * compact: Shade smaller beside the move and the bubble.
+ * compact: Shade smaller beside the move and the bubble. When the comment tells a line, a button beside
+ * the move plays it on the board (src/review/commentLine.ts).
  */
-export const MoveCommentary = memo(function MoveCommentary({ review, moves, startFen, currentMoveIndex, flipped, importing, children }: MoveCommentaryProps) {
+export const MoveCommentary = memo(function MoveCommentary({ review, moves, startFen, currentMoveIndex, flipped, importing, onToggleLine, onCloseLine, lineState = 'closed', children }: MoveCommentaryProps) {
   // Memoized, so it follows the language itself
   useLanguage();
   const start = useMemo(() => startInfo(startFen), [startFen]);
@@ -95,12 +104,45 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
   // Phones (as the boards' compact layout, COMPACT_BELOW)
   const compact = !useMinWidth(COMPACT_BELOW);
 
+  // Beside the move, not in the bubble: a long comment scrolls there, and the card's height stays the same.
+  // On a phone's narrow line only the icons while the line is open
+  const isLineOpen = lineState !== 'closed';
+  const lineLabel = t(lineState === 'playing' ? 'comment.pause' : lineState === 'paused' ? 'comment.resume' : 'comment.show');
+  const LineIcon = lineState === 'playing' ? Pause : Play;
+  const iconOnly = compact && isLineOpen;
+  const lineButtons = onToggleLine && (
+    <div className={`flex shrink-0 items-center gap-1 ${compact ? 'h-6' : 'mt-1.5 h-7'}`}>
+      <button
+        type="button"
+        data-show-line={lineState}
+        onClick={onToggleLine}
+        aria-label={lineLabel}
+        title={isLineOpen ? lineLabel : t('comment.showHint')}
+        className={`inline-flex h-full items-center justify-center gap-1 rounded-md bg-steel-blue text-xs font-medium text-white transition-colors hover:bg-steel-blue-dark ${iconOnly ? 'w-9' : 'px-2'}`}
+      >
+        <LineIcon className="size-3" aria-hidden />
+        {!iconOnly && lineLabel}
+      </button>
+      {isLineOpen && (
+        <button
+          type="button"
+          onClick={onCloseLine}
+          aria-label={t('nav.backToGame')}
+          title={t('nav.backToGame')}
+          className={`inline-flex h-full items-center justify-center rounded-md bg-gray-700 text-white transition-colors hover:bg-gray-600 ${compact ? 'w-9' : 'w-7'}`}
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+
   // A pasted position has no moves. The badge's glow spills past its box: the negative margin and
   // padding make room for it
   const moveRow = moves.length > 0 && (
     <div
       data-current-move
-      className={`-mx-2 flex items-center gap-x-2 px-2 ${compact ? 'min-w-0 flex-nowrap overflow-hidden whitespace-nowrap' : 'mt-1 flex-wrap gap-y-0.5'}`}
+      className={`-mx-2 flex items-center gap-x-2 px-2 ${compact ? 'min-w-0 flex-1 flex-nowrap overflow-hidden whitespace-nowrap' : 'mt-1 flex-wrap gap-y-0.5'}`}
     >
       {currentMoveIndex === 0 ? (
         <span className="truncate text-gray-400">{t('nav.startPosition')}</span>
@@ -113,8 +155,9 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
             </span>
           </span>
           {showBest && best && (
-            <span className="truncate text-gray-400">
-              {t('review.bestWas')} <span className="font-semibold text-green-400">{best.san}</span>
+            // The words give way on a narrow line, the move stays whole
+            <span className="flex min-w-0 gap-x-1 text-gray-400">
+              <span className="truncate">{t('review.bestWas')}</span> <span className="shrink-0 font-semibold text-green-400">{best.san}</span>
             </span>
           )}
         </>
@@ -163,6 +206,7 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
             <div className="flex h-6 items-center gap-2">
               {/* The line is narrow: the move takes the name's place once there is one */}
               {moveRow || <p className="font-display text-base leading-6 text-gray-100">{t('mascot.name')}</p>}
+              {lineButtons}
             </div>
             <div className="relative mt-1.5">
               <span aria-hidden className="absolute -left-1.5 bottom-[30px] size-3 rotate-45 rounded-[2px] bg-gray-800" />
@@ -177,6 +221,7 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
             <div className="relative min-w-0 flex-1">
               <p className="font-display text-lg leading-6 text-gray-100">{t('mascot.name')}</p>
               {moveRow}
+              {lineButtons}
             </div>
           </div>
           <div className="relative mt-3">

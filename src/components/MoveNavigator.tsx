@@ -6,6 +6,21 @@ import { MoveClassBadge } from './MoveClassBadge';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { startInfo } from '../startPosition';
 
+/** A line shown on the board (a comment's, on the analysis screen): a variation given whole, with a place in it */
+export interface ShownLine {
+  /** Game moves before its first move */
+  ply: number;
+  /** All its moves (SAN) */
+  moves: string[];
+  /** How many of them are played on the board */
+  step: number;
+  canGoForward: boolean;
+  onStep: (step: number) => void;
+  onPrevious: () => void;
+  onNext: () => void;
+  onLeave: () => void;
+}
+
 interface MoveNavigatorProps {
   moves: string[];
   currentMoveIndex: number;
@@ -13,6 +28,8 @@ interface MoveNavigatorProps {
   /** User's own moves (SAN) played from the position at currentMoveIndex */
   variation?: string[];
   onVariationChange?: (variation: string[]) => void;
+  /** A line shown instead of the variation: the buttons and the arrow keys step through it */
+  line?: ShownLine | null;
   /** Review classification per game move (index = ply - 1) */
   moveClasses?: (MoveClass | null)[];
   /** Shown in the list while there are no moves */
@@ -68,6 +85,8 @@ const MoveCell = memo(function MoveCell({ index, move, isCurrent, hasVariation, 
  * While a variation exists, moving forward along the game is blocked:
  * "previous" takes back the last variation move, and "first", clicking an
  * earlier game move or the close button leave the variation.
+ * A shown line (`line`) is listed as a variation too, but whole: the buttons and
+ * keys go both ways along it, and any game move leaves it.
  */
 export const MoveNavigator = memo(function MoveNavigator({
   moves,
@@ -75,6 +94,7 @@ export const MoveNavigator = memo(function MoveNavigator({
   onMoveChange,
   variation = [],
   onVariationChange,
+  line = null,
   moveClasses = [],
   emptyText,
   startFen,
@@ -93,30 +113,35 @@ export const MoveNavigator = memo(function MoveNavigator({
   const [isCollapsed, setIsCollapsed] = useState(true);
 
   const hasVariation = variation.length > 0;
-  const canGoBack = hasVariation || currentMoveIndex > 0;
-  const canGoForward = !hasVariation && currentMoveIndex < moves.length;
+  const canGoBack = !!line || hasVariation || currentMoveIndex > 0;
+  const canGoForward = line ? line.canGoForward : !hasVariation && currentMoveIndex < moves.length;
 
   const goTo = (index: number) => onMoveChange(Math.max(0, Math.min(moves.length, index)));
 
   const goBack = () => {
-    if (hasVariation) onVariationChange?.(variation.slice(0, -1));
+    if (line) line.onPrevious();
+    else if (hasVariation) onVariationChange?.(variation.slice(0, -1));
     else if (currentMoveIndex > 0) goTo(currentMoveIndex - 1);
   };
 
   const goForward = () => {
-    if (canGoForward) goTo(currentMoveIndex + 1);
+    if (line) line.onNext();
+    else if (canGoForward) goTo(currentMoveIndex + 1);
   };
 
   const goToLast = () => {
-    if (canGoForward) goTo(moves.length);
+    if (line) line.onStep(line.moves.length);
+    else if (canGoForward) goTo(moves.length);
   };
+
+  const goToFirst = () => (line ? line.onStep(0) : goTo(0));
 
   // Keyboard navigation (ignored while typing in form fields)
   const keyActions = useRef<Record<string, () => void>>({});
   keyActions.current = {
     ArrowLeft: goBack,
     ArrowRight: goForward,
-    Home: () => goTo(0),
+    Home: goToFirst,
     End: goToLast,
   };
 
@@ -152,7 +177,7 @@ export const MoveNavigator = memo(function MoveNavigator({
     else if (top + active.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTop = top + active.offsetHeight - list.clientHeight + 4;
     }
-  }, [currentMoveIndex, variation.length, isCollapsed]);
+  }, [currentMoveIndex, variation.length, line?.ply, line?.step, isCollapsed]);
 
   // Group moves in pairs: [white, black], by their index in the list (-1: the empty first White cell)
   const rows = Array.from({ length: Math.ceil((moves.length + offset) / 2) }, (_, i) => [
@@ -170,35 +195,43 @@ export const MoveNavigator = memo(function MoveNavigator({
         index={index}
         move={move}
         isCurrent={isCurrent}
-        hasVariation={hasVariation && isCurrent}
+        hasVariation={(!!line || hasVariation) && isCurrent}
         // With a variation, later game moves are unreachable until the variation is left
-        isLocked={hasVariation && index + 1 > currentMoveIndex}
+        isLocked={!line && hasVariation && index + 1 > currentMoveIndex}
         moveClass={moveClasses[index] ?? null}
-        buttonRef={isCurrent && !hasVariation ? activeRef : undefined}
+        buttonRef={isCurrent && (line ? line.step === 0 : !hasVariation) ? activeRef : undefined}
         onSelect={onCell}
         language={language}
       />
     );
   };
 
-  // User's moves shown under the current game move, numbered from that position
+  // The variation listed: the user's moves after the current game move, or the shown line after its own;
+  // `listedStep` of its moves are on the board
+  const listed = line ? line.moves : variation;
+  const listedFrom = line ? line.ply : currentMoveIndex;
+  const listedStep = line ? line.step : variation.length;
+  const leave = () => (line ? line.onLeave() : onVariationChange?.([]));
+
+  // It is shown under the game move it starts after, numbered from that position
   const renderVariation = () => (
     <div className="mx-1 my-1 pl-2 pr-1 py-1 border-l-2 border-glow bg-glow/10 rounded-r flex items-start gap-1">
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5 flex-1 min-w-0">
-        {variation.map((move, i) => {
-          const ply = currentMoveIndex + i + offset;
+        {listed.map((move, i) => {
+          const ply = listedFrom + i + offset;
           const moveNumber = firstMoveNumber + Math.floor(ply / 2);
           const isWhite = ply % 2 === 0;
           const prefix = isWhite ? `${moveNumber}.` : i === 0 ? `${moveNumber}...` : '';
-          const isLast = i === variation.length - 1;
+          const isShown = i === listedStep - 1;
           return (
             <span key={i} className="flex items-center">
               {prefix && <span className="text-gray-500 font-mono text-xs mr-0.5">{prefix}</span>}
               <button
-                ref={isLast ? activeRef : undefined}
-                onClick={() => onVariationChange?.(variation.slice(0, i + 1))}
+                ref={isShown ? activeRef : undefined}
+                onClick={() => (line ? line.onStep(i + 1) : onVariationChange?.(variation.slice(0, i + 1)))}
+                aria-current={isShown || undefined}
                 className={`px-1.5 py-0.5 rounded italic transition-colors ${
-                  isLast ? 'bg-steel-blue text-white' : 'text-gray-100 hover:bg-gray-700'
+                  isShown ? 'bg-steel-blue text-white' : `${i < listedStep ? 'text-gray-100' : 'text-gray-400'} hover:bg-gray-700`
                 }`}
               >
                 {move}
@@ -208,7 +241,7 @@ export const MoveNavigator = memo(function MoveNavigator({
         })}
       </div>
       <button
-        onClick={() => onVariationChange?.([])}
+        onClick={leave}
         title={t('nav.backToGame')}
         aria-label={t('nav.backToGame')}
         className="shrink-0 p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 transition-colors"
@@ -219,7 +252,7 @@ export const MoveNavigator = memo(function MoveNavigator({
   );
 
   // Row after which the variation is shown (-1: before the first row, from the starting position)
-  const variationRow = hasVariation ? (currentMoveIndex === 0 ? -1 : Math.floor((currentMoveIndex - 1 + offset) / 2)) : null;
+  const variationRow = listed.length > 0 ? (listedFrom === 0 ? -1 : Math.floor((listedFrom - 1 + offset) / 2)) : null;
 
   // The step buttons are used most: they are twice as wide as the jumps to the ends
   const navButton = (label: string, onClick: () => void, disabled: boolean, Icon: typeof ChevronLeft, wide = false) => (
@@ -248,7 +281,7 @@ export const MoveNavigator = memo(function MoveNavigator({
           </button>
         </h2>
         <span className="shrink-0 font-mono">
-          {hasVariation && <span className="text-glow font-sans mr-2">{t('nav.variation')}</span>}
+          {listed.length > 0 && <span className="text-glow font-sans mr-2">{t('nav.variation')}</span>}
           {`${currentMoveIndex} / ${moves.length}`}
         </span>
       </div>
@@ -276,16 +309,16 @@ export const MoveNavigator = memo(function MoveNavigator({
       </div>
 
       <div className={`flex gap-1 ${isCollapsed ? '' : 'mt-2'}`}>
-        {navButton(t('nav.first'), () => goTo(0), !canGoBack, ChevronsLeft)}
+        {navButton(t('nav.first'), goToFirst, line ? line.step === 0 : !canGoBack, ChevronsLeft)}
         {navButton(t('nav.prev'), goBack, !canGoBack, ChevronLeft, true)}
         {navButton(t('nav.next'), goForward, !canGoForward, ChevronRight, true)}
-        {navButton(t('nav.last'), goToLast, !canGoForward, ChevronsRight)}
+        {navButton(t('nav.last'), goToLast, line ? line.step === line.moves.length : !canGoForward, ChevronsRight)}
       </div>
       {/* Leaving a variation: back to the game move it started from. Under the buttons, so it is
           there with the list collapsed too (the list's own ✕ is only seen when it is open) */}
-      {hasVariation && onVariationChange && (
+      {(line || (hasVariation && onVariationChange)) && (
         <button
-          onClick={() => onVariationChange([])}
+          onClick={leave}
           className="mt-1 w-full flex items-center justify-center gap-2 py-1.5 text-sm text-gray-200 hover:text-white bg-gray-700 hover:bg-gray-600 rounded-md transition-colors"
         >
           <Undo2 className="w-4 h-4" aria-hidden />
