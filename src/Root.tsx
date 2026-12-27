@@ -1,6 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
-import App from './App';
 import lockupUrl from './assets/brand/lockup-dark.svg';
 import markUrl from './assets/brand/mark-dark.svg';
 import { LandingScreen } from './landing/LandingScreen';
@@ -15,9 +14,12 @@ import { counterId, hit } from './analytics';
 import { getSeoTexts, LEGAL_PAGES, pageForPath } from './seo';
 import { getLanguage, setSeoPage, t, useLanguage } from './i18n';
 import { withLang } from './routing';
+import { LazyScreen } from './components/LazyScreen';
+import type { OpenGameState } from './App';
 
-// Play (the bot), the openings and the profile (with its charts library) are separate chunks, loaded when first
-// opened, so the analysis page doesn't download them
+// The analysis, Play (the bot), the openings and the profile (with its charts library) are separate chunks,
+// loaded when first opened, so the other pages don't download them
+const App = lazy(() => import('./App'));
 const PlayScreen = lazy(() => import('./play/PlayScreen').then((m) => ({ default: m.PlayScreen })));
 const OpeningsScreen = lazy(() => import('./openings/OpeningsScreen').then((m) => ({ default: m.OpeningsScreen })));
 const ProfileScreen = lazy(() => import('./profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
@@ -30,9 +32,8 @@ const AnimationsScreen = lazy(() => import('./animations/AnimationsScreen').then
  * move animations (/animations), or a
  * legal page (/privacy, /terms: only its heading and text, from the SEO config).
  * The screens stay mounted on other routes (hidden), so the imported game and its review, the game
- * being played, the opening line or the collected profile survive switching tabs. Play, openings and profile mount on their
- * first visit: the bot worker doesn't start for people who never play, and the profile chunk
- * (charts) isn't loaded until needed.
+ * being played, the opening line or the collected profile survive switching tabs. Each mounts on its
+ * first visit: its chunk isn't loaded and its worker doesn't start until needed.
  */
 export function Root() {
   useLanguage();
@@ -48,6 +49,14 @@ export function Root() {
   const isScreen = isAnalysis || isPlay || isOpenings || isProfile;
   const nav = useNavFit();
   const atTop = useAtPageTop();
+  const [analysisVisited, setAnalysisVisited] = useState(isAnalysis);
+  // A game sent to the analysis (navigation state) is kept here, as the visitor may switch tabs before the
+  // analysis has loaded and taken it
+  const [openGame, setOpenGame] = useState<OpenGameState | null>(null);
+  useEffect(() => {
+    const state = location.state as OpenGameState | null;
+    if (state?.importGame) setOpenGame(state);
+  }, [location.state]);
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [openingsVisited, setOpeningsVisited] = useState(isOpenings);
   const [profileVisited, setProfileVisited] = useState(isProfile);
@@ -58,6 +67,7 @@ export function Root() {
   // The first page view is sent when Metrica starts (initAnalytics); later ones on tab changes
   const isFirstPage = useRef(true);
   useEffect(() => {
+    if (isAnalysis) setAnalysisVisited(true);
     if (isPlay) setPlayVisited(true);
     if (isOpenings) setOpeningsVisited(true);
     if (isProfile) setProfileVisited(true);
@@ -65,7 +75,7 @@ export function Root() {
     setSeoPage(page);
     if (isFirstPage.current) isFirstPage.current = false;
     else hit();
-  }, [isPlay, isOpenings, isProfile, page]);
+  }, [isAnalysis, isPlay, isOpenings, isProfile, page]);
 
   return (
     // overflow-x-clip: effects reaching past the board (BlunderCube) never add a horizontal scrollbar
@@ -118,26 +128,30 @@ export function Root() {
         }`}
       >
         <LandingScreen hidden={!isHome} />
-        <App hidden={!isAnalysis} />
+        {analysisVisited && (
+          <LazyScreen shown={isAnalysis}>
+            <App hidden={!isAnalysis} openGame={openGame} />
+          </LazyScreen>
+        )}
         {playVisited && (
-          <Suspense fallback={isPlay && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+          <LazyScreen shown={isPlay}>
             <PlayScreen hidden={!isPlay} />
-          </Suspense>
+          </LazyScreen>
         )}
         {openingsVisited && (
-          <Suspense fallback={isOpenings && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+          <LazyScreen shown={isOpenings}>
             <OpeningsScreen hidden={!isOpenings} />
-          </Suspense>
+          </LazyScreen>
         )}
         {isAnimations && (
-          <Suspense fallback={<p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+          <LazyScreen shown>
             <AnimationsScreen />
-          </Suspense>
+          </LazyScreen>
         )}
         {profileVisited && (
-          <Suspense fallback={isProfile && <p className="text-gray-400 text-sm">{t('import.loading')}</p>}>
+          <LazyScreen shown={isProfile}>
             <ProfileScreen hidden={!isProfile} />
-          </Suspense>
+          </LazyScreen>
         )}
         {/* Former per-player profile addresses (/profile/chesscom/name) open the profile tab. The
             pattern needs a segment after /profile: "/profile/*" would also match /profile itself */}

@@ -411,6 +411,52 @@ test.describe('home page', () => {
     }
   });
 
+  for (const width of [390, 1280]) {
+    test(`the page is there before the showcase, which moves nothing when it comes (${width}px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const scripts: string[] = [];
+      page.on('request', (request) => scripts.push(new URL(request.url()).pathname));
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(/\/assets\/ShowcaseGame-.*\.js$/, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto('/', { waitUntil: 'commit' });
+      const features = page.locator('#landing-features');
+      const moment = page.locator('article:visible').first();
+      await expect(features).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Start over' })).toHaveCount(0);
+      await page.evaluate(() => document.fonts.ready);
+      const before = [await features.boundingBox(), await moment.boundingBox()];
+      release();
+      await expect(page.getByRole('button', { name: 'Start over' })).toBeVisible();
+      await expect(page.getByRole('img', { name: 'Shade' })).toBeVisible();
+      expect([await features.boundingBox(), await moment.boundingBox()]).toEqual(before);
+      // The analysis isn't downloaded here
+      expect(scripts.filter((path) => /\/assets\/App-/.test(path))).toEqual([]);
+    });
+  }
+
+  test('a part whose file is gone after a deploy says so, the rest of the site stays, and a reload brings it', async ({ page }) => {
+    const gone = /\/assets\/(App|ShowcaseGame)-.*\.js$/;
+    await page.route(gone, (route) => route.fulfill({ status: 404 }));
+    await page.goto('/');
+    const note = page.getByRole('alert').filter({ hasText: "didn't load", visible: true });
+    // The showcase, then the analysis
+    await expect(note).toHaveCount(1);
+    await page.getByRole('link', { name: 'Analyze a position' }).click();
+    await expect(page).toHaveURL(/\/analysis$/);
+    await expect(note).toHaveCount(1);
+    await page.getByRole('link', { name: 'Openings', exact: true }).first().click();
+    await expect(page.locator('[data-square="e2"]:visible')).toBeVisible();
+    await expect(note).toHaveCount(0);
+    await page.goBack();
+    await page.unroute(gone);
+    await note.getByRole('button', { name: 'Reload the page' }).click();
+    await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
+  });
+
   test('the buttons at the top open the analysis, the openings and the animations', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Explore openings' }).click();
@@ -912,6 +958,27 @@ test.describe('play', () => {
     // Flip board inverts it
     await page.getByRole('button', { name: 'Flip board' }).click();
     await expect.poll(blackAtBottom).toBe(true);
+  });
+
+  test('"Analyze game" is not lost when another tab is opened before the analysis has loaded', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/assets\/App-.*\.js$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/play');
+    await page.getByRole('tab', { name: 'Against yourself' }).click();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.locator('[data-square="e2"]:visible').click();
+    await page.locator('[data-square="e4"]:visible').click();
+    await page.getByRole('button', { name: 'Analyze game' }).click();
+    await expect(page).toHaveURL(/\/analysis$/);
+    await page.getByRole('link', { name: 'Play', exact: true }).first().click();
+    await expect(page).toHaveURL(/\/play$/);
+    release();
+    await page.getByRole('link', { name: 'Analysis', exact: true }).first().click();
+    await expect(page.getByRole('button', { name: 'Close game' })).toBeVisible();
   });
 
   test('"Analyze game" opens the game on the analysis screen and starts its review', async ({ page }) => {

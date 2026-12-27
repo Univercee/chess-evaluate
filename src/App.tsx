@@ -78,10 +78,12 @@ export interface OpenGameState {
 interface AppProps {
   /** Another screen is shown: the analysis stays mounted (game, review, engine) but hidden */
   hidden?: boolean;
+  /** The last game another screen sent here (Root); each one is loaded once */
+  openGame?: OpenGameState | null;
 }
 
 /** Analysis screen: an imported game on the board, its evaluation, review and the sidebar */
-function App({ hidden = false }: AppProps) {
+function App({ hidden = false, openGame = null }: AppProps) {
   // Re-render the whole tree with new strings when the language changes
   useLanguage();
   const boardLayout = useBoardLayout();
@@ -191,28 +193,28 @@ function App({ hidden = false }: AppProps) {
     setGameLoadId((id) => id + 1);
   };
 
-  // A game opened from the profile screen arrives in the navigation state: load it once, then
-  // drop the state so going back and forth doesn't load it again
+  // A game opened from another screen (it arrives in the navigation state, through Root): load it once,
+  // then drop the state so going back and forth doesn't load it again
   const location = useLocation();
   const navigate = useNavigate();
   const [externalImport, setExternalImport] = useState<{ game: ImportedGameData } | null>(null);
   useEffect(() => {
-    const state = location.state as OpenGameState | null;
-    if (!state?.importGame) return;
+    if (!openGame) return;
     try {
-      const prepared = prepareImportedGame(state.importGame, state.searchedPlayer);
-      handleGameLoad({ ...prepared, perspective: prepared.perspective ?? state.perspective ?? null });
-      setExternalImport({ game: state.importGame });
+      const prepared = prepareImportedGame(openGame.importGame, openGame.searchedPlayer);
+      handleGameLoad({ ...prepared, perspective: prepared.perspective ?? openGame.perspective ?? null });
+      setExternalImport({ game: openGame.importGame });
       // A cached review shows anyway; otherwise it starts as if Start had been pressed
-      if (state.startReview && prepared.moves.length > 0) {
+      if (openGame.startReview && prepared.moves.length > 0) {
         if (!hasCachedReview(prepared.moves, REVIEW_ENGINE_URL, prepared.startFen)) goal('review_start', { from: 'play' });
         setIsReviewRequested(true);
       }
     } catch {
       // Unreadable PGN: stay on the current game
     }
-    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
-  }, [location.state]);
+    // Not when another tab was opened before the analysis had loaded: the state isn't on this address
+    if (location.state) navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [openGame]);
 
   // Handle move navigation in imported game (leaves any variation and the review over the board)
   const handleMoveChange = useCallback((index: number) => {
