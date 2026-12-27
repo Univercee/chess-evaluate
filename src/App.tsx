@@ -2,7 +2,6 @@ import { useState, useCallback, useMemo, useEffect, useRef, CSSProperties } from
 import { buildLine, continueLine, isThreefold } from './gameLine';
 import { useStableCallback } from './hooks/useStableCallback';
 import { useBoardLayout } from './hooks/useBoardWidth';
-import { useMinWidth } from './hooks/useMinWidth';
 import { goal } from './analytics';
 import { BOARD_ANIMATION_MS, NO_SELECT } from './components/boardConfig';
 import { colorAt, startInfo } from './startPosition';
@@ -87,8 +86,6 @@ function App({ hidden = false }: AppProps) {
   useLanguage();
   const boardLayout = useBoardLayout();
   const { boardWidth } = boardLayout;
-  // The sidebar is beside the board from xl (Tailwind's 1280px) up, under it below
-  const isSidebarBeside = useMinWidth(1280);
 
   // Imported game state
   const [importedGame, setImportedGame] = useState<Chess | null>(null);
@@ -414,7 +411,7 @@ function App({ hidden = false }: AppProps) {
 
   const board = (
     // Where there is room (board at full 600px), right padding mirrors the evaluation bar so the board itself is centered
-    <div className="flex flex-col gap-2 xl:col-start-2 min-[728px]:pr-12">
+    <div className="flex flex-col gap-2 xl:col-start-2 xl:row-start-1 xl:row-span-2 min-[728px]:pr-12">
       {renderPlayer(topPlayer)}
       <div className="flex items-stretch" style={{ gap: boardLayout.gap }}>
         <EvaluationBar
@@ -527,18 +524,22 @@ function App({ hidden = false }: AppProps) {
     <div className={hidden ? 'hidden' : 'w-full'}>
       {/* Board centered with the sidebar to its right on wide screens; sidebar below the board otherwise.
           The side columns share free space equally, and the right one never gets narrower than the sidebar.
-          When stacked, the sidebar spans the eval bar + board on phones and exactly the board from 728px up. */}
+          When stacked, the sidebar spans the eval bar + board on phones and exactly the board from 728px up.
+          Beside the board, Shade's card and the rest of the sidebar are two rows the board spans; the second
+          takes the board's extra height (1fr), so the card's row stays as tall as the card. */}
       <div
-        className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_minmax(18rem,1fr)] gap-4 xl:gap-6 justify-items-center items-start"
+        className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_minmax(18rem,1fr)] xl:grid-rows-[auto_1fr] gap-4 xl:gap-x-6 xl:gap-y-3 justify-items-center items-start"
         style={{ '--sidebar-width': `${boardWidth + boardLayout.column}px`, '--board-width': `${boardWidth}px` } as CSSProperties}
       >
-        {!isSidebarBeside && (
-          <div className="w-(--sidebar-width) min-[728px]:w-(--board-width)">{commentary}</div>
-        )}
+        {/* Shade's card: above the board where the sidebar is under it, at the top of the sidebar beside it.
+            One element moved by the grid, never two: crossing the breakpoint must not remount it (the
+            importer would lose what was typed, Shade his canvas). It stays bright while a window is open
+            over the board: he goes on commenting */}
+        <div className="w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:col-start-3 xl:row-start-1 xl:justify-self-start xl:mt-5">
+          {commentary}
+        </div>
         {board}
-        <aside className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:justify-self-start xl:mt-5">
-          {/* Shade's card stays bright while a window is open over the board: he goes on commenting */}
-          {isSidebarBeside && commentary}
+        <aside className="flex flex-col gap-3 w-(--sidebar-width) min-[728px]:w-(--board-width) xl:w-72 xl:col-start-3 xl:row-start-2 xl:justify-self-start">
           <div className="relative flex flex-col gap-3">
             {importedGame && (
               <MoveNavigator
