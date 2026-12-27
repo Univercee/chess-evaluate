@@ -44,7 +44,18 @@ export interface ReviewResponse {
 export async function requestReview(request: ReviewRequest, signal?: AbortSignal): Promise<ReviewResponse> {
   const response = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal });
   if (!response.ok) throw new Error(`review ${response.status}`);
-  return response.json();
+  const body = await response.json();
+  if (!isReviewResponse(body, request.moves.length)) throw new Error('review: unexpected answer');
+  return body;
+}
+
+/** The answer has a review of every move (the server is deployed on its own: an answer of another
+ *  shape fails the review instead of breaking the page) */
+export function isReviewResponse(body: unknown, moves: number): body is ReviewResponse {
+  if (typeof body !== 'object' || body === null) return false;
+  const answer = body as Record<string, unknown>;
+  const perMove = ['classes', 'losses', 'bestMoves', 'comments', 'bestInComment', 'reactions'];
+  return typeof answer.version === 'number' && perMove.every((key) => Array.isArray(answer[key]) && (answer[key] as unknown[]).length === moves);
 }
 
 /** The server's rules version, asked once per page load (null when it can't be reached) */

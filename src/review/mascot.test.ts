@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import I18N from '../i18n.ts?raw';
 import type { MoveReactions } from './api';
-import { POKE_LINES, POKE_PUDDLE_LINES, POKE_RAGE_LINES, pokeLine, shownReaction } from './mascot';
+import { POKE_LINES, POKE_PUDDLE_LINES, POKE_RAGE_LINES, knownReaction, pokeLine, shownReaction, type MascotReaction } from './mascot';
 
 const reactions: MoveReactions = {
   w: { plain: { frame: 'elation', line: 'mascot.rival.blunder.level.1' }, puddle: { frame: 'elation', line: 'mascot.rival.blunder.level.1' } },
@@ -22,6 +22,21 @@ describe('shownReaction', () => {
     expect(shownReaction({ review, moves: ['e4', 'e5'], currentMoveIndex: 1, side: 'b' }).frame).toBe('sadness');
     expect(shownReaction({ review, moves: ['e4', 'e5'], currentMoveIndex: 1, side: 'b', puddle: true }).frame).toBe('despair');
     expect(shownReaction({ review: { ...review, isRunning: true, reactions: [] }, moves: ['e4', 'e5'], currentMoveIndex: 1, side: 'b' })).toEqual({ frame: 'idle' });
+  });
+
+  it('leaves out a line this build has no text for', () => {
+    const hasLine = (key: string) => key !== 'mascot.player.quiet.level.1';
+    expect(shownReaction({ review, moves: ['e4', 'e5'], currentMoveIndex: 1, side: 'b', hasLine })).toEqual({ frame: 'sadness' });
+    expect(shownReaction({ review, moves: ['e4', 'e5'], currentMoveIndex: 1, side: 'w', hasLine }).line).toBe('mascot.rival.blunder.level.1');
+  });
+});
+
+describe('knownReaction', () => {
+  it('turns a frame this build does not draw into idle', () => {
+    const newer = { frame: 'glee', line: 'mascot.start' } as unknown as MascotReaction;
+    expect(knownReaction(newer)).toEqual({ frame: 'idle', line: 'mascot.start' });
+    expect(knownReaction({ frame: 'toString', line: 'mascot.start' } as unknown as MascotReaction).frame).toBe('idle');
+    expect(knownReaction({ frame: 'rage' })).toEqual({ frame: 'rage' });
   });
 });
 

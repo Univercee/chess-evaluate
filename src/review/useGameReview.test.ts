@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { positionCommand, wholeLine } from './useGameReview';
+import { endsByItself, positionCommand, wholeLine } from './useGameReview';
 
 describe('positionCommand', () => {
   it('sends the moves from the start, so the engine knows earlier positions (repetitions)', () => {
@@ -22,3 +22,13 @@ describe('wholeLine', () => {
   });
 });
 
+
+describe('endsByItself', () => {
+  it('a mate, a stalemate or dead material end the game; a repetition or fifty moves only when claimed', () => {
+    expect(endsByItself({ score: '1-0', message: 'result.whiteWins' })).toBe(true);
+    expect(endsByItself({ score: '1/2-1/2', message: 'result.stalemate' })).toBe(true);
+    expect(endsByItself({ score: '1/2-1/2', message: 'result.insufficient' })).toBe(true);
+    expect(endsByItself({ score: '1/2-1/2', message: 'result.threefold' })).toBe(false);
+    expect(endsByItself({ score: '1/2-1/2', message: 'result.fiftyMoves' })).toBe(false);
+  });
+});

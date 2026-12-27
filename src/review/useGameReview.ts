@@ -4,7 +4,7 @@ import { EngineLine, MoveClass, PositionEval, terminalEval, winPercent } from '.
 import { MoveReactions, requestReview, SideSummary } from './api';
 import type { GameOutcome } from '../outcome';
 import { outcomeFromResult } from '../outcome';
-import { getGameResult } from '../gameResult';
+import { getGameResult, type GameResult } from '../gameResult';
 import { cacheKeyFor, getCachedReview, setCachedReview } from './reviewCache';
 import { bookMoves, loadBookTree } from '../openings/book';
 import { deviceInfo, reviewWorkerCount } from './workers';
@@ -60,6 +60,11 @@ const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() 
 export function positionCommand(startFen: string | undefined, ucis: string[]): string {
   const start = startFen ? `fen ${startFen}` : 'startpos';
   return ucis.length ? `position ${start} moves ${ucis.join(' ')}` : `position ${start}`;
+}
+
+/** A final position that ends the game by itself, not only when a player claims it */
+export function endsByItself(result: GameResult): boolean {
+  return result.message !== 'result.threefold' && result.message !== 'result.fiftyMoves';
 }
 
 /**
@@ -216,8 +221,10 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
       stopWorkers();
       publish({ evaluated: done });
       const { ratings } = extrasRef.current;
-      // A finished final position tells how the game ended; otherwise the recorded outcome
-      const outcome = finalResult ? outcomeFromResult(finalResult) : extrasRef.current.outcome;
+      // How the game ended: a mate, a stalemate or dead material on the board end it whatever was
+      // recorded; a repetition or the fifty-move rule only when nothing was (a draw there may go unclaimed)
+      const recorded = extrasRef.current.outcome;
+      const outcome = finalResult && (endsByItself(finalResult) || !recorded) ? outcomeFromResult(finalResult) : recorded;
       requestReview({ startFen, moves, evals: evals as PositionEval[], inBook: bookFailed ? null : inBook, outcome, ratings }, aborter.signal)
         .then(({ version, ...result }) => {
           if (cancelled) return;

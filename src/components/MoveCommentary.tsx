@@ -2,7 +2,7 @@ import { memo, ReactNode, useCallback, useEffect, useMemo, useRef, useState } fr
 import type { GameReview } from '../review/useGameReview';
 import { pokeLine, shownReaction } from '../review/mascot';
 import { POKE_ANGRY_S, POKE_RAGE_S, type PokeKind } from '../mascot/spiritModel';
-import { getLanguage, t, useLanguage } from '../i18n';
+import { getLanguage, isTranslationKey, t, useLanguage } from '../i18n';
 import { moveNumberLabel, startInfo } from '../startPosition';
 import { ERROR_CLASSES, MoveClassBadge } from './MoveClassBadge';
 import { MascotSpirit } from './MascotSpirit';
@@ -52,7 +52,7 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
   const sulking = sulkAt === currentMoveIndex;
   const shownIndex = useRef(currentMoveIndex);
   shownIndex.current = currentMoveIndex;
-  const input = { review, moves, currentMoveIndex, side: flipped ? ('w' as const) : ('b' as const) };
+  const input = { review, moves, currentMoveIndex, side: flipped ? ('w' as const) : ('b' as const), hasLine: isTranslationKey };
   const mascot = importing
     ? ({ frame: 'idle', line: 'mascot.import' } as const)
     : sulking
@@ -131,16 +131,14 @@ export const MoveCommentary = memo(function MoveCommentary({ review, moves, star
       title={[line, comment].filter(Boolean).join(' ') || undefined}
     >
       <div className="my-auto">
-        {line && (
+        {(line || comment) && (
           <p data-mascot-line className="text-gray-100">
-            <span className="font-medium">{line}</span>
+            {line && <span className="font-medium">{line}</span>}
+            {line && comment && ' '}
             {comment && (
-              <>
-                {' '}
-                <span data-move-comment className="text-gray-400">
-                  {comment}
-                </span>
-              </>
+              <span data-move-comment className="text-gray-400">
+                {comment}
+              </span>
             )}
           </p>
         )}

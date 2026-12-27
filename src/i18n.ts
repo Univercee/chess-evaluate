@@ -1996,3 +1996,8 @@ export function getLocale(): string {
 export function t(key: TranslationKey): string {
   return translations[language][key];
 }
+
+/** Whether a key from outside (the review server) has a text in this build */
+export function isTranslationKey(key: string): key is TranslationKey {
+  return Object.prototype.hasOwnProperty.call(en, key);
+}

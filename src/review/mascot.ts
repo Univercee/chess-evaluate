@@ -1,5 +1,5 @@
 import type { TranslationKey } from '../i18n';
-import type { Emotion, PokeKind } from '../mascot/spiritModel';
+import { EMOTIONS, type Emotion, type PokeKind } from '../mascot/spiritModel';
 import type { GameReview } from './useGameReview';
 
 /**
@@ -45,15 +45,26 @@ export interface ShownReactionInput {
   side: 'w' | 'b';
   /** He lies as a puddle (the last reaction shown was despair) */
   puddle?: boolean;
+  /** Whether this build has the text of a line the server picked (`isTranslationKey`) */
+  hasLine?: (key: string) => boolean;
 }
 
 /** His frame and line for the shown position */
-export function shownReaction({ review, moves, currentMoveIndex, side, puddle }: ShownReactionInput): MascotReaction {
+export function shownReaction({ review, moves, currentMoveIndex, side, puddle, hasLine }: ShownReactionInput): MascotReaction {
   // A pasted position has no moves to review; a game not reviewed yet waits for its review
   if (moves.length === 0) return { frame: 'idle', line: 'mascot.position' };
   if (review.total === 0) return { frame: 'idle', line: 'mascot.idle' };
   if (currentMoveIndex === 0) return { frame: 'idle', line: review.isRunning ? 'mascot.reviewing' : 'mascot.start' };
   const reactions = review.reactions[currentMoveIndex - 1]?.[side];
   if (!reactions) return { frame: 'idle' };
-  return puddle ? reactions.puddle : reactions.plain;
+  return knownReaction(puddle ? reactions.puddle : reactions.plain, hasLine);
+}
+
+/**
+ * The server's reaction as this build can show it: the server is deployed on its own, so a frame this
+ * build doesn't draw is idle, and a line it has no text for is left out (the move's comment still shows)
+ */
+export function knownReaction(reaction: MascotReaction, hasLine: (key: string) => boolean = () => true): MascotReaction {
+  const frame = Object.prototype.hasOwnProperty.call(EMOTIONS, reaction.frame) ? reaction.frame : 'idle';
+  return reaction.line && hasLine(reaction.line) ? { frame, line: reaction.line } : { frame };
 }
