@@ -8,6 +8,10 @@ import { answerReviews } from './reviewServer';
 const OPERA_PGN =
   '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 
+/** 24.Qa8+ throws the win away: Black's reply repeats the position, and the next check does it for the third time */
+const REPETITION_PGN =
+  '1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Bf5 5. Ng3 Bg6 6. Nf3 Nf6 7. h4 h5 8. Ne5 Bh7 9. Bd3 Qxd4 10. Nxf7 Bxd3 11. Nxh8 Qe5+ 12. Be3 Bh7 13. O-O Nbd7 14. Re1 Qxb2 15. Nxh5 Qxc2 16. Nxf6+ Nxf6 17. Qd4 Qe4 18. Qb2 Qxh4 19. Qxb7 Rd8 20. Bc5 Ng4 21. Qxc6+ Rd7 22. Qc8+ Rd8 23. Qc6+ Rd7 24. Qa8+ Rd8 25. Qc6+ 1/2-1/2';
+
 // The review server's answers (e2e/reviews.json)
 test.beforeEach(({ page }) => answerReviews(page));
 
@@ -526,6 +530,20 @@ test.describe('analysis', () => {
     await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
     await page.getByRole('tab', { name: 'PGN' }).click();
     await expect(page.getByLabel('Paste a PGN')).toHaveValue('');
+  });
+
+  test('the live evaluation sees a draw by repetition', async ({ page }) => {
+    await page.goto('/analysis');
+    await paste(page, 'PGN', REPETITION_PGN);
+    await page.getByRole('button', { name: 'Continue without review' }).click();
+    await page.getByRole('button', { name: 'Last move' }).click();
+    const previous = page.getByRole('button', { name: 'Previous move' });
+    for (let i = 0; i < 3; i++) await previous.click();
+    // White is winning, until the queen goes back to where the position repeats
+    const bar = page.locator('[data-eval-bar]:visible');
+    await expect(bar).toHaveText(/^\+[3-9]\.\d$/, { timeout: 10_000 });
+    await page.getByRole('button', { name: 'Next move' }).click();
+    await expect(bar).toHaveText(/^[+-]?0\.\d$/, { timeout: 10_000 });
   });
 
   test('the game review runs to the end with Stockfish', async ({ page }) => {

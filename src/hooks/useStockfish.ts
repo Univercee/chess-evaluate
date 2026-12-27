@@ -74,7 +74,7 @@ export function useStockfish(engineUrl: string | null) {
   // search ends, making the two searches' output indistinguishable
   const isSearchingRef = useRef(false);
   const isStoppingRef = useRef(false);
-  const queuedSearchRef = useRef<{ fen: string; depth: number; movetime: number } | null>(null);
+  const queuedSearchRef = useRef<{ position: string; depth: number; movetime: number } | null>(null);
 
   // Results not published yet (PUBLISH_MS), and the timer that will
   const unpublishedRef = useRef<Partial<StockfishAnalysis>>({});
@@ -125,7 +125,7 @@ export function useStockfish(engineUrl: string | null) {
             isSearchingRef.current = false;
             const queued = queuedSearchRef.current;
             queuedSearchRef.current = null;
-            if (queued) startSearch(queued.fen, queued.depth, queued.movetime);
+            if (queued) startSearch(queued.position, queued.depth, queued.movetime);
           }
           if (line.startsWith('info') || line.startsWith('bestmove')) return;
         }
@@ -225,11 +225,11 @@ export function useStockfish(engineUrl: string | null) {
   }, [engineUrl]);
 
   /**
-   * Send a position and start searching it
+   * Send a position (a UCI "position" command) and start searching it
    */
-  function startSearch(fen: string, depth: number, movetime: number) {
+  function startSearch(position: string, depth: number, movetime: number) {
     if (!workerRef.current) return;
-    workerRef.current.postMessage(`position fen ${fen}`);
+    workerRef.current.postMessage(position);
     workerRef.current.postMessage(`go depth ${depth} movetime ${movetime}`);
     isSearchingRef.current = true;
   }
@@ -287,13 +287,16 @@ export function useStockfish(engineUrl: string | null) {
    * @param fen - FEN string of the position
    * @param depth - Search depth (default: 15)
    * @param movetime - Time limit in milliseconds (default: 2000)
+   * @param position - The same position as a UCI command with the moves that led to it (linePosition):
+   *   from the FEN alone the engine doesn't see draws by repetition
    * @returns Promise with analysis result
    */
   const analyze = useCallback(
     async (
       fen: string,
       depth: number = 15,
-      movetime: number = 2000
+      movetime: number = 2000,
+      position: string = `position fen ${fen}`
     ): Promise<StockfishAnalysis> => {
       if (!workerRef.current) {
         throw new Error('Stockfish worker not initialized');
@@ -314,13 +317,13 @@ export function useStockfish(engineUrl: string | null) {
       if (isSearchingRef.current) {
         // Interrupt the running search instead of letting it run out its time; the new one
         // starts once it has stopped (only the latest request is kept)
-        queuedSearchRef.current = { fen, depth, movetime };
+        queuedSearchRef.current = { position, depth, movetime };
         if (!isStoppingRef.current) {
           isStoppingRef.current = true;
           workerRef.current.postMessage('stop');
         }
       } else {
-        startSearch(fen, depth, movetime);
+        startSearch(position, depth, movetime);
       }
 
       // Return a promise that resolves when bestmove is received

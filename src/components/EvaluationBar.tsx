@@ -75,7 +75,8 @@ function EvaluationBarComponent({ score, width = 40, height, currentMove, result
   const textColor = getTextColor();
 
   return (
-    <div 
+    <div
+      data-eval-bar
       className={`relative bg-gray-800 overflow-hidden border-gray-700 ${compact ? 'rounded border' : 'rounded-lg border-2'}`}
       style={{ width: `${width}px`, height: `${height}px` }}
     >

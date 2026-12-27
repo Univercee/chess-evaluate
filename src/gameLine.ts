@@ -40,6 +40,20 @@ export function buildLine(sans: string[], startFen?: string, previous?: GameLine
   return continueLine(base, shared, sans.slice(shared));
 }
 
+/**
+ * The UCI position of a game's ply: from the start with the moves played, not as a bare FEN, so the
+ * engine knows earlier positions and sees draws by repetition
+ */
+export function positionCommand(startFen: string | undefined, ucis: string[]): string {
+  const start = startFen ? `fen ${startFen}` : 'startpos';
+  return ucis.length ? `position ${start} moves ${ucis.join(' ')}` : `position ${start}`;
+}
+
+/** The UCI position after `ply` moves of the line, with its history (positionCommand) */
+export function linePosition(line: GameLine, ply: number): string {
+  return positionCommand(line.fens[0], line.moves.slice(0, ply).map((move) => move.lan));
+}
+
 /** A position's identity for repetition: the FEN without its move counters */
 const repetitionKey = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
 

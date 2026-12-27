@@ -3,7 +3,7 @@ import { Chessboard } from 'react-chessboard';
 import { ArrowUpDown, Flag, Plus, RotateCcw, Search } from 'lucide-react';
 import { Chess, Color, PieceSymbol, Square } from 'chess.js';
 import { BoardArrows } from '../components/BoardArrows';
-import { buildLine, GameLine, isThreefold } from '../gameLine';
+import { buildLine, GameLine, isThreefold, linePosition } from '../gameLine';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { useNavigate } from 'react-router';
 import { EvaluationBar } from '../components/EvaluationBar';
@@ -143,6 +143,8 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
   const full = useMemo(() => new Chess(line.fens[line.fens.length - 1]), [line]);
   const fen = line.fens[shownPly];
   const position = useMemo(() => new Chess(fen), [fen]);
+  // For the hints' engine: with the moves, so it sees draws by repetition
+  const enginePosition = useMemo(() => linePosition(line, shownPly), [line, shownPly]);
   // The pieces each side took up to the shown position
   const captured = useMemo(() => capturedPieces(line.moves.slice(0, shownPly)), [line, shownPly]);
   const isAtEnd = viewIndex === game.moves.length;
@@ -262,9 +264,9 @@ export function PlayScreen({ hidden = false }: { hidden?: boolean }) {
       hints.cancel(fen);
       return;
     }
-    const timer = setTimeout(() => hints.analyze(fen, 15, 2000), 100);
+    const timer = setTimeout(() => hints.analyze(fen, 15, 2000, enginePosition), 100);
     return () => clearTimeout(timer);
-  }, [hintsOn, fen, shownResult, hints.isLoading, hints.error, hints.analyze, hints.cancel]);
+  }, [hintsOn, fen, enginePosition, shownResult, hints.isLoading, hints.error, hints.analyze, hints.cancel]);
   const displayedScore = useDisplayedScore(hints.analysis, fen);
   const { arrows, arrowOptions } = useEngineArrows(hints.analysis, fen, hintsOn);
 

@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect, useRef, CSSProperties } from 'react';
-import { buildLine, continueLine, isThreefold } from './gameLine';
+import { buildLine, continueLine, isThreefold, linePosition } from './gameLine';
 import { useStableCallback } from './hooks/useStableCallback';
 import { useBoardLayout } from './hooks/useBoardWidth';
 import { goal } from './analytics';
@@ -149,14 +149,16 @@ function App({ hidden = false, openGame = null }: AppProps) {
   const gameLine = useMemo(() => buildLine(importedMoves, importedStartFen), [importedMoves, importedStartFen]);
   // Displayed position: the game up to currentMoveIndex, then the user's variation on top. `position`
   // has no move history: threefold repetition comes from the line
-  const { position, fen, gameResult, lastMove, captured } = useMemo(() => {
+  const { position, fen, enginePosition, gameResult, lastMove, captured } = useMemo(() => {
     const line = variation.length > 0 ? continueLine(gameLine, currentMoveIndex, variation) : gameLine;
     const ply = currentMoveIndex + variation.length;
     const chess = new Chess(line.fens[ply]);
     const result: GameResult | null = getGameResult(chess, isThreefold(line, ply));
     // The pieces each side took up to the shown position, the variation's too
     const captured = capturedPieces(line.moves.slice(0, ply));
-    return { position: chess, fen: line.fens[ply], gameResult: result, lastMove: line.moves[ply - 1], captured };
+    // For the engine, the moves too: it can't see a draw by repetition from the FEN
+    const enginePosition = linePosition(line, ply);
+    return { position: chess, fen: line.fens[ply], enginePosition, gameResult: result, lastMove: line.moves[ply - 1], captured };
   }, [gameLine, currentMoveIndex, variation]);
 
   // Side to move in the displayed position (Stockfish scores are relative to it)
@@ -252,10 +254,10 @@ function App({ hidden = false, openGame = null }: AppProps) {
     }
     // Short delay so fast navigation (e.g. a held arrow key) doesn't start a search per step
     const timer = setTimeout(() => {
-      analyze(fen, 15, 2000);
+      analyze(fen, 15, 2000, enginePosition);
     }, 100);
     return () => clearTimeout(timer);
-  }, [importedGame, fen, gameResult, isEngineLoading, engineError, analyze, cancel]);
+  }, [importedGame, fen, enginePosition, gameResult, isEngineLoading, engineError, analyze, cancel]);
 
   // Best move arrow: follows the engine's current best line while it is still searching,
   // and is only shown for the position it was computed for
