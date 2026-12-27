@@ -125,6 +125,8 @@ function App({ hidden = false }: AppProps) {
   const review = useGameReview(importedGame && isReviewRequested ? importedMoves : null, REVIEW_ENGINE_URL, importedStartFen, {
     outcome: importedOutcome,
     ratings,
+    // A cached review made with other server rules: the game is not reviewed any more (Start shows)
+    onStale: () => setIsReviewRequested(false),
   });
   // A review that ran to the end (not one shown from the cache) counts as a finished review
   const wasReviewRunning = useRef(false);

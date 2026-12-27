@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { EngineLine, MoveClass, PositionEval, terminalEval, winPercent } from './evaluation';
-import { MoveReactions, requestReview, SideSummary } from './api';
+import { MoveReactions, requestReview, serverVersion, SideSummary } from './api';
 import type { GameOutcome } from '../outcome';
 import { outcomeFromResult } from '../outcome';
 import { getGameResult, type GameResult } from '../gameResult';
-import { cacheKeyFor, getCachedReview, setCachedReview } from './reviewCache';
+import { cacheKeyFor, dropReviewsNotOf, getCachedReview, setCachedReview } from './reviewCache';
 import { bookMoves, loadBookTree } from '../openings/book';
 import { deviceInfo, reviewWorkerCount } from './workers';
 
@@ -103,6 +103,9 @@ export interface ReviewExtras {
   outcome?: GameOutcome;
   /** The players' platform ratings, which the game rating is anchored on */
   ratings?: { w?: number; b?: number };
+  /** A review shown from the cache turned out to be made with other server rules: it is dropped and
+   *  the game counts as not reviewed (the caller stops requesting it, so Start shows again) */
+  onStale?: () => void;
 }
 
 /** Whether this game already has a finished review with this engine (shown without starting one) */
@@ -131,7 +134,18 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     const cached = getCachedReview(cacheKey);
     if (cached) {
       setReview(cached);
-      return;
+      // The server's rules may have changed since: the version is asked once per page load, and may not
+      // have come yet (unknown while the server can't be reached: the review stays)
+      let stale = false;
+      serverVersion().then((version) => {
+        if (stale || version === null || version === cached.version) return;
+        dropReviewsNotOf(version);
+        setReview(EMPTY);
+        extrasRef.current.onStale?.();
+      });
+      return () => {
+        stale = true;
+      };
     }
 
     // Positions and moves of the game

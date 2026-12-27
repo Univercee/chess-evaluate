@@ -548,6 +548,18 @@ test.describe('analysis', () => {
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Show review results' }).click();
     await expect(accuracy).toBeVisible();
+
+    // The server's rules changed, and it tells so only after the game is open (a slow answer): the cached
+    // review shows first, then is dropped, and the game can be reviewed again
+    await page.route('**/api/review/version', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.fulfill({ json: { version: 999 } });
+    });
+    await page.reload();
+    await paste(page, 'PGN', LEGAL_MATE_PGN);
+    await expect(accuracy).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start game review', disabled: false }).first()).toBeVisible({ timeout: 10_000 });
+    await expect(accuracy).toHaveCount(0);
   });
 
   test('the engine lines as arrows: extra lines and their evaluations can be turned on', async ({ page }) => {
