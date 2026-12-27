@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { EngineLine, MoveClass, PositionEval, terminalEval, winPercent } from './evaluation';
-import { MoveReactions, requestReview, serverVersion, SideSummary } from './api';
+import { isRetryable, MoveReactions, requestReview, serverVersion, SideSummary } from './api';
 import type { GameOutcome } from '../outcome';
 import { outcomeFromResult } from '../outcome';
 import { getGameResult, type GameResult } from '../gameResult';
@@ -60,6 +60,21 @@ const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() 
 export function positionCommand(startFen: string | undefined, ucis: string[]): string {
   const start = startFen ? `fen ${startFen}` : 'startpos';
   return ucis.length ? `position ${start} moves ${ucis.join(' ')}` : `position ${start}`;
+}
+
+/** A failed request to the review server (a network error, the server restarting) is sent again this
+ *  many times, this long apart, before the review fails */
+const RETRIES = 1;
+const RETRY_MS = 3000;
+
+/** Engine lines of games whose review request failed, per game (newest last): Start sends them again
+ *  instead of searching the game again. Memory only, a few games: they are large */
+const searched = new Map<string, PositionEval[]>();
+const SEARCHED_KEEP = 3;
+function rememberSearch(key: string, evals: PositionEval[]) {
+  searched.delete(key);
+  searched.set(key, evals);
+  while (searched.size > SEARCHED_KEEP) searched.delete(searched.keys().next().value!);
 }
 
 /** A final position that ends the game by itself, not only when a player claims it */
@@ -187,6 +202,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     };
 
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const workers: Worker[] = [];
     const aborter = new AbortController();
     const stopWorkers = () => {
@@ -196,6 +212,7 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
     const stopAll = () => {
       cancelled = true;
       stopWorkers();
+      clearTimeout(retryTimer);
       aborter.abort();
     };
 
@@ -239,17 +256,26 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
       // recorded; a repetition or the fifty-move rule only when nothing was (a draw there may go unclaimed)
       const recorded = extrasRef.current.outcome;
       const outcome = finalResult && (endsByItself(finalResult) || !recorded) ? outcomeFromResult(finalResult) : recorded;
-      requestReview({ startFen, moves, evals: evals as PositionEval[], inBook: bookFailed ? null : inBook, outcome, ratings }, aborter.signal)
-        .then(({ version, ...result }) => {
-          if (cancelled) return;
-          publish({ ...result, version, isRunning: false });
-          // Without the tables the review has no book moves: the next one tries again
-          if (!bookFailed) setCachedReview(cacheKey, current);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          publish({ isRunning: false, error: true });
-        });
+      // Kept until the server answers: a failed request sent again (Start) doesn't search the game again
+      rememberSearch(cacheKey, evals as PositionEval[]);
+      const request = { startFen, moves, evals: evals as PositionEval[], inBook: bookFailed ? null : inBook, outcome, ratings };
+      const send = (retries: number) =>
+        requestReview(request, aborter.signal)
+          .then(({ version, ...result }) => {
+            if (cancelled) return;
+            publish({ ...result, version, isRunning: false });
+            // Without the tables the review has no book moves: the next one tries again
+            if (!bookFailed) {
+              setCachedReview(cacheKey, current);
+              searched.delete(cacheKey);
+            }
+          })
+          .catch((error: unknown) => {
+            if (cancelled) return;
+            if (retries > 0 && isRetryable(error)) retryTimer = setTimeout(() => send(retries - 1), RETRY_MS);
+            else publish({ isRunning: false, error: true });
+          });
+      send(RETRIES);
     };
 
     if (!inBook) {
@@ -354,6 +380,13 @@ export function useGameReview(moves: string[] | null, engineUrl: string, startFe
       worker.postMessage(`setoption name MultiPV value ${MULTI_PV}`);
       worker.postMessage('isready');
     };
+
+    // Searched before (the request failed): straight to the server
+    const known = searched.get(cacheKey);
+    if (known && known.length === total) {
+      known.forEach((evaluation, index) => finishPosition(index, evaluation));
+      return stopAll;
+    }
 
     const count = reviewWorkerCount(total, deviceInfo());
     for (let i = 0; i < count; i++) {

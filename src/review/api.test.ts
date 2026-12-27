@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isReviewResponse } from './api';
+import { isRetryable, isReviewResponse, ReviewError } from './api';
 
 const answer = (moves: number) => ({
   version: 1,
@@ -23,5 +23,14 @@ describe('isReviewResponse', () => {
     expect(isReviewResponse(answer(2), 3)).toBe(false);
     expect(isReviewResponse({ ...answer(3), reactions: undefined }, 3)).toBe(false);
     expect(isReviewResponse({ ...answer(3), version: '1' }, 3)).toBe(false);
+  });
+});
+
+describe('isRetryable', () => {
+  it('sends again after a network error or a server restarting or busy, never after a refusal', () => {
+    expect(isRetryable(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isRetryable(new ReviewError('review 502', true))).toBe(true);
+    expect(isRetryable(new ReviewError('review 400', false))).toBe(false);
+    expect(isRetryable(new DOMException('aborted', 'AbortError'))).toBe(false);
   });
 });

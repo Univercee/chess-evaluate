@@ -43,11 +43,26 @@ export interface ReviewResponse {
 
 export async function requestReview(request: ReviewRequest, signal?: AbortSignal): Promise<ReviewResponse> {
   const response = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal });
-  if (!response.ok) throw new Error(`review ${response.status}`);
+  // A server restarting (a deploy) or busy may answer the same request a moment later; a refused or
+  // unexpected one would not
+  if (!response.ok) throw new ReviewError(`review ${response.status}`, response.status >= 500 || response.status === 429);
   const body = await response.json();
-  if (!isReviewResponse(body, request.moves.length)) throw new Error('review: unexpected answer');
+  if (!isReviewResponse(body, request.moves.length)) throw new ReviewError('review: unexpected answer', false);
   return body;
 }
+
+/** A failed review request, and whether sending it again may help (a network error may: `fetch`'s
+ *  own TypeError) */
+export class ReviewError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean
+  ) {
+    super(message);
+  }
+}
+
+export const isRetryable = (error: unknown) => (error instanceof ReviewError ? error.retryable : error instanceof TypeError);
 
 /** The answer has a review of every move (the server is deployed on its own: an answer of another
  *  shape fails the review instead of breaking the page) */

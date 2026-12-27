@@ -562,6 +562,44 @@ test.describe('analysis', () => {
     await expect(accuracy).toHaveCount(0);
   });
 
+  test('a failed request to the review server is sent again, and Start does not search the game again', async ({ page }) => {
+    test.setTimeout(180_000);
+    // Counts the engine workers the page starts
+    await page.addInitScript(() => {
+      const Base = window.Worker;
+      const w = window as unknown as { __workers: number; Worker: typeof Worker };
+      w.__workers = 0;
+      w.Worker = class extends Base {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          w.__workers++;
+        }
+      };
+    });
+    const workers = () => page.evaluate(() => (window as unknown as { __workers: number }).__workers);
+    // The server is restarting: the request and its one retry fail, the next goes through
+    let failures = 2;
+    let requests = 0;
+    await page.route('**/api/review', (route) => {
+      requests++;
+      return failures-- > 0 ? route.fulfill({ status: 503, body: 'restarting' }) : route.fallback();
+    });
+    await page.goto('/analysis');
+    await paste(page, 'PGN', LEGAL_MATE_PGN);
+    await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
+    await expect(page.getByText('Review failed').first()).toBeVisible({ timeout: 150_000 });
+    expect(requests).toBe(2);
+    const started = await workers();
+    // Started again (from the sidebar, then the window's choice): the engine lines are sent at once, no
+    // worker searches the game
+    await page.getByRole('button', { name: 'Go to the board' }).click();
+    await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
+    await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
+    await expect(page.getByText('Accuracy', { exact: true })).toBeVisible({ timeout: 10_000 });
+    expect(requests).toBe(3);
+    expect(await workers()).toBe(started);
+  });
+
   test('the engine lines as arrows: extra lines and their evaluations can be turned on', async ({ page }) => {
     await page.goto('/analysis');
     await paste(page, 'PGN', '1. e4 e5 *');
