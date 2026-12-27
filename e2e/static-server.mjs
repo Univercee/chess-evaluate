@@ -1,9 +1,11 @@
 // Serves the built site (dist/) for the E2E tests the way nginx does on the server
 // (deploy/nginx-site.conf): a file, else "<path>.<lang>.html" for ?lang=ru|zh (/play?lang=ru →
 // play.ru.html, / → index.ru.html), else "<path>.html" (/play → play.html), else 404.html with 404.
-// Usage: node e2e/static-server.mjs <dir> <port>
+// With REVIEW_API set (the review server, e.g. http://127.0.0.1:4100), /api/ is passed to it, as nginx
+// does; without it /api/ is 404 (the E2E tests answer the review requests themselves).
+// Usage: [REVIEW_API=…] node e2e/static-server.mjs <dir> <port>
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 
 const root = resolve(process.argv[2] ?? "dist");
@@ -23,6 +25,24 @@ const TYPES = {
   ".md": "text/plain; charset=utf-8",
 };
 
+const reviewApi = process.env.REVIEW_API ? new URL(process.env.REVIEW_API) : null;
+
+/** Passes the request on to the review server */
+function proxy(req, res) {
+  const upstream = request(
+    { hostname: reviewApi.hostname, port: reviewApi.port, path: req.url, method: req.method, headers: req.headers },
+    (answer) => {
+      res.writeHead(answer.statusCode ?? 502, answer.headers);
+      answer.pipe(res);
+    }
+  );
+  upstream.on("error", () => {
+    res.writeHead(502);
+    res.end();
+  });
+  req.pipe(upstream);
+}
+
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
 
 function send(res, path, status = 200) {
@@ -33,6 +53,7 @@ function send(res, path, status = 200) {
 createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   const pathname = decodeURIComponent(url.pathname);
+  if (reviewApi && pathname.startsWith("/api/")) return proxy(req, res);
   const lang = { ru: ".ru", zh: ".zh" }[url.searchParams.get("lang")] ?? "";
   // Stay inside the root
   const path = normalize(join(root, pathname));

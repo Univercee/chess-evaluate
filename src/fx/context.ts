@@ -1,5 +1,5 @@
 import type { Move } from 'chess.js';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import type { MoveAction, MoveFxContext } from './types';
 
 /** What a chess.js move does besides moving: from its flags and its SAN's check/mate suffix */

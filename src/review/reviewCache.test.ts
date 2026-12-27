@@ -24,7 +24,11 @@ async function loadCache(storage: ReturnType<typeof fakeStorage>) {
   return import('./reviewCache');
 }
 
-beforeEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  vi.unstubAllGlobals();
+  // The review server isn't there: its version stays unknown
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('reviewCache', () => {
@@ -64,5 +68,14 @@ describe('reviewCache', () => {
     const keys = stored.entries.map(([key]: [string]) => key);
     expect(keys.length).toBeLessThan(5);
     expect(keys.at(-1)).toBe('key4');
+  });
+
+  it("drops the reviews made with other rules than the server's", async () => {
+    const { setCachedReview, getCachedReview, dropReviewsNotOf } = await loadCache(fakeStorage());
+    setCachedReview('old', { version: 1 } as GameReview);
+    setCachedReview('new', { version: 2 } as GameReview);
+    dropReviewsNotOf(2);
+    expect(getCachedReview('old')).toBeUndefined();
+    expect(getCachedReview('new')).toEqual({ version: 2 });
   });
 });

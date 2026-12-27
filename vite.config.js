@@ -44,6 +44,10 @@ export default defineConfig(async ({ mode }) => {
       hmr: {
         port: 3000,
       },
+      // The review server (chess-evaluate-backend, `npm run dev` there), as nginx passes it in production
+      proxy: {
+        [`${base}api/`]: { target: env.REVIEW_API || "http://127.0.0.1:4100", rewrite: (path) => path.slice(base.length - 1) },
+      },
     },
   };
 });

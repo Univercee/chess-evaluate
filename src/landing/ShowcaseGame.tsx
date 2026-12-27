@@ -14,14 +14,15 @@ import { navigationIntensity, ShownMove } from '../fx/navigation';
 import { usePrefersReducedMotion } from '../fx/prefs';
 import { useMoveFx } from '../fx/useMoveFx';
 import { t, useLanguage } from '../i18n';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import { whenPageReady } from './pageReady';
 import { moveNumberLabel, startInfo } from '../startPosition';
 import { FENS, GAME, OUTCOME, START_FEN } from './showcase';
 
-/** Pause between moves, at least; a move with long effects waits for them */
-const STEP_MS = 1300;
-const AFTER_EFFECTS_MS = 500;
+/** Pause between moves, at least; a move with long effects waits for them (and then a little more: time
+ *  to read Shade's line) */
+const STEP_MS = 2300;
+const AFTER_EFFECTS_MS = 1500;
 /** Before the first move, and on the final position before starting over */
 const FIRST_MOVE_MS = 900;
 const END_PAUSE_MS = 3500;
@@ -42,7 +43,7 @@ const START = startInfo(START_FEN);
  * while on screen and the tab is visible, once the page has loaded and gone idle, then starts over;
  * with reduced motion it waits for Play. The buttons pause, step and restart.
  */
-export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: MoveClass | null) => void }) {
+export function ShowcaseGame({ onClassShown, onMoveShown }: { onClassShown?: (moveClass: MoveClass | null) => void; onMoveShown?: (index: number) => void }) {
   useLanguage();
   const reducedMotion = usePrefersReducedMotion();
   const frameRef = useRef<HTMLDivElement>(null);
@@ -113,6 +114,7 @@ export function ShowcaseGame({ onClassShown }: { onClassShown?: (moveClass: Move
   });
 
   useEffect(() => onClassShown?.(moveClass), [moveClass, onClassShown]);
+  useEffect(() => onMoveShown?.(index), [index, onMoveShown]);
 
   // Autoplay: the next move after a pause long enough for this one's effects; start over at the end
   const isLast = index === GAME.moves.length;

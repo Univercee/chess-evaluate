@@ -1,8 +1,7 @@
 import { memo, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { GameReview } from '../review/useGameReview';
-import { MoveClass } from '../review/classify';
-import { summarizeSides } from '../review/accuracy';
+import { MoveClass } from '../review/evaluation';
 import { MOVE_CLASS_META, MOVE_CLASS_ORDER, MoveClassBadge, moveClassTextColor } from './MoveClassBadge';
 import { t, useLanguage } from '../i18n';
 import { goal } from '../analytics';
@@ -161,6 +160,8 @@ interface ReviewResultsProps {
   onJump: (ply: number) => void;
 }
 
+const NO_SUMMARY = { accuracy: null, rating: null };
+
 /** Accuracy, game rating and the count of each move class per side */
 function ReviewResults({ review, ratings, start, currentMoveIndex, onJump }: ReviewResultsProps) {
   // Plies (1-based) per class and side
@@ -176,7 +177,7 @@ function ReviewResults({ review, ratings, start, currentMoveIndex, onJump }: Rev
     if (next !== undefined) onJump(next);
   };
 
-  const sides = summarizeSides(review.losses, start.offset, ratings);
+  const sides = review.sides ?? { w: NO_SUMMARY, b: NO_SUMMARY };
   const isRatingAnchored = ratings?.w !== undefined || ratings?.b !== undefined;
 
   const countButton = (list: number[], moveClass: MoveClass) => (

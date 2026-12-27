@@ -1,8 +1,8 @@
 import type { GameReview } from './useGameReview';
 
-/** Whether every position of the game has been evaluated (accuracy and rating can be shown) */
-export function isReviewComplete(review: Pick<GameReview, 'isRunning' | 'total' | 'evaluated'>) {
-  return !review.isRunning && review.total > 0 && review.evaluated === review.total;
+/** Whether the review has its results: every position evaluated and the server's review in */
+export function isReviewComplete(review: Pick<GameReview, 'isRunning' | 'total' | 'evaluated'> & { error?: boolean }) {
+  return !review.isRunning && !review.error && review.total > 0 && review.evaluated === review.total;
 }
 
 /**

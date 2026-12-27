@@ -1,13 +1,15 @@
 import type { GameReview } from './useGameReview';
+import { serverVersion } from './api';
 
 /**
  * Finished reviews per engine and game, kept in memory and in localStorage, so reopening a game
  * (also after a page reload) doesn't re-analyze it. The newest MAX_ENTRIES are kept.
  *
- * Bump CACHE_VERSION whenever the review's results or their format change (classification rules,
- * search settings, new fields): stored reviews from other versions are ignored.
+ * Bump CACHE_VERSION whenever the review's format or search settings change: stored reviews from other
+ * versions are ignored. The review server's rules have a version of their own (`GameReview.version`):
+ * once the server tells its current one, reviews made with another are dropped.
  */
-const CACHE_VERSION = 12;
+const CACHE_VERSION = 29;
 const STORAGE_KEY = 'gameReviews';
 const MAX_ENTRIES = 50;
 
@@ -33,6 +35,20 @@ function load(): Map<string, GameReview> {
 }
 
 const cache = load();
+
+/** Drops the reviews the server made with rules other than `version` */
+export function dropReviewsNotOf(version: number) {
+  let dropped = false;
+  for (const [key, review] of cache) {
+    if (review.version === version) continue;
+    cache.delete(key);
+    dropped = true;
+  }
+  if (dropped) save();
+}
+
+// Once per page load, and only with reviews to check
+if (cache.size > 0) serverVersion().then((version) => version !== null && dropReviewsNotOf(version));
 
 function save() {
   const stored: StoredCache = { version: CACHE_VERSION, entries: [...cache.entries()] };

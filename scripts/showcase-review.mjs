@@ -1,6 +1,9 @@
 // Reviews the famous games offered for the home page with the app's own review (real Stockfish in
-// Chromium) and prints each one's move classes; with --write <id>, saves that game and its classes
-// to src/landing/showcaseGame.json, which the home page plays back without running an engine.
+// Chromium) and prints each one's move classes; with --write <id>, saves that game and its review (the
+// classes, White's win-% per position, the best moves, the comments and Shade's reactions) to
+// src/landing/showcaseGame.json, which the home page plays back without running an engine.
+// The moves are classified by the review server (chess-evaluate-backend, running locally: `npm run dev`
+// there, on :4100, or REVIEW_API=<its address>).
 //
 //   npm run build && node scripts/showcase-review.mjs            # compare the candidates
 //   node scripts/showcase-review.mjs evergreen lasker            # only these
@@ -148,10 +151,11 @@ async function review(browser, id) {
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("gameReviews") ?? "null"));
   await page.close();
   const [, result] = stored.entries.at(-1);
-  return result.classes;
+  return result;
 }
 
-const server = spawn(process.execPath, ["e2e/static-server.mjs", "dist", String(PORT)], { stdio: "ignore" });
+const REVIEW_API = process.env.REVIEW_API ?? "http://127.0.0.1:4100";
+const server = spawn(process.execPath, ["e2e/static-server.mjs", "dist", String(PORT)], { stdio: "ignore", env: { ...process.env, REVIEW_API } });
 try {
   await new Promise((resolve) => setTimeout(resolve, 800));
   const browser = await chromium.launch();
@@ -163,7 +167,8 @@ try {
   const ids = write >= 0 ? [args[write + 1]] : named.length > 0 ? named : Object.keys(GAMES);
   for (const id of ids) {
     if (!GAMES[id]) throw new Error(`Unknown game "${id}": ${Object.keys(GAMES).join(", ")}`);
-    const classes = await review(browser, id);
+    const result = await review(browser, id);
+    const { classes } = result;
     const counts = {};
     for (const c of classes) counts[c] = (counts[c] ?? 0) + 1;
     console.log(`${id}: ${JSON.stringify(counts)}`);
@@ -179,7 +184,8 @@ try {
     if (write >= 0) {
       const { pgn, ...info } = GAMES[id];
       mkdirSync(dirname(out), { recursive: true });
-      writeFileSync(out, JSON.stringify({ id, ...info, pgn, classes }, null, 2) + "\n");
+      const { whiteWin, bestMoves, comments, bestInComment, reactions } = result;
+      writeFileSync(out, JSON.stringify({ id, ...info, pgn, classes, whiteWin, bestMoves, comments, bestInComment, reactions }, null, 2) + "\n");
       console.log(`Saved ${out}`);
     }
   }

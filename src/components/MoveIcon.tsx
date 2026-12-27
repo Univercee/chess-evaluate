@@ -1,5 +1,5 @@
 import { CSSProperties, ReactNode, useId } from 'react';
-import { MoveClass } from '../review/classify';
+import { MoveClass } from '../review/evaluation';
 
 /**
  * Vector icons for every move class, a simplified version of the painted set: a shaded disc with a

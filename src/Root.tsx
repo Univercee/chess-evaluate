@@ -47,6 +47,7 @@ export function Root() {
   const isAnimations = page === 'animations';
   const isScreen = isAnalysis || isPlay || isOpenings || isProfile;
   const nav = useNavFit();
+  const atTop = useAtPageTop();
   const [playVisited, setPlayVisited] = useState(isPlay);
   const [openingsVisited, setOpeningsVisited] = useState(isOpenings);
   const [profileVisited, setProfileVisited] = useState(isProfile);
@@ -72,8 +73,14 @@ export function Root() {
       {/* The logo (home link) and the screen tabs on the left, language and settings on the right (and
           the tabs' menu, when they don't fit) */}
       {/* Sticky: it reaches past the page padding (-mx-4 -mt-4) so its solid background covers the page
-          scrolling under it; no backdrop blur, a filter that is costly on phones */}
-      <header className="sticky top-0 z-30 self-stretch -mx-4 -mt-4 -mb-2 px-4 pt-4 pb-2 bg-gray-900 flex items-center justify-between gap-2">
+          scrolling under it; transparent while the page is scrolled to the very top, the background fading
+          in and out (a layer's opacity); no backdrop blur, a filter that is costly on phones */}
+      <header className="sticky top-0 z-30 self-stretch -mx-4 -mt-4 -mb-2 px-4 pt-4 pb-2 flex items-center justify-between gap-2">
+        <div
+          aria-hidden
+          data-header-bg
+          className={`pointer-events-none absolute inset-0 -z-10 bg-gray-900 transition-opacity duration-200 ${atTop ? 'opacity-0' : 'opacity-100'}`}
+        />
         <div className="flex-1 flex items-center gap-2 sm:gap-4 min-w-0">
           <NavLink to={withLang('/')} end className="shrink-0 rounded-md p-0.5" aria-label={t('nav.home')} title={t('nav.home')}>
             {/* The mark alone on narrow screens, mark and wordmark from sm up */}
@@ -146,4 +153,16 @@ export function Root() {
       <CookieBanner isPrivacyOpen={isPrivacyOpen} setIsPrivacyOpen={setIsPrivacyOpen} hidden={isMotionAsked} />
     </div>
   );
+}
+
+/** Whether the page is scrolled to the very top (re-renders only when that changes) */
+function useAtPageTop(): boolean {
+  const [atTop, setAtTop] = useState(() => typeof window === 'undefined' || window.scrollY <= 0);
+  useEffect(() => {
+    const onScroll = () => setAtTop(window.scrollY <= 0);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return atTop;
 }

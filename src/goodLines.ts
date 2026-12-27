@@ -1,5 +1,5 @@
 import type { PrincipalVariation } from './hooks/useStockfish';
-import { winPercent } from './review/classify';
+import { winPercent } from './review/evaluation';
 
 /** Win-% a shown line may lose against the best one: a bigger loss would be a mistake (10+) */
 export const MAX_LINE_LOSS = 10;

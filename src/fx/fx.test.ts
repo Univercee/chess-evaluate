@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import { moveActions, moveFxContext } from './context';
 import { FAST_STEP_MS, navigationIntensity } from './navigation';
 import { EFFECT_META as EFFECTS, PACKS } from './packs';

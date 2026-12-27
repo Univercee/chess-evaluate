@@ -1,6 +1,6 @@
 import { memo, FormEvent, useEffect, useRef, useState } from 'react';
 import { Chess, validateFen } from 'chess.js';
-import { ChevronDown, Download, RotateCcw, UserRound } from 'lucide-react';
+import { Download, UserRound } from 'lucide-react';
 import { getLocale, t, useLanguage } from '../i18n';
 import { TimeClassIcon, timeClassLabel } from './TimeClassIcon';
 import { chessComSource } from '../importers/chesscom';
@@ -84,22 +84,21 @@ function fenGameData(text: string): ImportedGameData | null {
 }
 
 /**
- * Sidebar panel for importing games from Chess.com or Lichess by username, or from a pasted PGN or FEN.
- * Each platform keeps its own username, archives and games (cached per month) after a game is
- * loaded: the panel collapses to a button that reopens it to pick another game. The newest
- * months are checked for new games again when they are shown (gameCache.ts).
+ * Importing games from Chess.com or Lichess by username, or from a pasted PGN or FEN: the platform tabs
+ * and their forms, with no panel of their own (Shade's card holds them, under his speech bubble, until a
+ * game is loaded). Hidden, never unmounted, while a game is loaded: each platform keeps its own
+ * username, archives and games (cached per month) for the next pick. The newest months are checked for
+ * new games again when they are shown (gameCache.ts).
  */
 export const GameImporter = memo(function GameImporter({ onGameLoad, external, hasGame, className = '' }: GameImporterProps) {
   // Memoized, so it follows the language itself
   useLanguage();
   const [platform, setPlatform] = useState<ImportTab>('chesscom');
-  const [isOpen, setIsOpen] = useState(true);
   const [loadedGame, setLoadedGame] = useState<ImportedGameData | null>(null);
 
   useEffect(() => {
     if (!external) return;
     setLoadedGame(external.game);
-    setIsOpen(false);
   }, [external]);
 
   // The game closed: back to choosing one, with nothing of it kept (no game marked in the lists, no
@@ -109,7 +108,6 @@ export const GameImporter = memo(function GameImporter({ onGameLoad, external, h
   useEffect(() => {
     if (hadGame.current && !hasGame) {
       setLoadedGame(null);
-      setIsOpen(true);
       setClosedCount((n) => n + 1);
     }
     hadGame.current = hasGame;
@@ -119,71 +117,44 @@ export const GameImporter = memo(function GameImporter({ onGameLoad, external, h
   const loadGame = (gameData: ImportedGameData, context: string, searchedPlayer: string, perspective?: 'w' | 'b') => {
     const prepared = prepareImportedGame(gameData, searchedPlayer);
     setLoadedGame(gameData);
-    setIsOpen(false);
     onGameLoad(perspective ? { ...prepared, perspective } : prepared);
     // Where the game came from (a pasted game is 'local': its summary tells FEN from PGN)
     goal('import', { source: gameData.platform === 'local' ? (context === 'FEN' ? 'fen' : 'pgn') : gameData.platform });
   };
 
   return (
-    <div className={`bg-gray-800 rounded-lg p-3 ${className}`}>
-      {/* Same header as the other sidebar panels: chevron before the title */}
-      <h2>
-        <button
-          onClick={() => setIsOpen((open) => !open)}
-          className="max-w-full inline-flex items-center gap-1 text-left text-sm text-gray-400 hover:text-white transition-colors"
-          aria-expanded={isOpen}
-        >
-          <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isOpen ? '' : '-rotate-90'}`} />
-          <span className="truncate">{t('import.title')}</span>
-        </button>
-      </h2>
-      {/* Collapsed: the way to a game, or to another one */}
-      {!isOpen && (
-        <button
-          onClick={() => setIsOpen(true)}
-          // As "Last game"
-          className="mt-2 w-full flex items-center justify-center gap-2 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm font-medium rounded-md transition-colors"
-        >
-          {/* The icon only for another game */}
-          {loadedGame && <RotateCcw className="w-4 h-4" />}
-          {t(loadedGame ? 'import.another' : 'import.choose')}
-        </button>
-      )}
-
-      <div className={isOpen ? 'mt-2 space-y-2' : 'hidden'}>
-        {/* Platform tabs */}
-        <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-1 p-1 bg-gray-900 rounded-md" role="tablist">
-          {[...SOURCES.map((source) => ({ id: source.platform as ImportTab, label: source.label })), ...PASTE_TABS].map(
-            ({ id, label }) => (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={platform === id}
-                onClick={() => setPlatform(id)}
-                className={`py-1 px-2 rounded text-sm font-medium transition-colors ${
-                  platform === id ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            )
-          )}
-        </div>
-
-        {/* Both stay mounted so switching tabs keeps each platform's state */}
-        {SOURCES.map((source) => (
-          <div key={source.platform} className={platform === source.platform ? 'space-y-2 mb-0' : 'hidden'}>
-            <SourceBrowser source={source} isVisible={isOpen && platform === source.platform} loadedGame={loadedGame} onLoad={loadGame} />
-          </div>
-        ))}
-        {/* Kept mounted too, so pasted text survives tab switches */}
-        {PASTE_TABS.map(({ id }) => (
-          <div key={id} className={platform === id ? '' : 'hidden'}>
-            <PasteImport key={closedCount} kind={id} onLoad={loadGame} />
-          </div>
-        ))}
+    <div className={`space-y-2 ${className}`}>
+      {/* Platform tabs */}
+      <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-1 p-1 bg-gray-800 rounded-md" role="tablist">
+        {[...SOURCES.map((source) => ({ id: source.platform as ImportTab, label: source.label })), ...PASTE_TABS].map(
+          ({ id, label }) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={platform === id}
+              onClick={() => setPlatform(id)}
+              className={`py-1 px-2 rounded text-sm font-medium transition-colors ${
+                platform === id ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          )
+        )}
       </div>
+
+      {/* Both stay mounted so switching tabs keeps each platform's state */}
+      {SOURCES.map((source) => (
+        <div key={source.platform} className={platform === source.platform ? 'space-y-2 mb-0' : 'hidden'}>
+          <SourceBrowser source={source} isVisible={!hasGame && platform === source.platform} loadedGame={loadedGame} onLoad={loadGame} />
+        </div>
+      ))}
+      {/* Kept mounted too, so pasted text survives tab switches */}
+      {PASTE_TABS.map(({ id }) => (
+        <div key={id} className={platform === id ? '' : 'hidden'}>
+          <PasteImport key={closedCount} kind={id} onLoad={loadGame} />
+        </div>
+      ))}
     </div>
   );
 });
@@ -590,11 +561,11 @@ function SourceBrowser({ source, isVisible, loadedGame, onLoad }: SourceBrowserP
           <div className="text-sm text-gray-400 px-1">
             {t('import.games')} · {owner}
           </div>
-          <div ref={listRef} className="relative max-h-72 overflow-y-auto scrollbar-thin bg-gray-900 rounded-md px-1 pb-1">
+          <div ref={listRef} className="relative max-h-72 overflow-y-auto scrollbar-thin bg-gray-800 rounded-md px-1 pb-1">
             {sections.map(({ archive, games }) => (
               <section key={archiveKey(archive)} aria-label={formatArchive(archive)}>
                 {/* Stays on top of its month's games while they scroll */}
-                <h3 className="sticky top-0 z-10 bg-gray-900 px-2 pt-2 pb-1 text-xs font-medium text-gray-400 capitalize">
+                <h3 className="sticky top-0 z-10 bg-gray-800 px-2 pt-2 pb-1 text-xs font-medium text-gray-400 capitalize">
                   {formatArchive(archive)}
                 </h3>
                 <div className="space-y-1">

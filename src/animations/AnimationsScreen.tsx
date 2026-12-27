@@ -6,7 +6,7 @@ import { showToast, Toasts } from '../components/Toast';
 import { ChoiceChange, choosableClasses, PIECES, setChoice } from '../fx/choice';
 import { EFFECT_META, PACKS } from '../fx/packs';
 import { DEFAULT_PACK, setFxChoices, setFxLevel, useFxSettings } from '../fx/prefs';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
 import { goal, sendMotionParams } from '../analytics';
 import { AnalyzeCta } from '../components/AnalyzeCta';
 import { SeoBlocks } from '../components/SeoContent';

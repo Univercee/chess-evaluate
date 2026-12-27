@@ -2,10 +2,14 @@ import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { DEAD_SPOKEN } from '../src/fx/dead';
 import { LEGAL_MATE_PGN } from './fixtures';
+import { answerReviews } from './reviewServer';
 
 /** Morphy's Opera Game: 10.Nxb5 (ply 19) is brilliant in the live review */
 const OPERA_PGN =
   '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
+
+// The review server's answers (e2e/reviews.json)
+test.beforeEach(({ page }) => answerReviews(page));
 
 // The pages carry the SEO texts of seo.defaults.json
 const seo = JSON.parse(readFileSync(new URL('../seo.defaults.json', import.meta.url), 'utf8'));
@@ -374,7 +378,9 @@ test.describe('home page', () => {
     await page.getByRole('button', { name: 'Start over' }).scrollIntoViewIfNeeded();
     // It starts on its own once the page is idle: 1.e4, then 1...e5
     await expect(page.locator('[data-square="e4"]:visible [data-piece="wP"]')).toBeVisible({ timeout: 8000 });
-    await expect(page.getByText('1. e4', { exact: true })).toBeVisible();
+    await expect(page.locator('p[aria-live="polite"]').getByText('1. e4', { exact: true })).toBeVisible();
+    // Shade comments on it beside the board, as in a review
+    await expect(page.locator('[data-current-move]:visible')).toContainText('1. e4');
     await expect(page.locator('[data-square="e5"]:visible [data-piece="bP"]')).toBeVisible({ timeout: 8000 });
 
     // Paused, it stays put; the step buttons move one move at a time
@@ -387,7 +393,7 @@ test.describe('home page', () => {
     await expect(page.locator('p[aria-live="polite"]')).toHaveText('');
     for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Next move' }).click();
     // 5.Nxe5: Legall's brilliant queen sacrifice, with its badge on the board
-    await expect(page.getByText('5. Nxe5', { exact: true })).toBeVisible();
+    await expect(page.locator('p[aria-live="polite"]').getByText('5. Nxe5', { exact: true })).toBeVisible();
     await expect(page.locator('p[aria-live="polite"]').getByText('Brilliant', { exact: true })).toBeVisible();
     await expect(page.locator('[data-square="e5"]:visible [data-piece="wN"]')).toBeVisible();
 
@@ -424,6 +430,15 @@ test.describe('home page', () => {
 test.describe('analysis', () => {
   test('a pasted PGN: moves, navigation and the result on the board', async ({ page }) => {
     await page.goto('/analysis');
+    // Before an import Shade waits for a game
+    await expect(page.getByRole('img', { name: 'Shade' })).toHaveAttribute('data-frame', 'idle');
+    await expect(page.locator('[data-mascot-line]:visible')).toHaveText("Show me a game. Let's see what you've done.");
+    // A poke: he snaps at it for a while, then his line comes back
+    await page.getByRole('img', { name: 'Shade' }).click();
+    await expect(page.locator('[data-mascot-line]:visible')).toHaveText('Hands off.');
+    await expect(page.locator('[data-mascot-line]:visible')).toHaveText("Show me a game. Let's see what you've done.", { timeout: 5000 });
+    // and the importer is in his card
+    await expect(page.getByRole('region', { name: 'Shade' }).getByRole('tab', { name: 'PGN' })).toBeVisible();
     await paste(page, 'PGN', LEGAL_MATE_PGN);
 
     // The board asks whether to review the game; going on without leaves the start in the sidebar
@@ -432,11 +447,11 @@ test.describe('analysis', () => {
     await expect(page.getByRole('button', { name: 'Start game review', disabled: true })).toBeVisible();
     await page.getByRole('button', { name: 'Continue without review' }).click();
     await expect(page.getByRole('button', { name: 'Close the review' })).toHaveCount(0);
-    // The move list starts collapsed; its buttons, the graph (empty until reviewed) and the review
-    // button under them are still there
+    // The move list starts collapsed; its buttons and the graph (empty until reviewed) are still there,
+    // and the review's button is under Flip board
     await expect(page.getByRole('button', { name: 'Moves' })).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('img', { name: 'Evaluation graph' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start game review' })).toBeInViewport();
+    await expect(page.locator('aside button', { hasText: 'Flip board' }).locator('+ div').getByRole('button', { name: 'Start game review' })).toBeVisible();
     await page.getByRole('button', { name: 'Last move' }).click();
 
     // The opening as each side played it, without a review
@@ -452,22 +467,19 @@ test.describe('analysis', () => {
     await page.getByRole('button', { name: 'First move' }).click();
     await expect(page.locator('[data-square="e2"]:visible [data-piece="wP"]')).toBeVisible();
 
-    // The importer is collapsed to a button that opens it for another game
+    // While the game is loaded the importer is gone, and Shade is in its place, waiting for a review
     await expect(page.getByRole('tab', { name: 'PGN' })).toBeHidden();
-    await page.getByRole('button', { name: 'Another game' }).click();
-    await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Another game' })).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Shade' })).toHaveAttribute('data-frame', 'idle');
+    await expect(page.locator('[data-mascot-line]:visible')).toHaveText("No review yet. Start one and I'll tell you everything about you.");
 
     // Closing the game opens the importer again, with nothing of the game kept
-    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    // and Shade waiting for another game
     await page.getByRole('button', { name: 'Close game' }).click();
+    await expect(page.locator('[data-mascot-line]:visible')).toHaveText("Show me a game. Let's see what you've done.");
+    await expect(page.locator('[data-current-move]:visible')).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
     await page.getByRole('tab', { name: 'PGN' }).click();
     await expect(page.getByLabel('Paste a PGN')).toHaveValue('');
-    // Collapsed without a game: the way to choose one
-    await page.getByRole('button', { name: 'Import', exact: true }).click();
-    await page.getByRole('button', { name: 'Choose a game' }).click();
-    await expect(page.getByRole('tab', { name: 'PGN' })).toBeVisible();
   });
 
   test('the game review runs to the end with Stockfish', async ({ page }) => {
@@ -500,6 +512,24 @@ test.describe('analysis', () => {
     const box = (await graph.boundingBox())!;
     await graph.click({ position: { x: box.width - 2, y: 30 } });
     await expect(page.getByText('13 / 13', { exact: true })).toBeVisible();
+    // Shade, the mascot, reacts with his emotion and a line of his own, the move's class under it. He
+    // roots against the player, the side at the board's bottom, White here: White's 7.Nd5 mate disgusts
+    // him (what a weakling), and Black's 5...Bxd1 blunder hands White a won game: despair
+    const shade = page.getByRole('img', { name: 'Shade' });
+    await expect(shade).toHaveAttribute('data-frame', 'disgust');
+    await expect(page.locator('[data-mascot-line]:visible')).not.toBeEmpty();
+    await expect(page.locator('[data-current-move]:visible')).toContainText('7. Nd5#');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+    await expect(page.getByText('10 / 13', { exact: true })).toBeVisible();
+    await expect(shade).toHaveAttribute('data-frame', 'despair');
+    await expect(page.locator('[data-current-move]:visible')).toContainText('5... Bxd1');
+    await expect(page.locator('[data-current-move]:visible').getByRole('img', { name: 'Blunder' })).toBeVisible();
+    // The comment after his line tells what the blunder allows: a mate threatened before it
+    await expect(page.locator('[data-move-comment]:visible')).toHaveText('Ignores the threat of mate in 2: 6.Bxf7+ Ke7 7.Nd5#.');
+    // Flipped, the player is Black, and he gloats over the player's blunder
+    await page.getByRole('button', { name: 'Flip board' }).click();
+    await expect(shade).toHaveAttribute('data-frame', 'elation');
+    await page.getByRole('button', { name: 'Flip board' }).click();
     // The first moves are opening theory, marked in the list too (1.e4 to 3.Bc4)
     await page.getByRole('button', { name: 'Moves', exact: true }).click();
     await expect(page.getByRole('button', { name: /Book$/ })).toHaveCount(5);
@@ -518,6 +548,56 @@ test.describe('analysis', () => {
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Show review results' }).click();
     await expect(accuracy).toBeVisible();
+
+    // The server's rules changed, and it tells so only after the game is open (a slow answer): the cached
+    // review shows first, then is dropped, and the game can be reviewed again
+    await page.route('**/api/review/version', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.fulfill({ json: { version: 999 } });
+    });
+    await page.reload();
+    await paste(page, 'PGN', LEGAL_MATE_PGN);
+    await expect(accuracy).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start game review', disabled: false }).first()).toBeVisible({ timeout: 10_000 });
+    await expect(accuracy).toHaveCount(0);
+  });
+
+  test('a failed request to the review server is sent again, and Start does not search the game again', async ({ page }) => {
+    test.setTimeout(180_000);
+    // Counts the engine workers the page starts
+    await page.addInitScript(() => {
+      const Base = window.Worker;
+      const w = window as unknown as { __workers: number; Worker: typeof Worker };
+      w.__workers = 0;
+      w.Worker = class extends Base {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          w.__workers++;
+        }
+      };
+    });
+    const workers = () => page.evaluate(() => (window as unknown as { __workers: number }).__workers);
+    // The server is restarting: the request and its one retry fail, the next goes through
+    let failures = 2;
+    let requests = 0;
+    await page.route('**/api/review', (route) => {
+      requests++;
+      return failures-- > 0 ? route.fulfill({ status: 503, body: 'restarting' }) : route.fallback();
+    });
+    await page.goto('/analysis');
+    await paste(page, 'PGN', LEGAL_MATE_PGN);
+    await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
+    await expect(page.getByText('Review failed').first()).toBeVisible({ timeout: 150_000 });
+    expect(requests).toBe(2);
+    const started = await workers();
+    // Started again (from the sidebar, then the window's choice): the engine lines are sent at once, no
+    // worker searches the game
+    await page.getByRole('button', { name: 'Go to the board' }).click();
+    await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
+    await page.getByRole('button', { name: 'Start game review', disabled: false }).click();
+    await expect(page.getByText('Accuracy', { exact: true })).toBeVisible({ timeout: 10_000 });
+    expect(requests).toBe(3);
+    expect(await workers()).toBe(started);
   });
 
   test('the engine lines as arrows: extra lines and their evaluations can be turned on', async ({ page }) => {

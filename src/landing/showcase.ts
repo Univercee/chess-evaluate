@@ -1,13 +1,14 @@
 import { Chess, Move } from 'chess.js';
 import type { GameOutcome } from '../outcome';
-import type { MoveClass } from '../review/classify';
+import type { MoveClass } from '../review/evaluation';
+import type { GameReview } from '../review/useGameReview';
 // A local build for a video can swap this file for another game (SHOWCASE_GAME, vite.config.js)
 import showcase from './showcaseGame.json';
 
 /**
  * The home page's game and its review, computed once by scripts/showcase-review.mjs (no engine on
- * the page): Legall's mate. The home page plays it back (ShowcaseGame), and the animations page
- * takes its brilliant move, only move and blunder as examples.
+ * the page): Legall's mate. The home page plays it back (ShowcaseGame) with Shade commenting on it
+ * (REVIEW), and the animations page takes its brilliant move, only move and blunder as examples.
  */
 export const GAME: { moves: Move[]; classes: MoveClass[] } = (() => {
   const chess = new Chess();
@@ -28,3 +29,30 @@ export const FENS = [START_FEN, ...GAME.moves.map((move) => move.after)];
 export function firstMoveOf(moveClass: MoveClass): number {
   return GAME.classes.indexOf(moveClass);
 }
+
+/**
+ * The game's review as the analysis screen's would be, for Shade's card on the home page: its classes,
+ * White's win-% per position, the best moves, the comments and Shade's reactions, as the review server
+ * gave them
+ */
+export const REVIEW: GameReview = (() => {
+  const data = showcase as Partial<Pick<GameReview, 'whiteWin' | 'bestMoves' | 'comments' | 'bestInComment' | 'reactions'>>;
+  const positions = GAME.moves.length + 1;
+  return {
+    classes: GAME.classes,
+    losses: [],
+    whiteWin: data.whiteWin ?? [],
+    bestMoves: data.bestMoves ?? [],
+    comments: data.comments ?? [],
+    bestInComment: data.bestInComment ?? [],
+    reactions: data.reactions ?? [],
+    sides: null,
+    evaluated: positions,
+    total: positions,
+    isRunning: false,
+    error: false,
+  };
+})();
+
+/** The game's moves in SAN */
+export const SANS = GAME.moves.map((move) => move.san);
