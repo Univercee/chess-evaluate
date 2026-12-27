@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.1](https://github.com/Univercee/chess-evaluate/compare/v1.9.0...v1.9.1) (2026-12-27)
+
+
+### Performance
+
+* the home page loads half the JavaScript before it shows ([0defcf4](https://github.com/Univercee/chess-evaluate/commit/0defcf4e3470d2aea500eb263c21e9abd285f3ea))
+
 ## [1.9.0](https://github.com/Univercee/chess-evaluate/compare/v1.8.0...v1.9.0) (2026-12-27)
 
 
