@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.10.0](https://github.com/Univercee/chess-evaluate/compare/v1.9.1...v1.10.0) (2026-12-27)
+
+
+### Features
+
+* **landing:** Shade comments above the board on phones ([d99f570](https://github.com/Univercee/chess-evaluate/commit/d99f5701406a73d2e09a7ef249d884695242ec42))
+* **review:** Show plays the line a move's comment tells about on the board ([833e353](https://github.com/Univercee/chess-evaluate/commit/833e35379a883c9f8abeab6f603fcd9bd1e62e1a))
+* **review:** Show plays the line a move's comment tells about on the board ([efcbd32](https://github.com/Univercee/chess-evaluate/commit/efcbd325f72c5260af8d58c31145c0156d251235))
+
+
+### Bug Fixes
+
+* **analysis:** the live evaluation sees draws by repetition ([e4a333f](https://github.com/Univercee/chess-evaluate/commit/e4a333f042455a616bcdadcc7c9b110d0cd24e18))
+* **review:** pieces can be dragged after pausing a comment's line ([34787bc](https://github.com/Univercee/chess-evaluate/commit/34787bc6889d842d4d391c421f4ff71053b2e97f))
+
 ## [1.9.1](https://github.com/Univercee/chess-evaluate/compare/v1.9.0...v1.9.1) (2026-12-27)
 
 
