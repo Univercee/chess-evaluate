@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.9.0](https://github.com/Univercee/chess-evaluate/compare/v1.8.0...v1.9.0) (2026-12-27)
+
+
+### Features
+
+* **review:** moves are classified by the review server ([d164679](https://github.com/Univercee/chess-evaluate/commit/d164679212cfd48d632a6f17412608f5f041dae6))
+* **review:** Shade comments on reviewed moves, and the review runs on a server ([4c6dbad](https://github.com/Univercee/chess-evaluate/commit/4c6dbad51d6c745250150a3d20caf69f7afaa402))
+* **review:** Shade explains the tactics a move allows, misses or plays ([350c8f4](https://github.com/Univercee/chess-evaluate/commit/350c8f4e1ad590fef48bde7f72788caef87806dc))
+* **review:** Shade names an ignored threat and more tactics, and stays silent without one ([2dadfee](https://github.com/Univercee/chess-evaluate/commit/2dadfee95b497ee5aefadb7de6acbf005772a1dc))
+* **review:** Shade, an ink-spirit mascot, comments on every reviewed move ([0bc91ba](https://github.com/Univercee/chess-evaluate/commit/0bc91ba4cdd83e26e75def86fd311f83031069f8))
+* the header is transparent while the page is scrolled to the very top ([e970467](https://github.com/Univercee/chess-evaluate/commit/e9704670d2767551ad979fe5a791fe5b1c59ee9b))
+
+
+### Bug Fixes
+
+* **analysis:** resizing past the wide layout no longer clears the importer ([98484ca](https://github.com/Univercee/chess-evaluate/commit/98484ca74f8438d91f09e3540e8a5cfd35cdae19))
+* **review:** a cached review made with older rules is dropped also when opened right away ([c7cbdad](https://github.com/Univercee/chess-evaluate/commit/c7cbdadf1f6cf9246d7eb11d0f882974000a7e4c))
+* **review:** a calm move is at most a mistake, a loss of 30+ is always a blunder ([8453e71](https://github.com/Univercee/chess-evaluate/commit/8453e71cc6e87e0052bde1b3ab584afea33cab80))
+* **review:** a review that failed on the server is sent again without searching the game again ([5fe35ef](https://github.com/Univercee/chess-evaluate/commit/5fe35ef2f66d56ec880a4cd12391db657a6e4969))
+* **review:** an unexpected answer from the review server no longer breaks Shade's card ([cfcfca1](https://github.com/Univercee/chess-evaluate/commit/cfcfca1bb89b9697145d1c943f18983b493e1128))
+* **review:** Shade's burst plays again when the next move brings the same strong emotion ([232e943](https://github.com/Univercee/chess-evaluate/commit/232e9438d64a478012c02141e8002a0a7c075982))
+
 ## [1.8.0](https://github.com/Univercee/chess-evaluate/compare/v1.7.1...v1.8.0) (2026-12-23)
 
 
